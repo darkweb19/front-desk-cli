@@ -320,7 +320,158 @@ func TestRunEditRejectsInvalidTime(t *testing.T) {
 	}
 }
 
-func TestRunHelpDocumentsEdit(t *testing.T) {
+func TestRunDeleteWithoutTimeDeletesLastAddedTask(t *testing.T) {
+	configDir := t.TempDir()
+	store := entries.Store{Path: filepath.Join(configDir, appDirectoryName, "tasks.json")}
+	original := []entries.Entry{
+		{Time: time.Date(2026, time.September, 3, 14, 30, 0, 0, time.UTC), Message: "First task"},
+		{Time: time.Date(2026, time.September, 3, 13, 30, 0, 0, time.UTC), Message: "Last added task"},
+	}
+	if err := store.Save(original); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+
+	var output bytes.Buffer
+	app := application{
+		configDir: configDir,
+		outputDir: t.TempDir(),
+		template:  templateData,
+		now:       time.Now,
+		stdout:    &output,
+	}
+	if err := app.run([]string{"--delete"}); err != nil {
+		t.Fatalf("run() error = %v", err)
+	}
+
+	got, err := store.Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if len(got) != 1 || got[0].Message != "First task" {
+		t.Fatalf("saved entries = %#v, want only first task", got)
+	}
+	if want := "Deleted 09:30 - Last added task\n"; output.String() != want {
+		t.Fatalf("output = %q, want %q", output.String(), want)
+	}
+}
+
+func TestRunDeleteByTimeDeletesMostRecentTorontoMatch(t *testing.T) {
+	configDir := t.TempDir()
+	store := entries.Store{Path: filepath.Join(configDir, appDirectoryName, "tasks.json")}
+	original := []entries.Entry{
+		{Time: time.Date(2026, time.January, 2, 18, 32, 0, 0, time.UTC), Message: "Earlier duplicate"},
+		{Time: time.Date(2026, time.September, 3, 17, 0, 0, 0, time.UTC), Message: "Keep this task"},
+		{Time: time.Date(2026, time.July, 2, 17, 32, 0, 0, time.UTC), Message: "Most recent duplicate"},
+	}
+	if err := store.Save(original); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+
+	var output bytes.Buffer
+	app := application{
+		configDir: configDir,
+		outputDir: t.TempDir(),
+		template:  templateData,
+		now:       time.Now,
+		stdout:    &output,
+	}
+	if err := app.run([]string{"--delete", "13:32"}); err != nil {
+		t.Fatalf("run() error = %v", err)
+	}
+
+	got, err := store.Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if len(got) != 2 || got[0].Message != "Earlier duplicate" || got[1].Message != "Keep this task" {
+		t.Fatalf("saved entries = %#v", got)
+	}
+	if want := "Deleted 13:32 - Most recent duplicate\n"; output.String() != want {
+		t.Fatalf("output = %q, want %q", output.String(), want)
+	}
+}
+
+func TestRunDeleteRejectsInvalidOrMissingTimeWithoutChangingTasks(t *testing.T) {
+	tests := []struct {
+		name    string
+		args    []string
+		wantErr string
+	}{
+		{name: "invalid", args: []string{"--delete", "1:32"}, wantErr: "24-hour format"},
+		{name: "missing", args: []string{"--delete", "13:33"}, wantErr: "no task found at 13:33"},
+		{name: "extra argument", args: []string{"--delete", "13:32", "extra"}, wantErr: "usage: tm --delete [HH:MM]"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			configDir := t.TempDir()
+			store := entries.Store{Path: filepath.Join(configDir, appDirectoryName, "tasks.json")}
+			entry := entries.Entry{Time: time.Date(2026, time.July, 2, 17, 32, 0, 0, time.UTC), Message: "Keep this task"}
+			if err := store.Save([]entries.Entry{entry}); err != nil {
+				t.Fatalf("Save() error = %v", err)
+			}
+			app := application{
+				configDir: configDir,
+				outputDir: t.TempDir(),
+				template:  templateData,
+				now:       time.Now,
+				stdout:    &bytes.Buffer{},
+			}
+
+			err := app.run(test.args)
+			if err == nil || !strings.Contains(err.Error(), test.wantErr) {
+				t.Fatalf("run() error = %v, want containing %q", err, test.wantErr)
+			}
+			got, loadErr := store.Load()
+			if loadErr != nil {
+				t.Fatalf("Load() error = %v", loadErr)
+			}
+			if len(got) != 1 || got[0].Message != entry.Message || !got[0].Time.Equal(entry.Time) {
+				t.Fatalf("entry changed after rejected delete: %#v", got)
+			}
+		})
+	}
+}
+
+func TestRunDeleteEmptyStoreReturnsError(t *testing.T) {
+	app := application{
+		configDir: t.TempDir(),
+		outputDir: t.TempDir(),
+		template:  templateData,
+		now:       time.Now,
+		stdout:    &bytes.Buffer{},
+	}
+	if err := app.run([]string{"--delete"}); err == nil || err.Error() != "no tasks to delete" {
+		t.Fatalf("run() error = %v, want no tasks to delete", err)
+	}
+}
+
+func TestRunUndoStillDeletesLastAddedTask(t *testing.T) {
+	configDir := t.TempDir()
+	store := entries.Store{Path: filepath.Join(configDir, appDirectoryName, "tasks.json")}
+	if err := store.Save([]entries.Entry{{Time: time.Now(), Message: "Task"}}); err != nil {
+		t.Fatalf("Save() error = %v", err)
+	}
+	app := application{
+		configDir: configDir,
+		outputDir: t.TempDir(),
+		template:  templateData,
+		now:       time.Now,
+		stdout:    &bytes.Buffer{},
+	}
+	if err := app.run([]string{"--undo"}); err != nil {
+		t.Fatalf("run() error = %v", err)
+	}
+	got, err := store.Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if len(got) != 0 {
+		t.Fatalf("saved entries = %#v, want empty", got)
+	}
+}
+
+func TestRunHelpDocumentsEntryMaintenance(t *testing.T) {
 	var output bytes.Buffer
 	app := application{
 		configDir: t.TempDir(),
@@ -332,7 +483,7 @@ func TestRunHelpDocumentsEdit(t *testing.T) {
 	if err := app.run([]string{"--help"}); err != nil {
 		t.Fatalf("run() error = %v", err)
 	}
-	if got := output.String(); !strings.Contains(got, "tm --edit HH:MM <new task>") || !strings.Contains(got, "tm --upgrade") || !strings.Contains(got, "tm --version") {
+	if got := output.String(); !strings.Contains(got, "tm --edit HH:MM <new task>") || !strings.Contains(got, "tm --delete [HH:MM]") || !strings.Contains(got, "tm --upgrade") || !strings.Contains(got, "tm --version") {
 		t.Fatalf("help output = %q", got)
 	}
 }
