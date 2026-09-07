@@ -38,6 +38,7 @@ func (app application) run(args []string) error {
 		fmt.Fprintln(app.stdout, "  tm --list")
 		fmt.Fprintln(app.stdout, "  tm --edit HH:MM <new task>")
 		fmt.Fprintln(app.stdout, "  tm --note <handover message>")
+		fmt.Fprintln(app.stdout, "  tm --delete [HH:MM]")
 		fmt.Fprintln(app.stdout, "  tm --generate")
 		fmt.Fprintln(app.stdout, "  tm --clear")
 		fmt.Fprintln(app.stdout, "  tm --upgrade")
@@ -79,8 +80,12 @@ func (app application) run(args []string) error {
 		return app.editTask(store, args[1:])
 	}
 
+	if args[0] == "--delete" || args[0] == "-d" {
+		return app.deleteTask(store, args[1:])
+	}
+
 	if args[0] == "--undo" {
-		return app.undoRecentTask(store)
+		return app.deleteTask(store, nil)
 	}
 
 	items, err := store.Load()
@@ -272,18 +277,48 @@ func (app application) upgradeVersion() error {
 	return nil
 }
 
-func (app application) undoRecentTask(store entries.Store) error {
+func (app application) deleteTask(store entries.Store, args []string) error {
+	if len(args) > 1 {
+		return errors.New("usage: tm --delete [HH:MM]")
+	}
+
 	items, err := store.Load()
 	if err != nil {
 		return fmt.Errorf("error loading entries: %w", err)
 	}
 	if len(items) == 0 {
-		return errors.New("no tasks to undo")
+		return errors.New("no tasks to delete")
 	}
-	items = items[:len(items)-1]
+	location, err := time.LoadLocation("America/Toronto")
+	if err != nil {
+		return fmt.Errorf("error loading Toronto timezone: %w", err)
+	}
+
+	deleteAt := len(items) - 1
+	if len(args) == 1 {
+		requestedTime, err := time.Parse("15:04", args[0])
+		if err != nil || requestedTime.Format("15:04") != args[0] {
+			return fmt.Errorf("invalid time %q: use HH:MM in 24-hour format", args[0])
+		}
+		deleteAt = -1
+		for index := len(items) - 1; index >= 0; index-- {
+			entryTime := items[index].Time.In(location)
+			if entryTime.Hour() == requestedTime.Hour() && entryTime.Minute() == requestedTime.Minute() {
+				deleteAt = index
+				break
+			}
+		}
+		if deleteAt == -1 {
+			return fmt.Errorf("no task found at %s", args[0])
+		}
+	}
+
+	deleted := items[deleteAt]
+	items = append(items[:deleteAt], items[deleteAt+1:]...)
 	if err := store.Save(items); err != nil {
 		return fmt.Errorf("error saving entries: %w", err)
 	}
-	fmt.Fprintln(app.stdout, "Recent task undone.")
+
+	fmt.Fprintf(app.stdout, "Deleted %s - %s\n", deleted.Time.In(location).Format("15:04"), deleted.Message)
 	return nil
 }

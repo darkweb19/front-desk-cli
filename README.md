@@ -51,6 +51,8 @@ Review or correct saved entries:
 ```bash
 tm --list
 tm --edit 14:30 "Corrected activity description"
+tm --delete 14:30
+tm --delete
 ```
 
 `--edit` matches the most recent entry at that Toronto time and changes only
@@ -59,6 +61,9 @@ exist, a new entry is added on the current Toronto date in chronological order.
 
 For example, adding `11:30` to entries at `08:55`, `09:55`, `11:40`, and
 `12:55` places the new entry between `09:55` and `11:40`.
+
+`--delete HH:MM` removes the most recently added entry matching that Toronto
+time. `--delete` without a time removes the last entry that was added.
 
 ## How It Works
 
@@ -140,6 +145,8 @@ This loads the stored entries and generates the shift report.
 ```bash
 tm --list
 tm --edit 14:30 "Corrected activity description"
+tm --delete 14:30
+tm --delete
 tm --clear
 ```
 
@@ -306,6 +313,7 @@ Implemented:
 * Activity-table population
 * Windows-compatible file replacement
 * Toronto-time task listing and editing
+* Entry deletion by Toronto time or insertion order
 * Checksum-verified native installation and self-upgrades
 * Tagged GitHub release automation
 
