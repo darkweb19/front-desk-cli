@@ -30,7 +30,7 @@ const (
 )
 
 // Generate creates a report from templateData without changing the template.
-func Generate(outputPath string, templateData []byte, items []entries.Entry, now time.Time) error {
+func Generate(outputPath string, templateData []byte, items []entries.Entry, now time.Time, notes ...string) error {
 	if len(items) > maxEntries {
 		return fmt.Errorf("too many entries: maximum is %d, got %d", maxEntries, len(items))
 	}
@@ -49,8 +49,39 @@ func Generate(outputPath string, templateData []byte, items []entries.Entry, now
 	if err != nil {
 		return err
 	}
+	noteCell, signatureDate, err := validateNoteSection(xmlDocument)
+	if err != nil {
+		return err
+	}
+	for _, note := range notes {
+		if strings.TrimSpace(note) == "" {
+			return fmt.Errorf("handover note cannot be empty")
+		}
+	}
 
 	setCellText(headerDateCell, "Date: "+now.In(location).Format("02 January, 2006."))
+	setSignatureDate(signatureDate, now.In(location).Format("2006-01-02"))
+	for _, note := range notes {
+		paragraph := noteCell.CreateElement("w:p")
+		// Match the note heading's paragraph style without making the body bold.
+		if properties := noteCell.FindElement("./w:p/w:pPr"); properties != nil {
+			paragraph.AddChild(properties.Copy())
+		}
+		run := paragraph.CreateElement("w:r")
+		properties := run.CreateElement("w:rPr")
+		properties.CreateElement("w:b").CreateAttr("w:val", "0")
+		properties.CreateElement("w:bCs").CreateAttr("w:val", "0")
+		properties.CreateElement("w:sz").CreateAttr("w:val", "23")
+		properties.CreateElement("w:szCs").CreateAttr("w:val", "23")
+		for index, line := range strings.Split(strings.ReplaceAll(note, "\r\n", "\n"), "\n") {
+			if index > 0 {
+				run.CreateElement("w:br")
+			}
+			text := run.CreateElement("w:t")
+			text.CreateAttr("xml:space", "preserve")
+			text.SetText(line)
+		}
+	}
 	fixedCells := activityRows[fixedActivityRow].FindElements("./w:tc")
 	setCellText(fixedCells[0], fixedActivityTime)
 	setCellText(fixedCells[1], fixedActivityMessage)

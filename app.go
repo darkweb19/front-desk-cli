@@ -37,6 +37,7 @@ func (app application) run(args []string) error {
 		fmt.Fprintln(app.stdout, "  tm <task message>")
 		fmt.Fprintln(app.stdout, "  tm --list")
 		fmt.Fprintln(app.stdout, "  tm --edit HH:MM <new task>")
+		fmt.Fprintln(app.stdout, "  tm --note <handover message>")
 		fmt.Fprintln(app.stdout, "  tm --generate")
 		fmt.Fprintln(app.stdout, "  tm --clear")
 		fmt.Fprintln(app.stdout, "  tm --upgrade")
@@ -59,6 +60,9 @@ func (app application) run(args []string) error {
 	}
 
 	store := entries.Store{Path: filepath.Join(appDir, "tasks.json")}
+	if args[0] == "--note" {
+		return app.addNote(args[1:])
+	}
 	if args[0] == "--generate" || args[0] == "-g" {
 		return app.generateReport(store)
 	}
@@ -102,6 +106,14 @@ func (app application) generateReport(store entries.Store) error {
 	if err != nil {
 		return fmt.Errorf("error loading entries: %w", err)
 	}
+	noteItems, err := app.noteStore().Load()
+	if err != nil {
+		return fmt.Errorf("error loading notes: %w", err)
+	}
+	notes := make([]string, len(noteItems))
+	for index, item := range noteItems {
+		notes[index] = item.Message
+	}
 
 	now := app.now()
 	location, err := time.LoadLocation("America/Toronto")
@@ -111,7 +123,7 @@ func (app application) generateReport(store entries.Store) error {
 
 	filename := now.In(location).Format("20060102") + "2.docx"
 	outputPath := filepath.Join(app.outputDir, filename)
-	if err := report.Generate(outputPath, app.template, items, now); err != nil {
+	if err := report.Generate(outputPath, app.template, items, now, notes...); err != nil {
 		return fmt.Errorf("error generating report: %w", err)
 	}
 
@@ -121,6 +133,34 @@ func (app application) generateReport(store entries.Store) error {
 	}
 
 	fmt.Fprintln(app.stdout, "Tasks cleared.")
+	if len(noteItems) > 0 {
+		if err := app.noteStore().Clear(); err != nil {
+			return fmt.Errorf("report generated, but could not clear notes: %w", err)
+		}
+		fmt.Fprintln(app.stdout, "Notes cleared.")
+	}
+	return nil
+}
+
+func (app application) noteStore() entries.Store {
+	return entries.Store{Path: filepath.Join(app.configDir, appDirectoryName, "notes.json")}
+}
+
+func (app application) addNote(args []string) error {
+	message := strings.TrimSpace(strings.Join(args, " "))
+	if message == "" {
+		return errors.New("usage: tm --note <handover message>")
+	}
+	store := app.noteStore()
+	notes, err := store.Load()
+	if err != nil {
+		return fmt.Errorf("error loading notes: %w", err)
+	}
+	notes = append(notes, entries.Entry{Time: app.now(), Message: message})
+	if err := store.Save(notes); err != nil {
+		return fmt.Errorf("error saving notes: %w", err)
+	}
+	fmt.Fprintln(app.stdout, "Note saved.")
 	return nil
 }
 

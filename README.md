@@ -20,6 +20,20 @@ tm "Resident from Unit 1204 picked up a package"
 
 Each entry is automatically recorded with the current timestamp.
 
+Save a handover note for the next security guard:
+
+```bash
+tm --note "Your handover message"
+```
+
+Each call appends a note. `tm --generate` places the notes beneath the
+existing note heading in the template and updates the date beneath the
+signature to the current Toronto date (`YYYY-MM-DD`). Notes are saved
+separately in `tm/notes.json` in the OS user configuration directory and
+cleared only after successful report generation. Generation failures preserve
+both activities and notes. `--list`, `--edit`, `--undo`, and `--clear` continue
+to apply to activities only.
+
 Example:
 
 ```text

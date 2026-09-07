@@ -6,8 +6,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/beevik/etree"
 
 	"tm/internal/entries"
 )
@@ -23,7 +26,7 @@ func TestGenerateUpdatesExpectedCellsAndPreservesArchive(t *testing.T) {
 	}
 	now := time.Date(2026, time.January, 1, 4, 30, 0, 0, time.UTC)
 
-	if err := Generate(outputPath, template, items, now); err != nil {
+	if err := Generate(outputPath, template, items, now, "First <note> & message", "Second note"); err != nil {
 		t.Fatalf("Generate() error = %v", err)
 	}
 
@@ -55,8 +58,108 @@ func TestGenerateUpdatesExpectedCellsAndPreservesArchive(t *testing.T) {
 	if got := elementText(entryCells[1]); got != items[0].Message {
 		t.Fatalf("entry message = %q", got)
 	}
+	noteCell, dateParagraph, err := validateNoteSection(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	paragraphs := noteCell.FindElements("./w:p")
+	if len(paragraphs) != 3 || elementText(paragraphs[1]) != "First <note> & message" || elementText(paragraphs[2]) != "Second note" {
+		t.Fatalf("unexpected note paragraphs: %s", elementText(noteCell))
+	}
+	_, _, original, err := readTemplate(template)
+	if err != nil {
+		t.Fatal(err)
+	}
+	originalCell, originalDate, err := validateNoteSection(original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(marshalElement(t, originalCell.FindElement("./w:p")), marshalElement(t, paragraphs[0])) {
+		t.Fatal("note heading changed")
+	}
+	if got, want := elementText(dateParagraph), strings.Replace(elementText(originalDate), "2026-08-03", "2025-12-31", 1); got != want {
+		t.Fatalf("signature date = %q, want %q", got, want)
+	}
+	// Removing the intentionally inserted paragraphs and updating the original
+	// date should leave an identical signature block, including formatting.
+	noteCell.RemoveChild(paragraphs[1])
+	noteCell.RemoveChild(paragraphs[2])
+	setSignatureDate(originalDate, "2025-12-31")
+	if !bytes.Equal(marshalElement(t, originalCell.Parent().Parent().Parent()), marshalElement(t, noteCell.Parent().Parent().Parent())) {
+		t.Fatal("unexpected signature block or formatting changes")
+	}
 
 	assertUnchangedArchiveEntries(t, template, generated)
+}
+
+func marshalElement(t *testing.T, element *etree.Element) []byte {
+	t.Helper()
+	document := etree.NewDocument()
+	document.SetRoot(element.Copy())
+	data, err := document.WriteToBytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func TestGenerateRejectsBrokenNoteSectionBeforeReplacingReport(t *testing.T) {
+	for _, mutation := range []string{"missing heading", "missing date", "invalid date", "missing signature", "duplicate heading"} {
+		t.Run(mutation, func(t *testing.T) {
+			archive, file, document, err := readTemplate(readProjectTemplate(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			cell, date, err := validateNoteSection(document)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch mutation {
+			case "missing heading":
+				cell.RemoveChild(cell.FindElement("./w:p"))
+			case "missing date":
+				date.Parent().RemoveChild(date)
+			case "invalid date":
+				setSignatureDate(date, "invalid")
+			case "missing signature":
+				for _, paragraph := range date.Parent().FindElements("./w:p") {
+					if strings.HasPrefix(elementText(paragraph), "Signature:") {
+						paragraph.Parent().RemoveChild(paragraph)
+					}
+				}
+			case "duplicate heading":
+				cell.Parent().AddChild(cell.Copy())
+			}
+			xmlData, err := document.WriteToBytes()
+			if err != nil {
+				t.Fatal(err)
+			}
+			modifiedPath := filepath.Join(t.TempDir(), "template.docx")
+			if err := writeReport(modifiedPath, archive, file, xmlData); err != nil {
+				t.Fatal(err)
+			}
+			modified, err := os.ReadFile(modifiedPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			outputDir := t.TempDir()
+			outputPath := filepath.Join(outputDir, "report.docx")
+			if err := os.WriteFile(outputPath, []byte("previous report"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := Generate(outputPath, modified, nil, time.Now(), "Test note"); err == nil {
+				t.Fatal("expected structure error")
+			}
+			remaining, err := os.ReadFile(outputPath)
+			if err != nil || string(remaining) != "previous report" {
+				t.Fatalf("existing report changed: %q, %v", remaining, err)
+			}
+			files, err := os.ReadDir(outputDir)
+			if err != nil || len(files) != 1 {
+				t.Fatalf("unexpected artifacts: %v, %v", files, err)
+			}
+		})
+	}
 }
 
 func TestGenerateRejectsTooManyEntriesWithoutReplacingReport(t *testing.T) {
