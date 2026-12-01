@@ -58,6 +58,16 @@ func TestGenerateUpdatesExpectedCellsAndPreservesArchive(t *testing.T) {
 	if got := elementText(entryCells[1]); got != items[0].Message {
 		t.Fatalf("entry message = %q", got)
 	}
+	for _, cell := range entryCells[:2] {
+		for _, run := range cell.FindElements(".//w:r") {
+			for _, name := range []string{"w:sz", "w:szCs"} {
+				size := run.FindElement("./w:rPr/" + name)
+				if size == nil || size.SelectAttrValue("w:val", "") != "26" {
+					t.Fatalf("activity %s must specify 13 pt", name)
+				}
+			}
+		}
+	}
 	noteCell, dateParagraph, err := validateNoteSection(document)
 	if err != nil {
 		t.Fatal(err)

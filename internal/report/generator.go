@@ -90,6 +90,8 @@ func Generate(outputPath string, templateData []byte, items []entries.Entry, now
 		cells := activityRows[firstEntryRow+index].FindElements("./w:tc")
 		setCellText(cells[0], item.Time.In(location).Format("15:04"))
 		setCellText(cells[1], item.Message)
+		setActivityFontSize(cells[0])
+		setActivityFontSize(cells[1])
 	}
 
 	modifiedXML, err := xmlDocument.WriteToBytes()
@@ -177,6 +179,24 @@ func validateTemplate(document *etree.Document) (*etree.Element, []*etree.Elemen
 	}
 
 	return headerCells[headerDateCellIndex], activityRows, nil
+}
+
+// Word stores font sizes in half-points: 26 means 13 pt.
+func setActivityFontSize(cell *etree.Element) {
+	for _, run := range cell.FindElements(".//w:r") {
+		properties := run.FindElement("./w:rPr")
+		if properties == nil {
+			properties = etree.NewElement("w:rPr")
+			run.InsertChildAt(0, properties)
+		}
+		for _, name := range []string{"w:sz", "w:szCs"} {
+			size := properties.FindElement("./" + name)
+			if size == nil {
+				size = properties.CreateElement(name)
+			}
+			size.CreateAttr("w:val", "26")
+		}
+	}
 }
 
 func setCellText(cell *etree.Element, value string) {
