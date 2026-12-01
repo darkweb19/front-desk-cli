@@ -106,7 +106,7 @@ tm --delete
 tm --note "Your handover message"
 ```
 
-Each call adds another note. When you generate the report, the notes appear beneath the template's existing note heading, without timestamps.
+Each call adds another note. When you generate the report, the notes appear beneath the handover heading on page two, without timestamps.
 
 Notes are separate from activities. `--list`, `--edit`, `--delete`, `--undo`, and `--clear` only affect activities.
 
@@ -118,9 +118,11 @@ Run this from the folder where you want to save the report:
 tm --generate
 ```
 
-The report uses the embedded Word template and is named `YYYYMMDD2.docx`. Both the report date and the date beneath the signature use the current Toronto date. The signature date stays in `YYYY-MM-DD` format.
+The report uses the embedded Word template and is named `YYYYMMDD2.docx`. The header date and the date beneath the signature on page two use the current Toronto date. The signature date uses `YYYY-MM-DD`.
 
-The template's layout, note heading, and signature are preserved. There is room for up to 24 recorded activities.
+At generation time, `tm` requests Toronto’s latest observed conditions from Environment and Climate Change Canada (ECCC). The report header shows the condition and temperature in °C. If the lookup fails, takes longer than three seconds, or returns an observation older than three hours, the report still saves and shows `Weather unavailable`. [ECCC Data Services End-use Licence](https://eccc-msc.github.io/open-data/licence/readme_en/)
+
+The template has room for up to 24 recorded activities. Their times and descriptions use 13-point text.
 
 After the report is saved successfully, activities and notes are cleared for the next shift. If generation fails, they stay saved. Generating again on the same Toronto date replaces the report with that filename.
 
@@ -165,7 +167,7 @@ Or on macOS and Linux:
 go build -o tm .
 ```
 
-The DOCX template is embedded when you build. If you change `Templates.docx`, rebuild the executable.
+The executable contains the Word template, so it can generate a report from any working directory. Keep `Templates.docx` in the source repo and rebuild the executable when the template changes.
 
 Before committing Go changes, format the files and run the checks. In PowerShell:
 
