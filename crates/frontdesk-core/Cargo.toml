@@ -11,6 +11,4 @@ chrono-tz.workspace = true
 directories = "6.0.0"
 rusqlite = { version = "0.37.0", features = ["bundled"] }
 thiserror = "2.0"
-
-[dev-dependencies]
 tempfile = "3"

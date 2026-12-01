@@ -1,3 +1,4 @@
+pub mod file_install;
 mod shift;
 mod store;
 
