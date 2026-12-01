@@ -2,9 +2,10 @@
 //!
 //! A report filename has an ASCII `YYYYMMDD` date followed by one ASCII
 //! shift-code digit and a `.doc` or `.docx` extension. Paths returned here are
-//! joined to the caller-provided roots; this module does not touch the
-//! filesystem.
+//! joined to the caller-provided roots.
 
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use chrono::{Datelike, NaiveDate};
@@ -103,11 +104,28 @@ impl ReportName {
     /// The path is `<root>/<year> Shift Reports/SHIFT REPORT - <MONTH> <YYYY>/<stem>.pdf`,
     /// with the English month name always uppercase.
     pub fn destination_path(&self, root: &Path) -> PathBuf {
+        self.month_directory(&self.year_directory(root))
+            .join(format!("{}.pdf", self.stem))
+    }
+
+    /// Creates the year and month folders under an existing publication root.
+    /// The destination itself is left available for no-overwrite installation.
+    pub fn prepare_destination(&self, root: &Path) -> io::Result<PathBuf> {
+        require_directory(root)?;
+        let year = self.year_directory(root);
+        create_directory(&year)?;
+        create_directory(&self.month_directory(&year))?;
+        Ok(self.destination_path(root))
+    }
+
+    fn year_directory(&self, root: &Path) -> PathBuf {
+        root.join(format!("{} Shift Reports", self.date.year()))
+    }
+
+    fn month_directory(&self, year_directory: &Path) -> PathBuf {
         let year = self.date.year();
         let month_name = MONTH_NAMES[self.date.month0() as usize];
-        root.join(format!("{year} Shift Reports"))
-            .join(format!("SHIFT REPORT - {month_name} {year:04}"))
-            .join(format!("{}.pdf", self.stem))
+        year_directory.join(format!("SHIFT REPORT - {month_name} {year:04}"))
     }
 
     /// Builds the archive path for the original Word report beneath `root`.
@@ -117,6 +135,24 @@ impl ReportName {
     pub fn archive_path(&self, root: &Path) -> PathBuf {
         root.join(format!("{:04}{:02}", self.date.year(), self.date.month()))
             .join(&self.archive_basename)
+    }
+}
+
+fn create_directory(path: &Path) -> io::Result<()> {
+    match fs::create_dir(path) {
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => require_directory(path),
+        result => result,
+    }
+}
+
+fn require_directory(path: &Path) -> io::Result<()> {
+    if fs::metadata(path)?.is_dir() {
+        Ok(())
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::NotADirectory,
+            format!("{} must be a directory", path.display()),
+        ))
     }
 }
 
