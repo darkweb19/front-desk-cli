@@ -7,6 +7,9 @@ use frontdesk_core::{
     Activity, ImportOutcome, LegacyImport, Shift, ShiftLog, default_database_path,
 };
 
+mod path_args;
+mod phase3;
+
 type Result<T = ()> = std::result::Result<T, Box<dyn Error>>;
 
 const HELP: &str = "Usage:
@@ -21,6 +24,11 @@ const HELP: &str = "Usage:
   frontdesk-cli --edit-template ID NAME MESSAGE | --delete-template ID
   frontdesk-cli --use-template ID
   frontdesk-cli --preview-import DIRECTORY | --import DIRECTORY
+  frontdesk-cli --report-preview
+  frontdesk-cli --generate [DIRECTORY] | --generate-pdf [DIRECTORY]
+  frontdesk-cli --publish-word FILE REPORT_ROOT ARCHIVE_ROOT
+  frontdesk-cli --generate-and-publish REPORT_ROOT ARCHIVE_ROOT
+  frontdesk-cli --retry-publication ID | --publication-jobs
   frontdesk-cli --version
 
 Use HH:MM on the Toronto report date or an RFC 3339 timestamp with an offset
@@ -40,6 +48,9 @@ fn main() -> ExitCode {
 fn run() -> Result {
     let raw: Vec<_> = std::env::args_os().skip(1).collect();
     let mut output = io::stdout().lock();
+    if let Some(command) = path_args::parse(&raw)? {
+        return phase3::run(command, &mut output);
+    }
     if let Some(flag) = raw.first().and_then(|word| word.to_str())
         && matches!(flag, "--preview-import" | "--import")
     {

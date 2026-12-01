@@ -152,3 +152,34 @@ fn previews_and_imports_a_legacy_directory_once() {
     assert_eq!(fs::read(source.path().join("tasks.json")).unwrap(), task);
     assert_eq!(fs::read(source.path().join("notes.json")).unwrap(), note);
 }
+
+#[test]
+fn report_preview_prints_shift_activities_notes_and_weather_fallback() {
+    let data = tempfile::tempdir().unwrap();
+    command(&data, &["--shift", "2026-08-15", "2"]);
+    command(&data, &["--add-at", "11:20", "Checked the north entrance"]);
+    command(&data, &["--note", "Parcel expected for the next shift"]);
+
+    let preview = command(&data, &["--report-preview"]);
+    assert!(preview.contains("Shift: 2026-08-15 / Shift 2"));
+    assert!(preview.contains("11:20  Checked the north entrance"));
+    assert!(preview.contains("Parcel expected for the next shift"));
+    assert!(preview.contains("Weather: Weather unavailable"));
+}
+
+#[test]
+fn help_lists_report_and_publication_commands() {
+    let data = tempfile::tempdir().unwrap();
+    let help = command(&data, &["--help"]);
+    for usage in [
+        "--report-preview",
+        "--generate [DIRECTORY]",
+        "--generate-pdf [DIRECTORY]",
+        "--publish-word FILE REPORT_ROOT ARCHIVE_ROOT",
+        "--generate-and-publish REPORT_ROOT ARCHIVE_ROOT",
+        "--retry-publication ID",
+        "--publication-jobs",
+    ] {
+        assert!(help.contains(usage), "missing {usage} in help:\n{help}");
+    }
+}
