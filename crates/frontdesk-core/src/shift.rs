@@ -55,6 +55,9 @@ impl Shift {
     /// Resolve a clock time on the Toronto report date, or use an explicit instant.
     pub fn parse_activity_time(self, input: &str) -> Result<DateTime<Utc>, ShiftError> {
         if let Ok(timestamp) = DateTime::parse_from_rfc3339(input) {
+            if timestamp.timestamp_subsec_nanos() >= 1_000_000_000 {
+                return Err(ShiftError::Time);
+            }
             return Ok(timestamp.to_utc());
         }
         let time = NaiveTime::parse_from_str(input, "%H:%M").map_err(|_| ShiftError::Time)?;
@@ -100,16 +103,17 @@ impl Activity {
     /// Include the date for overnight activities and the offset for repeated clock times.
     pub fn label_for_shift(&self, shift: Shift) -> String {
         let local = self.occurred_at.with_timezone(&Toronto);
-        if local.date_naive() != shift.date() {
-            local.format("%Y-%m-%d %H:%M").to_string()
-        } else if matches!(
+        let ambiguous = matches!(
             Toronto.from_local_datetime(&local.naive_local()),
             LocalResult::Ambiguous(_, _)
-        ) {
-            local.format("%H:%M %:z").to_string()
-        } else {
-            self.toronto_time()
-        }
+        );
+        let format = match (local.date_naive() == shift.date(), ambiguous) {
+            (true, false) => "%H:%M",
+            (true, true) => "%H:%M %:z",
+            (false, false) => "%Y-%m-%d %H:%M",
+            (false, true) => "%Y-%m-%d %H:%M %:z",
+        };
+        local.format(format).to_string()
     }
 }
 
@@ -170,7 +174,14 @@ mod tests {
         };
         assert_eq!(activity(first).label_for_shift(fall), "01:30 -04:00");
         assert_eq!(activity(second).label_for_shift(fall), "01:30 -05:00");
-        assert_eq!(activity(second).label_for_shift(summer), "2026-11-01 01:30");
+        assert_eq!(
+            activity(second).label_for_shift(summer),
+            "2026-11-01 01:30 -05:00"
+        );
+        assert!(matches!(
+            summer.parse_activity_time("2016-12-31T23:59:60Z"),
+            Err(ShiftError::Time)
+        ));
     }
 
     #[test]
