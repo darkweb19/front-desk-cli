@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/frontdesk-core", "crates/frontdesk-cli"]
+members = ["crates/frontdesk-core", "crates/frontdesk-cli", "crates/frontdesk-desktop"]
 default-members = ["crates/frontdesk-core", "crates/frontdesk-cli"]
 
 [workspace.package]
