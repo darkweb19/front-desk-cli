@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc::{self, Sender};
 use std::thread;
@@ -588,6 +589,25 @@ pub fn run(quick_capture: bool) -> Result<(), Box<dyn std::error::Error>> {
                 None
             };
             queue(&ui, &reload_sender, Command::Load(shift), "Loading log…");
+        }
+    });
+
+    let weak = ui.as_weak();
+    let reports = RefCell::new(None);
+    ui.on_open_reports(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        if ui.get_busy() || !ui.get_view_ready() {
+            return;
+        }
+        let Some(shift) = displayed_shift(&ui) else {
+            return;
+        };
+        match crate::reports::show(&mut reports.borrow_mut(), shift, ui.get_dark_mode()) {
+            Ok(()) => {}
+            Err(error) => {
+                ui.set_error_message(format!("Could not open Reports. {error}").into());
+                ui.set_status("Reports unavailable".into());
+            }
         }
     });
 

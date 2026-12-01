@@ -16,7 +16,7 @@ use crate::{Activity, Note, Shift};
 
 const TEMPLATE: &[u8] = include_bytes!("../../../Templates.docx");
 const DOCUMENT: &str = "word/document.xml";
-const MAX_ACTIVITIES: usize = 24;
+pub const MAX_ACTIVITIES: usize = 24;
 const FIRST_ACTIVITY_ROW: usize = 3;
 const FIXED_ACTIVITY_ROW: usize = 2;
 

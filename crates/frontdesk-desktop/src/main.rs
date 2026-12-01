@@ -1,4 +1,6 @@
 mod controller;
+mod reports;
+mod reports_session;
 
 slint::include_modules!();
 
