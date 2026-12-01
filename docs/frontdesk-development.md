@@ -57,7 +57,11 @@ A successful import of a nonempty directory snapshot is recorded against its can
 
 ## Generate and publish a report
 
-Use the Rust CLI for the first Phase 3 workflow. Select the shift, inspect its activities and handover notes, then export the required format to an existing directory.
+In the desktop Shift Log, open the report date and shift code, then select **Reports**. The Reports window previews the saved activities and handover notes for that shift. Export Word or PDF to an existing folder. Select **Refresh** to include changes saved after you opened the report.
+
+In the **Publish** tab, enter the daily reports root and archive folder, then use **Generate & publish**. To publish an existing Word report, enter its file path and use **Publish Word**. Review saved jobs in the **Jobs** tab and use **Retry** after correcting a failed job's error. The desktop and CLI share the same job history.
+
+The Rust CLI provides the same operations. Select the shift, preview its saved data, then export to an existing directory.
 
 ```sh
 cargo run --locked -p frontdesk-cli -- --shift 2026-08-15 2
@@ -82,7 +86,7 @@ cargo run --locked -p frontdesk-cli -- --publication-jobs
 cargo run --locked -p frontdesk-cli -- --retry-publication 1
 ```
 
-A published job with a pending archive retries only the archive. An existing destination blocks duplicate publication. The initial queue runs one job at a time and retains staged copies in its local publication directory. Validate hard-link support on the actual destination filesystems before use. The desktop publisher, batch intake, directory monitoring, and live weather lookup remain follow-up work.
+A published job with a pending archive retries only the archive. An existing destination blocks duplicate publication. The initial queue runs one job at a time and retains staged copies in its local publication directory. Validate hard-link support on the actual destination filesystems before use. Batch intake, directory monitoring, file pickers, and live weather lookup remain follow-up work.
 
 ## Check the Word template
 
@@ -99,6 +103,6 @@ Use `--soffice` to supply the executable if it is outside PATH. The blank templa
 
 ## Publishing filesystem proof
 
-The Rust tests exercise legacy folder creation, a missing configured root, and simultaneous attempts to install the same destination name. The proof installs a fully written file using a same-directory hard link. The destination filesystem must support that operation. Test real destination filesystems before deployment. Persistent queue recovery, cross-volume archiving, and PDF validation in the Rust application are Phase 3 work.
+The Rust tests exercise legacy folder creation, a missing configured root, and simultaneous attempts to install the same destination name. The proof installs a fully written file using a same-directory hard link. The destination filesystem must support that operation. Test real destination filesystems before deployment. The publication queue validates PDFs and snapshots the Word original before conversion. Its archive copy can use a different volume.
 
 See the [implementation roadmap](frontdesk-roadmap.md) for the other platform checks and scope of each phase.

@@ -1,6 +1,6 @@
 # FrontDesk implementation roadmap
 
-The desktop application and the native Rust CLI share a local core. The existing Go `tm` remains available during the transition. The desktop prototype uses Slint, and the core stores its data in SQLite. LibreOffice remains a separately installed converter. The publish destination is an ordinary directory.
+The desktop application and the native Rust CLI share a local core. The existing Go `tm` remains available during the transition. The desktop prototype uses Slint, and the core stores its data in SQLite. LibreOffice remains a separately installed converter. The publish destination is an ordinary directory. Development continues on the cumulative branch `frontdesk/rust-phase-2`, with each phase building on the previous one.
 
 | Phase | Deliverables | Exit checks |
 | --- | --- | --- |
@@ -40,4 +40,5 @@ The initial quick-capture entry point is the desktop command-line flag. Recovery
 1. Build and validate a Word report from a consistent snapshot of the selected shift. Keep the Go template layout, date and activity formatting, and handover order.
 2. Add a CLI content preview and separate Word and PDF exports. Run LibreOffice with an isolated profile and validate the output before installation.
 3. Publish a generated report or selected source through the durable queue. Verify duplicate detection, interrupted installation, and archive-only retry without touching the selected original.
-4. Extend the queue to desktop intake, batch processing, and the incoming-directory watcher. Test those paths and the supported filesystems on each target operating system before relying on unattended publishing.
+4. Expose the same preview, exports, publication jobs, and retry workflow in the desktop Reports window.
+5. Extend intake to file pickers, batches, and the incoming-directory watcher. Test those paths and the supported filesystems on each target operating system before relying on unattended publishing.
