@@ -1,3 +1,4 @@
+use std::fs;
 use std::process::Command;
 
 #[test]
@@ -39,4 +40,115 @@ fn unknown_option_returns_an_error_without_creating_the_database() {
             .contains("unknown option")
     );
     assert!(!directory.path().join("frontdesk.sqlite3").exists());
+}
+
+fn run(directory: &tempfile::TempDir, args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_frontdesk-cli"))
+        .env("FRONTDESK_DATA_DIR", directory.path())
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn command(directory: &tempfile::TempDir, args: &[&str]) -> String {
+    let output = run(directory, args);
+    assert!(output.status.success(), "{args:?}: {output:?}");
+    String::from_utf8(output.stdout).unwrap()
+}
+
+#[test]
+fn edits_shift_activities_and_disambiguates_overnight_and_dst_times() {
+    let data = tempfile::tempdir().unwrap();
+    command(&data, &["--shift", "2026-11-01", "7"]);
+    let bad_time = run(&data, &["--add-at", "01:30", "Ambiguous entry"]);
+    assert!(!bad_time.status.success());
+    assert!(
+        String::from_utf8(bad_time.stderr)
+            .unwrap()
+            .contains("occurred twice")
+    );
+    assert!(command(&data, &["--list"]).is_empty());
+
+    command(
+        &data,
+        &["--add-at", "2026-11-01T01:30:00-05:00", "Second check"],
+    );
+    command(
+        &data,
+        &["--add-at", "2026-11-01T01:30:00-04:00", "First check"],
+    );
+    let timeline = command(&data, &["--list"]);
+    assert_eq!(
+        timeline,
+        "2  01:30 -04:00  First check\n1  01:30 -05:00  Second check\n"
+    );
+
+    command(&data, &["--edit", "2", "First lobby check"]);
+    command(
+        &data,
+        &["--edit-at", "1", "2026-11-02T00:05:00-05:00", "Late check"],
+    );
+    assert_eq!(
+        command(&data, &["--list"]),
+        "2  01:30 -04:00  First lobby check\n1  2026-11-02 00:05  Late check\n"
+    );
+
+    command(&data, &["--delete", "2"]);
+    command(&data, &["--follow-today"]);
+    assert!(command(&data, &["--list"]).is_empty());
+    command(&data, &["--shift", "2026-11-01", "7"]);
+    assert!(command(&data, &["--list"]).contains("Late check"));
+}
+
+#[test]
+fn keeps_handover_separate_and_supports_templates_and_legacy_clock_edit() {
+    let data = tempfile::tempdir().unwrap();
+    command(&data, &["--shift", "2026-08-15", "2"]);
+    command(&data, &["--note", "Original note"]);
+    command(&data, &["--edit-note", "1", "Updated note\nSecond line"]);
+    command(&data, &["--edit", "10:00", "Initial clock capture"]);
+    command(&data, &["--edit", "10:00", "Edited clock capture"]);
+    assert_eq!(
+        command(&data, &["--list"]),
+        "1  10:00  Edited clock capture\n"
+    );
+    command(&data, &["--delete", "10:00"]);
+    assert!(command(&data, &["--list"]).is_empty());
+
+    command(&data, &["--save-template", "Parcel", "Accepted a parcel"]);
+    command(&data, &["--use-template", "1"]);
+    assert!(command(&data, &["--list"]).contains("Accepted a parcel"));
+    command(&data, &["--clear"]);
+    assert!(command(&data, &["--list"]).is_empty());
+    assert_eq!(
+        command(&data, &["--handover"]),
+        "1  Updated note\nSecond line\n"
+    );
+    command(&data, &["--delete-note", "1"]);
+    assert!(command(&data, &["--handover"]).is_empty());
+}
+
+#[test]
+fn previews_and_imports_a_legacy_directory_once() {
+    let data = tempfile::tempdir().unwrap();
+    let source = tempfile::tempdir().unwrap();
+    let source_path = source.path().to_str().unwrap();
+    let task = br#"[{"Time":"2026-08-15T14:00:00-04:00","Message":"Saved activity"}]"#;
+    let note = br#"[{"Time":"2026-08-15T16:00:00-04:00","Message":"Saved note"}]"#;
+    fs::write(source.path().join("tasks.json"), task).unwrap();
+    fs::write(source.path().join("notes.json"), note).unwrap();
+
+    command(&data, &["--shift", "2026-08-15", "2"]);
+    let preview = command(&data, &["--preview-import", source_path]);
+    assert!(preview.contains("2026-08-15 / Shift 2"));
+    assert!(preview.contains("1 activity and 1 handover note"));
+    assert!(command(&data, &["--list"]).is_empty());
+    assert!(command(&data, &["--handover"]).is_empty());
+
+    command(&data, &["--import", source_path]);
+    assert!(command(&data, &["--import", source_path]).contains("already imported"));
+    assert_eq!(command(&data, &["--list"]), "1  14:00  Saved activity\n");
+    assert_eq!(command(&data, &["--handover"]), "1  Saved note\n");
+    assert_eq!(fs::read(source.path().join("tasks.json")).unwrap(), task);
+    assert_eq!(fs::read(source.path().join("notes.json")).unwrap(), note);
 }
