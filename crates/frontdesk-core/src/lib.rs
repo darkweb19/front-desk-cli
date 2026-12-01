@@ -1,6 +1,10 @@
 pub mod file_install;
 mod legacy;
+pub mod pdf;
+pub mod publication;
 pub mod publisher;
+pub mod report;
+pub mod reporting;
 mod schema;
 mod shift;
 mod store;

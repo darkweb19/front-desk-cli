@@ -1,0 +1,1070 @@
+//! Populate the canonical Word report without changing the embedded template.
+//!
+//! The report is assembled and checked in memory before any bytes are written to
+//! the supplied writer. The caller is responsible for installing it atomically.
+
+use std::collections::HashSet;
+use std::io::{Cursor, Read, Seek, Write};
+use std::ops::Range;
+
+use chrono::NaiveDate;
+use quick_xml::{Reader, escape, events::Event};
+use thiserror::Error;
+use zip::{ZipArchive, ZipWriter};
+
+use crate::{Activity, Note, Shift};
+
+const TEMPLATE: &[u8] = include_bytes!("../../../Templates.docx");
+const DOCUMENT: &str = "word/document.xml";
+const MAX_ACTIVITIES: usize = 24;
+const FIRST_ACTIVITY_ROW: usize = 3;
+const FIXED_ACTIVITY_ROW: usize = 2;
+
+#[derive(Debug, Error)]
+pub enum ReportError {
+    #[error("too many activities: maximum is {MAX_ACTIVITIES}, got {0}")]
+    TooManyActivities(usize),
+    #[error("handover note cannot be empty")]
+    EmptyNote,
+    #[error("{0} contains a character that cannot be written to a Word document")]
+    InvalidText(&'static str),
+    #[error("invalid Word template or report: {0}")]
+    Template(String),
+    #[error("Word archive error: {0}")]
+    Zip(#[from] zip::result::ZipError),
+    #[error("could not read or write Word report: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+/// Render the selected shift into the tracked Word template.
+///
+/// Activities and notes appear in their supplied order; activity times are
+/// shown on the Toronto clock. A blank weather value uses the legacy fallback.
+/// Validate and atomically install the output separately from this function.
+pub fn render_docx(
+    shift: Shift,
+    activities: &[Activity],
+    notes: &[Note],
+    weather: &str,
+    mut output: impl Write + Seek,
+) -> Result<(), ReportError> {
+    let bytes = render_from_template(TEMPLATE, shift, activities, notes, weather)?;
+    output.write_all(&bytes)?;
+    Ok(())
+}
+
+fn template_error(message: impl Into<String>) -> ReportError {
+    ReportError::Template(message.into())
+}
+
+fn valid_xml_text(text: &str) -> bool {
+    text.chars().all(|c| matches!(c, '\u{9}' | '\u{a}' | '\u{d}' | '\u{20}'..='\u{d7ff}' | '\u{e000}'..='\u{fffd}' | '\u{10000}'..='\u{10ffff}'))
+}
+
+fn render_from_template(
+    template: &[u8],
+    shift: Shift,
+    activities: &[Activity],
+    notes: &[Note],
+    weather: &str,
+) -> Result<Vec<u8>, ReportError> {
+    if activities.len() > MAX_ACTIVITIES {
+        return Err(ReportError::TooManyActivities(activities.len()));
+    }
+    for activity in activities {
+        if !valid_xml_text(&activity.message) {
+            return Err(ReportError::InvalidText("activity"));
+        }
+    }
+    for note in notes {
+        if note.message.trim().is_empty() {
+            return Err(ReportError::EmptyNote);
+        }
+        if !valid_xml_text(&note.message) {
+            return Err(ReportError::InvalidText("handover note"));
+        }
+    }
+    let weather = if weather.trim().is_empty() {
+        "Weather unavailable"
+    } else {
+        weather
+    };
+    if !valid_xml_text(weather) {
+        return Err(ReportError::InvalidText("weather"));
+    }
+
+    let mut archive = ZipArchive::new(Cursor::new(template))?;
+    let mut names = HashSet::new();
+    let mut document = None;
+    // Read every member to check its compression and CRC, including members
+    // that will be copied in their original compressed form.
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index)?;
+        let name = entry.name().to_owned();
+        if !names.insert(name.clone()) {
+            return Err(template_error(format!("duplicate archive entry {name}")));
+        }
+        let mut data = Vec::new();
+        entry.read_to_end(&mut data)?;
+        if name == DOCUMENT {
+            document = Some(data);
+        }
+    }
+    let document = document.ok_or_else(|| template_error("word/document.xml is missing"))?;
+    let xml = std::str::from_utf8(&document)
+        .map_err(|e| template_error(format!("word/document.xml is not UTF-8: {e}")))?;
+    let tree = XmlTree::parse(xml)?;
+    let structure = Structure::validate(&tree)?;
+    let mut edits = Vec::new();
+
+    set_cell_text(
+        &tree,
+        structure.date_cell,
+        &format!("Date: {}.", shift.date().format("%d %B, %Y")),
+        false,
+        &mut edits,
+    )?;
+    for (index, &node) in structure.weather_values.iter().enumerate() {
+        replace_text(
+            &tree,
+            node,
+            if index == 0 { weather } else { "" },
+            &mut edits,
+        )?;
+    }
+    set_signature_date(&tree, structure.signature_date, shift.date(), &mut edits)?;
+
+    let mut note_paragraphs = String::new();
+    let heading = tree.child(structure.note_cell, "w:p").unwrap();
+    let heading_properties = tree
+        .child(heading, "w:pPr")
+        .map(|p| &xml[tree.nodes[p].range.clone()])
+        .unwrap_or("");
+    for note in notes {
+        note_paragraphs.push_str("<w:p>");
+        note_paragraphs.push_str(heading_properties);
+        note_paragraphs.push_str("<w:r><w:rPr><w:b w:val=\"0\"/><w:bCs w:val=\"0\"/><w:sz w:val=\"23\"/><w:szCs w:val=\"23\"/></w:rPr>");
+        for (index, line) in note.message.replace("\r\n", "\n").split('\n').enumerate() {
+            if index > 0 {
+                note_paragraphs.push_str("<w:br/>");
+            }
+            note_paragraphs.push_str("<w:t xml:space=\"preserve\">");
+            note_paragraphs.push_str(&escape::partial_escape(line));
+            note_paragraphs.push_str("</w:t>");
+        }
+        note_paragraphs.push_str("</w:r></w:p>");
+    }
+    if !note_paragraphs.is_empty() {
+        append_child(&tree, structure.note_cell, &note_paragraphs, &mut edits)?;
+    }
+    let fixed_cells = tree.children(structure.activity_rows[FIXED_ACTIVITY_ROW], "w:tc");
+    set_cell_text(&tree, fixed_cells[0], "07:15", false, &mut edits)?;
+    set_cell_text(
+        &tree,
+        fixed_cells[1],
+        "Got updates from Mario and checked emails/shift reports.",
+        false,
+        &mut edits,
+    )?;
+    for (index, activity) in activities.iter().enumerate() {
+        let cells = tree.children(structure.activity_rows[FIRST_ACTIVITY_ROW + index], "w:tc");
+        set_cell_text(&tree, cells[0], &activity.toronto_time(), true, &mut edits)?;
+        set_cell_text(&tree, cells[1], &activity.message, true, &mut edits)?;
+    }
+    let modified = apply_edits(xml, edits)?;
+    // Reparse and recheck the contract after the edits before creating the ZIP.
+    let modified_tree = XmlTree::parse(&modified)?;
+    Structure::validate(&modified_tree)?;
+
+    let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+    writer.set_raw_comment(archive.comment().into());
+    for index in 0..archive.len() {
+        let entry = archive.by_index(index)?;
+        if entry.name() == DOCUMENT {
+            let options = entry.options();
+            writer.start_file(DOCUMENT, options)?;
+            writer.write_all(modified.as_bytes())?;
+        } else {
+            writer.raw_copy_file(entry)?;
+        }
+    }
+    let bytes = writer.finish()?.into_inner();
+    validate_output(&bytes)?;
+    Ok(bytes)
+}
+
+fn validate_output(bytes: &[u8]) -> Result<(), ReportError> {
+    let mut archive = ZipArchive::new(Cursor::new(bytes))?;
+    let mut names = HashSet::new();
+    let mut found = false;
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index)?;
+        let name = entry.name().to_owned();
+        if !names.insert(name.clone()) {
+            return Err(template_error(format!(
+                "duplicate generated archive entry {name}"
+            )));
+        }
+        let mut data = Vec::new();
+        entry.read_to_end(&mut data)?;
+        if name == DOCUMENT {
+            found = true;
+            let xml = std::str::from_utf8(&data).map_err(|e| template_error(e.to_string()))?;
+            let tree = XmlTree::parse(xml)?;
+            Structure::validate(&tree)?;
+        }
+    }
+    if !found {
+        return Err(template_error("generated document.xml is missing"));
+    }
+    Ok(())
+}
+
+// Byte ranges allow targeted XML edits without reserializing unrelated Word XML.
+#[derive(Debug)]
+struct Node {
+    name: String,
+    parent: Option<usize>,
+    children: Vec<usize>,
+    range: Range<usize>,
+    open_end: usize,
+    close_start: usize,
+    empty: bool,
+}
+struct XmlTree<'a> {
+    xml: &'a str,
+    nodes: Vec<Node>,
+}
+impl<'a> XmlTree<'a> {
+    fn parse(xml: &'a str) -> Result<Self, ReportError> {
+        if !valid_xml_text(xml) {
+            return Err(template_error("invalid XML character"));
+        }
+        let mut reader = Reader::from_str(xml);
+        let mut nodes: Vec<Node> = Vec::new();
+        let mut stack: Vec<usize> = Vec::new();
+        let mut roots = 0;
+        loop {
+            let start = reader.buffer_position() as usize;
+            let event = reader
+                .read_event()
+                .map_err(|e| template_error(format!("parse word/document.xml: {e}")))?;
+            let end = reader.buffer_position() as usize;
+            match event {
+                Event::Start(tag) | Event::Empty(tag) => {
+                    let empty = xml.as_bytes().get(end.saturating_sub(2)) == Some(&b'/');
+                    let name = std::str::from_utf8(tag.name().as_ref())
+                        .map_err(|e| template_error(e.to_string()))?
+                        .to_owned();
+                    for attribute in tag.attributes() {
+                        let attribute = attribute
+                            .map_err(|e| template_error(format!("invalid XML attribute: {e}")))?;
+                        let value = attribute
+                            .decoded_and_normalized_value(
+                                quick_xml::XmlVersion::Explicit1_0,
+                                reader.decoder(),
+                            )
+                            .map_err(|e| template_error(format!("invalid XML attribute: {e}")))?;
+                        if !valid_xml_text(&value) {
+                            return Err(template_error(
+                                "invalid XML character reference in attribute",
+                            ));
+                        }
+                    }
+                    let parent = stack.last().copied();
+                    if parent.is_none() {
+                        roots += 1;
+                    }
+                    let index = nodes.len();
+                    nodes.push(Node {
+                        name,
+                        parent,
+                        children: Vec::new(),
+                        range: start..end,
+                        open_end: end,
+                        close_start: end,
+                        empty,
+                    });
+                    if let Some(parent) = parent {
+                        nodes[parent].children.push(index);
+                    }
+                    if !empty {
+                        stack.push(index);
+                    }
+                }
+                Event::End(_) => {
+                    let index = stack
+                        .pop()
+                        .ok_or_else(|| template_error("unexpected XML closing tag"))?;
+                    nodes[index].close_start = start;
+                    nodes[index].range.end = end;
+                }
+                Event::Text(text) => {
+                    let value = text.decode().map_err(|e| template_error(e.to_string()))?;
+                    if stack.is_empty() && !value.trim().is_empty() {
+                        return Err(template_error("text outside document root"));
+                    }
+                }
+                Event::GeneralRef(reference) => {
+                    let value = reference
+                        .decode()
+                        .map_err(|e| template_error(e.to_string()))?;
+                    let encoded = format!("&{value};");
+                    let decoded = escape::unescape(&encoded)
+                        .map_err(|e| template_error(format!("invalid XML entity: {e}")))?;
+                    if !valid_xml_text(&decoded) {
+                        return Err(template_error("invalid XML character reference"));
+                    }
+                }
+                Event::DocType(_) => {
+                    return Err(template_error("XML document types are unsupported"));
+                }
+                Event::Eof => break,
+                _ => {}
+            }
+        }
+        if !stack.is_empty()
+            || roots != 1
+            || nodes.first().map(|n| n.name.as_str()) != Some("w:document")
+        {
+            return Err(template_error("invalid Word document root"));
+        }
+        Ok(Self { xml, nodes })
+    }
+    fn child(&self, parent: usize, name: &str) -> Option<usize> {
+        self.nodes[parent]
+            .children
+            .iter()
+            .copied()
+            .find(|&i| self.nodes[i].name == name)
+    }
+    fn children(&self, parent: usize, name: &str) -> Vec<usize> {
+        self.nodes[parent]
+            .children
+            .iter()
+            .copied()
+            .filter(|&i| self.nodes[i].name == name)
+            .collect()
+    }
+    fn descendants(&self, parent: usize, name: &str) -> Vec<usize> {
+        let range = &self.nodes[parent].range;
+        self.nodes
+            .iter()
+            .enumerate()
+            .filter_map(|(i, n)| {
+                (i != parent
+                    && n.name == name
+                    && n.range.start >= range.start
+                    && n.range.end <= range.end)
+                    .then_some(i)
+            })
+            .collect()
+    }
+    fn text_node(&self, index: usize) -> Result<String, ReportError> {
+        let node = &self.nodes[index];
+        if node.empty {
+            return Ok(String::new());
+        }
+        if !node.children.is_empty() {
+            return Err(template_error("nested markup in Word text"));
+        }
+        let raw = &self.xml[node.open_end..node.close_start];
+        if raw.contains('<') {
+            return Err(template_error("unsupported markup in Word text"));
+        }
+        Ok(escape::unescape(raw)
+            .map_err(|e| template_error(format!("invalid Word text: {e}")))?
+            .into_owned())
+    }
+    fn text(&self, index: usize) -> Result<String, ReportError> {
+        let mut value = String::new();
+        for text in self.descendants(index, "w:t") {
+            value.push_str(&self.text_node(text)?);
+        }
+        Ok(value)
+    }
+}
+
+struct Structure {
+    date_cell: usize,
+    weather_values: Vec<usize>,
+    activity_rows: Vec<usize>,
+    note_cell: usize,
+    signature_date: usize,
+}
+impl Structure {
+    fn validate(tree: &XmlTree<'_>) -> Result<Self, ReportError> {
+        let tables: Vec<_> = tree
+            .nodes
+            .iter()
+            .enumerate()
+            .filter_map(|(i, n)| (n.name == "w:tbl").then_some(i))
+            .collect();
+        if tables.len() < 2 {
+            return Err(template_error("activity table not found"));
+        }
+        let header = tree.children(tables[0], "w:tr");
+        if header.len() < 3 {
+            return Err(template_error("header date row not found"));
+        }
+        let date_cells = tree.children(header[2], "w:tc");
+        if date_cells.len() < 2 || !tree.text(date_cells[1])?.trim().starts_with("Date:") {
+            return Err(template_error("expected date label not found"));
+        }
+        let weather_cells = tree.children(header[1], "w:tc");
+        if weather_cells.len() < 3 {
+            return Err(template_error("weather cell not found"));
+        }
+        let mut weather_nodes = Vec::new();
+        for paragraph in tree.children(weather_cells[2], "w:p") {
+            for run in tree.children(paragraph, "w:r") {
+                weather_nodes.extend(tree.children(run, "w:t"));
+            }
+        }
+        if weather_nodes.len() < 2 || tree.text_node(weather_nodes[0])? != "Weather Condition: " {
+            return Err(template_error("expected weather label and value not found"));
+        }
+        let activity_rows = tree.children(tables[1], "w:tr");
+        if activity_rows.len() < FIRST_ACTIVITY_ROW + MAX_ACTIVITIES {
+            return Err(template_error(format!(
+                "activity table has {} rows and needs at least {}",
+                activity_rows.len(),
+                FIRST_ACTIVITY_ROW + MAX_ACTIVITIES
+            )));
+        }
+        let headings = tree.children(activity_rows[0], "w:tc");
+        if headings.len() < 2
+            || tree.text(headings[0])?.trim() != "Time"
+            || !tree
+                .text(headings[1])?
+                .contains("Description of Duties Performed")
+        {
+            return Err(template_error("activity table headings not found"));
+        }
+        for (index, row) in activity_rows
+            .iter()
+            .enumerate()
+            .take(FIRST_ACTIVITY_ROW + MAX_ACTIVITIES)
+            .skip(FIXED_ACTIVITY_ROW)
+        {
+            if tree.children(*row, "w:tc").len() < 2 {
+                return Err(template_error(format!(
+                    "activity row {index} does not contain two cells"
+                )));
+            }
+        }
+        let mut note_cell = None;
+        for (index, _) in tree
+            .nodes
+            .iter()
+            .enumerate()
+            .filter(|(_, n)| n.name == "w:tc")
+        {
+            if let Some(paragraph) = tree.child(index, "w:p")
+                && tree.text(paragraph)?.trim().starts_with("Note to ")
+                && note_cell.replace(index).is_some()
+            {
+                return Err(template_error("multiple note sections"));
+            }
+        }
+        let note_cell = note_cell.ok_or_else(|| template_error("note section not found"))?;
+        let row = tree.nodes[note_cell]
+            .parent
+            .ok_or_else(|| template_error("invalid note table"))?;
+        let table = tree.nodes[row]
+            .parent
+            .ok_or_else(|| template_error("invalid note table"))?;
+        let container = tree.nodes[table]
+            .parent
+            .ok_or_else(|| template_error("note table is not inside signature block"))?;
+        if tree.nodes[row].name != "w:tr"
+            || tree.nodes[table].name != "w:tbl"
+            || tree.nodes[container].name != "w:tc"
+        {
+            return Err(template_error("invalid note table structure"));
+        }
+        let mut has_signature = false;
+        let mut signature_date = None;
+        for paragraph in tree.children(container, "w:p") {
+            let text = tree.text(paragraph)?;
+            let text = text.trim();
+            if text.starts_with("Signature:") {
+                has_signature = true;
+            }
+            if let Some(date) = text.strip_prefix("Date:") {
+                if signature_date.replace(paragraph).is_some() {
+                    return Err(template_error("multiple signature dates"));
+                }
+                let date = date.trim();
+                let parsed = NaiveDate::parse_from_str(date, "%Y-%m-%d")
+                    .map_err(|_| template_error("invalid signature date"))?;
+                if parsed.format("%Y-%m-%d").to_string() != date {
+                    return Err(template_error("invalid signature date"));
+                }
+            }
+        }
+        if !has_signature {
+            return Err(template_error("signature missing beneath note section"));
+        }
+        Ok(Self {
+            date_cell: date_cells[1],
+            weather_values: weather_nodes[1..].to_vec(),
+            activity_rows,
+            note_cell,
+            signature_date: signature_date
+                .ok_or_else(|| template_error("signature date missing"))?,
+        })
+    }
+}
+
+struct Edit {
+    range: Range<usize>,
+    replacement: String,
+}
+fn replace(edits: &mut Vec<Edit>, range: Range<usize>, replacement: impl Into<String>) {
+    edits.push(Edit {
+        range,
+        replacement: replacement.into(),
+    });
+}
+fn append_child(
+    tree: &XmlTree<'_>,
+    parent: usize,
+    content: &str,
+    edits: &mut Vec<Edit>,
+) -> Result<(), ReportError> {
+    let node = &tree.nodes[parent];
+    if node.empty {
+        let opening = &tree.xml[node.range.start..node.range.end - 2];
+        replace(
+            edits,
+            node.range.clone(),
+            format!("{opening}>{content}</{}>", node.name),
+        );
+    } else {
+        replace(edits, node.close_start..node.close_start, content);
+    }
+    Ok(())
+}
+fn replace_text(
+    tree: &XmlTree<'_>,
+    index: usize,
+    value: &str,
+    edits: &mut Vec<Edit>,
+) -> Result<(), ReportError> {
+    let node = &tree.nodes[index];
+    // Validate the existing text before replacing it.
+    tree.text_node(index)?;
+    if node.empty {
+        let opening = &tree.xml[node.range.start..node.range.end - 2];
+        replace(
+            edits,
+            node.range.clone(),
+            format!(
+                "{opening}>{}</{}>",
+                escape::partial_escape(value),
+                node.name
+            ),
+        );
+    } else {
+        replace(
+            edits,
+            node.open_end..node.close_start,
+            escape::partial_escape(value).into_owned(),
+        );
+    }
+    Ok(())
+}
+fn set_signature_date(
+    tree: &XmlTree<'_>,
+    paragraph: usize,
+    date: NaiveDate,
+    edits: &mut Vec<Edit>,
+) -> Result<(), ReportError> {
+    let text = tree.text(paragraph)?;
+    let mut start = text
+        .find("Date:")
+        .ok_or_else(|| template_error("signature date label missing"))?
+        + "Date:".len();
+    start += text[start..].len()
+        - text[start..]
+            .trim_start_matches([' ', '\t', '\r', '\n'])
+            .len();
+    let mut offset = 0;
+    let mut written = false;
+    for node in tree.descendants(paragraph, "w:t") {
+        let original = tree.text_node(node)?;
+        let end = offset + original.len();
+        if end > start {
+            let prefix = if offset < start {
+                &original[..start - offset]
+            } else {
+                ""
+            };
+            let value = if written {
+                prefix.to_owned()
+            } else {
+                written = true;
+                format!("{prefix}{}", date.format("%Y-%m-%d"))
+            };
+            replace_text(tree, node, &value, edits)?;
+        }
+        offset = end;
+    }
+    if !written {
+        return Err(template_error("signature date value missing"));
+    }
+    Ok(())
+}
+fn set_cell_text(
+    tree: &XmlTree<'_>,
+    cell: usize,
+    value: &str,
+    activity: bool,
+    edits: &mut Vec<Edit>,
+) -> Result<(), ReportError> {
+    let text_nodes = tree.descendants(cell, "w:t");
+    let mut handled_empty_run = None;
+    if text_nodes.is_empty() {
+        let text = format!(
+            "<w:t xml:space=\"preserve\">{}</w:t>",
+            escape::partial_escape(value)
+        );
+        if let Some(paragraph) = tree.child(cell, "w:p") {
+            if let Some(run) = tree.child(paragraph, "w:r") {
+                if tree.nodes[run].empty && activity {
+                    let opening =
+                        &tree.xml[tree.nodes[run].range.start..tree.nodes[run].range.end - 2];
+                    replace(
+                        edits,
+                        tree.nodes[run].range.clone(),
+                        format!(
+                            "{opening}><w:rPr><w:sz w:val=\"26\"/><w:szCs w:val=\"26\"/></w:rPr>{text}</w:r>"
+                        ),
+                    );
+                    handled_empty_run = Some(run);
+                } else {
+                    append_child(tree, run, &text, edits)?;
+                }
+            } else {
+                let properties = if activity {
+                    "<w:rPr><w:sz w:val=\"26\"/><w:szCs w:val=\"26\"/></w:rPr>"
+                } else {
+                    ""
+                };
+                append_child(
+                    tree,
+                    paragraph,
+                    &format!("<w:r>{properties}{text}</w:r>"),
+                    edits,
+                )?;
+            }
+        } else {
+            let properties = if activity {
+                "<w:rPr><w:sz w:val=\"26\"/><w:szCs w:val=\"26\"/></w:rPr>"
+            } else {
+                ""
+            };
+            append_child(
+                tree,
+                cell,
+                &format!("<w:p><w:r>{properties}{text}</w:r></w:p>"),
+                edits,
+            )?;
+        }
+    } else {
+        for (index, text) in text_nodes.into_iter().enumerate() {
+            replace_text(tree, text, if index == 0 { value } else { "" }, edits)?;
+        }
+    }
+    if activity {
+        for run in tree.descendants(cell, "w:r") {
+            if Some(run) != handled_empty_run {
+                set_run_size(tree, run, edits)?;
+            }
+        }
+    }
+    Ok(())
+}
+fn set_run_size(tree: &XmlTree<'_>, run: usize, edits: &mut Vec<Edit>) -> Result<(), ReportError> {
+    const SIZES: &str = "<w:sz w:val=\"26\"/><w:szCs w:val=\"26\"/>";
+    let Some(properties) = tree.child(run, "w:rPr") else {
+        let node = &tree.nodes[run];
+        if node.empty {
+            return append_child(tree, run, &format!("<w:rPr>{SIZES}</w:rPr>"), edits);
+        }
+        replace(
+            edits,
+            node.open_end..node.open_end,
+            format!("<w:rPr>{SIZES}</w:rPr>"),
+        );
+        return Ok(());
+    };
+    let node = &tree.nodes[properties];
+    if node.empty {
+        return append_child(tree, properties, SIZES, edits);
+    }
+    let mut missing = String::new();
+    for size_name in ["w:sz", "w:szCs"] {
+        if let Some(size) = tree.child(properties, size_name) {
+            let size_node = &tree.nodes[size];
+            // Preserve other size attributes while updating the Word value.
+            let raw = &tree.xml[size_node.range.start..size_node.open_end];
+            let mut reader = Reader::from_str(raw);
+            let tag = match reader
+                .read_event()
+                .map_err(|e| template_error(e.to_string()))?
+            {
+                Event::Start(tag) | Event::Empty(tag) => tag,
+                _ => return Err(template_error("invalid font size element")),
+            };
+            let mut opening = format!("<{size_name}");
+            let mut found = false;
+            for attribute in tag.attributes() {
+                let attribute = attribute.map_err(|e| template_error(e.to_string()))?;
+                let name = std::str::from_utf8(attribute.key.as_ref())
+                    .map_err(|e| template_error(e.to_string()))?;
+                opening.push(' ');
+                opening.push_str(name);
+                opening.push_str("=\"");
+                if name == "w:val" {
+                    opening.push_str("26");
+                    found = true;
+                } else {
+                    opening.push_str(
+                        std::str::from_utf8(&attribute.value)
+                            .map_err(|e| template_error(e.to_string()))?,
+                    );
+                }
+                opening.push('"');
+            }
+            if !found {
+                opening.push_str(" w:val=\"26\"");
+            }
+            opening.push_str(if size_node.empty { "/>" } else { ">" });
+            replace(edits, size_node.range.start..size_node.open_end, opening);
+        } else {
+            missing.push_str(&format!("<{size_name} w:val=\"26\"/>"));
+        }
+    }
+    if !missing.is_empty() {
+        replace(edits, node.close_start..node.close_start, missing);
+    }
+    Ok(())
+}
+fn apply_edits(xml: &str, mut edits: Vec<Edit>) -> Result<String, ReportError> {
+    edits.sort_by_key(|edit| {
+        (
+            edit.range.start,
+            edit.range.end,
+            !edit.replacement.starts_with("<w:rPr>"),
+        )
+    });
+    let mut output = String::new();
+    let mut offset = 0;
+    for edit in edits {
+        if edit.range.start < offset
+            || edit.range.end > xml.len()
+            || !xml.is_char_boundary(edit.range.start)
+            || !xml.is_char_boundary(edit.range.end)
+        {
+            return Err(template_error("overlapping or invalid document edits"));
+        }
+        output.push_str(&xml[offset..edit.range.start]);
+        output.push_str(&edit.replacement);
+        offset = edit.range.end;
+    }
+    output.push_str(&xml[offset..]);
+    Ok(output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    fn shift() -> Shift {
+        Shift::parse("2025-12-31", 2).unwrap()
+    }
+    fn activity(id: i64, text: &str) -> Activity {
+        Activity {
+            id,
+            occurred_at: "2026-01-01T03:05:00Z".parse().unwrap(),
+            message: text.into(),
+        }
+    }
+    fn note(id: i64, text: &str) -> Note {
+        Note {
+            id,
+            occurred_at: "2026-01-01T03:05:00Z".parse().unwrap(),
+            message: text.into(),
+        }
+    }
+    fn document(data: &[u8]) -> String {
+        let mut archive = ZipArchive::new(Cursor::new(data)).unwrap();
+        let mut file = archive.by_name(DOCUMENT).unwrap();
+        let mut xml = String::new();
+        file.read_to_string(&mut xml).unwrap();
+        xml
+    }
+    fn archive_contents(data: &[u8], raw: bool) -> HashMap<String, Vec<u8>> {
+        let mut archive = ZipArchive::new(Cursor::new(data)).unwrap();
+        let mut result = HashMap::new();
+        for i in 0..archive.len() {
+            let mut file = if raw {
+                archive.by_index_raw(i).unwrap()
+            } else {
+                archive.by_index(i).unwrap()
+            };
+            let name = file.name().to_owned();
+            let mut bytes = Vec::new();
+            file.read_to_end(&mut bytes).unwrap();
+            assert!(result.insert(name, bytes).is_none());
+        }
+        result
+    }
+    fn template_with_document(xml: &str) -> Vec<u8> {
+        let mut archive = ZipArchive::new(Cursor::new(TEMPLATE)).unwrap();
+        let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+        for i in 0..archive.len() {
+            let file = archive.by_index(i).unwrap();
+            if file.name() == DOCUMENT {
+                writer.start_file(DOCUMENT, file.options()).unwrap();
+                writer.write_all(xml.as_bytes()).unwrap();
+            } else {
+                writer.raw_copy_file(file).unwrap();
+            }
+        }
+        writer.finish().unwrap().into_inner()
+    }
+    #[test]
+    fn selected_date_toronto_times_notes_and_members_match_legacy() {
+        let activities = [activity(1, "A < B & C > D")];
+        let notes = [
+            note(2, "First <note> & message\r\nnext line"),
+            note(1, "Second note"),
+        ];
+        let mut output = Cursor::new(Vec::new());
+        render_docx(
+            shift(),
+            &activities,
+            &notes,
+            "Rain / -1.2 °C (ECCC)",
+            &mut output,
+        )
+        .unwrap();
+        let bytes = output.into_inner();
+        let xml = document(&bytes);
+        let tree = XmlTree::parse(&xml).unwrap();
+        let s = Structure::validate(&tree).unwrap();
+        assert_eq!(tree.text(s.date_cell).unwrap(), "Date: 31 December, 2025.");
+        assert_eq!(
+            tree.text(s.signature_date).unwrap().trim(),
+            "Date:            2025-12-31"
+        );
+        assert_eq!(
+            tree.text_node(s.weather_values[0]).unwrap(),
+            "Rain / -1.2 °C (ECCC)"
+        );
+        for n in &s.weather_values[1..] {
+            assert_eq!(tree.text_node(*n).unwrap(), "");
+        }
+        let fixed = tree.children(s.activity_rows[2], "w:tc");
+        assert_eq!(tree.text(fixed[0]).unwrap(), "07:15");
+        assert_eq!(
+            tree.text(fixed[1]).unwrap(),
+            "Got updates from Mario and checked emails/shift reports."
+        );
+        let cells = tree.children(s.activity_rows[3], "w:tc");
+        assert_eq!(tree.text(cells[0]).unwrap(), "22:05");
+        assert_eq!(tree.text(cells[1]).unwrap(), activities[0].message);
+        for cell in cells {
+            for run in tree.descendants(cell, "w:r") {
+                let pr = tree.child(run, "w:rPr").unwrap();
+                for name in ["w:sz", "w:szCs"] {
+                    let size = tree.child(pr, name).unwrap();
+                    assert!(xml[tree.nodes[size].range.clone()].contains("w:val=\"26\""));
+                }
+            }
+        }
+        let paragraphs = tree.children(s.note_cell, "w:p");
+        assert_eq!(paragraphs.len(), 3);
+        assert_eq!(
+            tree.text(paragraphs[1]).unwrap(),
+            "First <note> & messagenext line"
+        );
+        assert_eq!(tree.descendants(paragraphs[1], "w:br").len(), 1);
+        assert_eq!(tree.text(paragraphs[2]).unwrap(), "Second note");
+        let note_xml = &xml[tree.nodes[paragraphs[1]].range.clone()];
+        assert!(note_xml.contains(
+            "<w:b w:val=\"0\"/><w:bCs w:val=\"0\"/><w:sz w:val=\"23\"/><w:szCs w:val=\"23\"/>"
+        ));
+        assert!(note_xml.contains("xml:space=\"preserve\""));
+        for raw in [false, true] {
+            let before = archive_contents(TEMPLATE, raw);
+            let after = archive_contents(&bytes, raw);
+            assert_eq!(before.len(), after.len());
+            for (name, data) in before {
+                if name != DOCUMENT {
+                    assert_eq!(after.get(&name), Some(&data), "member {name}");
+                }
+            }
+        }
+        let original = document(TEMPLATE);
+        let original_tree = XmlTree::parse(&original).unwrap();
+        let original_structure = Structure::validate(&original_tree).unwrap();
+        let original_heading = original_tree
+            .child(original_structure.note_cell, "w:p")
+            .unwrap();
+        assert_eq!(
+            &original[original_tree.nodes[original_heading].range.clone()],
+            &xml[tree.nodes[paragraphs[0]].range.clone()]
+        );
+        // Restoring the weather and removing added notes must recover the
+        // original blocks, allowing for the intentional signature date edit.
+        let mut restored = Vec::new();
+        for (generated, source) in s
+            .weather_values
+            .iter()
+            .zip(&original_structure.weather_values)
+        {
+            replace_text(
+                &tree,
+                *generated,
+                &original_tree.text_node(*source).unwrap(),
+                &mut restored,
+            )
+            .unwrap();
+        }
+        for paragraph in &paragraphs[1..] {
+            replace(&mut restored, tree.nodes[*paragraph].range.clone(), "");
+        }
+        let mut expected_date_edit = Vec::new();
+        set_signature_date(
+            &original_tree,
+            original_structure.signature_date,
+            shift().date(),
+            &mut expected_date_edit,
+        )
+        .unwrap();
+        let expected_signature_xml = apply_edits(&original, expected_date_edit).unwrap();
+        let expected_tree = XmlTree::parse(&expected_signature_xml).unwrap();
+        let expected_structure = Structure::validate(&expected_tree).unwrap();
+        let restored = apply_edits(&xml, restored).unwrap();
+        let restored_tree = XmlTree::parse(&restored).unwrap();
+        let restored_structure = Structure::validate(&restored_tree).unwrap();
+        let ancestor_cell = |tree: &XmlTree<'_>, cell: usize| {
+            let row = tree.nodes[cell].parent.unwrap();
+            let table = tree.nodes[row].parent.unwrap();
+            tree.nodes[table].parent.unwrap()
+        };
+        let old_signature = ancestor_cell(&expected_tree, expected_structure.note_cell);
+        let new_signature = ancestor_cell(&restored_tree, restored_structure.note_cell);
+        assert_eq!(
+            &expected_signature_xml[expected_tree.nodes[old_signature].range.clone()],
+            &restored[restored_tree.nodes[new_signature].range.clone()]
+        );
+        let weather_cell = |tree: &XmlTree<'_>, value: usize| {
+            let run = tree.nodes[value].parent.unwrap();
+            let paragraph = tree.nodes[run].parent.unwrap();
+            tree.nodes[paragraph].parent.unwrap()
+        };
+        let old_weather = weather_cell(&original_tree, original_structure.weather_values[0]);
+        let new_weather = weather_cell(&restored_tree, restored_structure.weather_values[0]);
+        assert_eq!(
+            &original[original_tree.nodes[old_weather].range.clone()],
+            &restored[restored_tree.nodes[new_weather].range.clone()]
+        );
+    }
+    #[test]
+    fn capacity_weather_fallback_and_invalid_inputs_do_not_touch_writer() {
+        let activities: Vec<_> = (0..24).map(|i| activity(i, &format!("Item {i}"))).collect();
+        let mut output = Cursor::new(Vec::new());
+        render_docx(shift(), &activities, &[], "", &mut output).unwrap();
+        let xml = document(&output.into_inner());
+        let tree = XmlTree::parse(&xml).unwrap();
+        let s = Structure::validate(&tree).unwrap();
+        assert_eq!(
+            tree.text_node(s.weather_values[0]).unwrap(),
+            "Weather unavailable"
+        );
+        let cells = tree.children(s.activity_rows[26], "w:tc");
+        assert_eq!(tree.text(cells[1]).unwrap(), "Item 23");
+        let mut original = activities;
+        original.push(activity(24, "overflow"));
+        for (activities, notes, weather) in [
+            (original.as_slice(), &[][..], ""),
+            (&[][..], &[note(1, " \n\t")][..], ""),
+            (&[activity(1, "bad\u{1}")][..], &[][..], ""),
+            (&[][..], &[][..], "bad\u{0}"),
+        ] {
+            let mut output = Cursor::new(b"existing".to_vec());
+            assert!(render_docx(shift(), activities, notes, weather, &mut output).is_err());
+            assert_eq!(output.into_inner(), b"existing");
+        }
+    }
+    #[test]
+    fn rejects_malformed_templates_and_missing_contract_elements() {
+        assert!(render_from_template(b"not a zip", shift(), &[], &[], "").is_err());
+        let original = document(TEMPLATE);
+        let tree = XmlTree::parse(&original).unwrap();
+        let s = Structure::validate(&tree).unwrap();
+        let mut cases = Vec::new();
+        let heading = tree.child(s.note_cell, "w:p").unwrap();
+        cases.push(Edit {
+            range: tree.nodes[heading].range.clone(),
+            replacement: String::new(),
+        });
+        cases.push(Edit {
+            range: tree.nodes[s.signature_date].range.clone(),
+            replacement: String::new(),
+        });
+        let weather = s.weather_values[0];
+        let weather_row = tree.nodes[tree.nodes[tree.nodes[weather].parent.unwrap()]
+            .parent
+            .unwrap()]
+        .parent
+        .unwrap();
+        let weather_label = tree.descendants(weather_row, "w:t")[0];
+        cases.push(Edit {
+            range: tree.nodes[weather_label].open_end..tree.nodes[weather_label].close_start,
+            replacement: "wrong label".into(),
+        });
+        let date_text = tree
+            .descendants(s.signature_date, "w:t")
+            .into_iter()
+            .find(|n| tree.text_node(*n).unwrap().contains("202"))
+            .unwrap();
+        cases.push(Edit {
+            range: tree.nodes[date_text].open_end..tree.nodes[date_text].close_start,
+            replacement: "invalid".into(),
+        });
+        let note_row = tree.nodes[s.note_cell].parent.unwrap();
+        cases.push(Edit {
+            range: tree.nodes[note_row].close_start..tree.nodes[note_row].close_start,
+            replacement: original[tree.nodes[s.note_cell].range.clone()].to_owned(),
+        });
+        let signature_container = tree.nodes[s.signature_date].parent.unwrap();
+        let signature = tree
+            .children(signature_container, "w:p")
+            .into_iter()
+            .find(|p| tree.text(*p).unwrap().trim().starts_with("Signature:"))
+            .unwrap();
+        cases.push(Edit {
+            range: tree.nodes[signature].range.clone(),
+            replacement: String::new(),
+        });
+        let heading_cell = tree.children(s.activity_rows[0], "w:tc")[0];
+        cases.push(Edit {
+            range: tree.nodes[heading_cell].range.clone(),
+            replacement: String::new(),
+        });
+        for edit in cases {
+            let mutated = apply_edits(&original, vec![edit]).unwrap();
+            let template = template_with_document(&mutated);
+            assert!(render_from_template(&template, shift(), &[], &[], "").is_err());
+        }
+        let malformed = template_with_document("<w:document><w:body></w:document>");
+        assert!(render_from_template(&malformed, shift(), &[], &[], "").is_err());
+    }
+}

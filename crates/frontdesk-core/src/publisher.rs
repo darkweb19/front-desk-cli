@@ -99,13 +99,21 @@ impl ReportName {
         self.shift_code
     }
 
+    pub fn word_basename(&self) -> &str {
+        &self.archive_basename
+    }
+
+    pub fn pdf_basename(&self) -> String {
+        format!("{}.pdf", self.stem)
+    }
+
     /// Builds the PDF destination path beneath `root`.
     ///
     /// The path is `<root>/<year> Shift Reports/SHIFT REPORT - <MONTH> <YYYY>/<stem>.pdf`,
     /// with the English month name always uppercase.
     pub fn destination_path(&self, root: &Path) -> PathBuf {
         self.month_directory(&self.year_directory(root))
-            .join(format!("{}.pdf", self.stem))
+            .join(self.pdf_basename())
     }
 
     /// Creates the year and month folders under an existing publication root.

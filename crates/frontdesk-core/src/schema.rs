@@ -2,7 +2,7 @@ use rusqlite::{Connection, TransactionBehavior};
 
 use crate::Error;
 
-const CURRENT_VERSION: i64 = 2;
+const CURRENT_VERSION: i64 = 3;
 
 pub(super) fn migrate(connection: &mut Connection) -> Result<(), Error> {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -23,6 +23,11 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<(), Error> {
                      DROP TABLE activity_v1;",
                 )?;
             }
+            transaction.execute_batch(PUBLICATION_SCHEMA)?;
+            transaction.pragma_update(None, "user_version", CURRENT_VERSION)?;
+        }
+        2 => {
+            transaction.execute_batch(PUBLICATION_SCHEMA)?;
             transaction.pragma_update(None, "user_version", CURRENT_VERSION)?;
         }
         CURRENT_VERSION => {}
@@ -65,5 +70,17 @@ CREATE TABLE activity_template (
 ) STRICT;
 CREATE TABLE legacy_import (
     source BLOB PRIMARY KEY
+) STRICT;
+";
+
+const PUBLICATION_SCHEMA: &str = "
+CREATE TABLE publication_job (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_name TEXT NOT NULL,
+    spool_name TEXT NOT NULL UNIQUE,
+    report_root BLOB NOT NULL,
+    archive_root BLOB NOT NULL,
+    stage INTEGER NOT NULL CHECK (stage BETWEEN 0 AND 3),
+    archive_name TEXT
 ) STRICT;
 ";

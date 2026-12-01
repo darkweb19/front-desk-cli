@@ -1,0 +1,689 @@
+use std::fmt;
+use std::fs::{self, File, OpenOptions, TryLockError};
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
+
+use rusqlite::{OptionalExtension, params};
+use thiserror::Error;
+
+use crate::ShiftLog;
+use crate::file_install::install_new_file;
+use crate::pdf::{LibreOffice, PdfError};
+use crate::publisher::ReportName;
+use crate::reporting::{ExportError, ReportSnapshot};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(i64)]
+pub enum PublicationStage {
+    Queued = 0,
+    PdfReady = 1,
+    ArchivePending = 2,
+    Complete = 3,
+}
+
+impl TryFrom<i64> for PublicationStage {
+    type Error = PublicationError;
+
+    fn try_from(value: i64) -> Result<Self, Self::Error> {
+        match value {
+            0 => Ok(Self::Queued),
+            1 => Ok(Self::PdfReady),
+            2 => Ok(Self::ArchivePending),
+            3 => Ok(Self::Complete),
+            _ => Err(PublicationError::InvalidJob),
+        }
+    }
+}
+
+impl fmt::Display for PublicationStage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Queued => "Queued",
+            Self::PdfReady => "PDF ready",
+            Self::ArchivePending => "Published, archive pending",
+            Self::Complete => "Published and archived",
+        })
+    }
+}
+
+#[derive(Debug, Error)]
+pub enum PublicationError {
+    #[error("use a Word report named YYYYMMDD followed by one shift-code digit")]
+    InvalidReportName,
+    #[error("the source report is not a regular file")]
+    InvalidSource,
+    #[error("publication job {0} does not exist")]
+    UnknownJob(i64),
+    #[error("invalid data in the publication job")]
+    InvalidJob,
+    #[error("another publication is running. Try again after it finishes")]
+    Busy,
+    #[error("a file already exists at {0}")]
+    Duplicate(PathBuf),
+    #[error("the published PDF changed or is missing at {0}")]
+    ChangedPublication(PathBuf),
+    #[error("the archived Word report changed or is missing at {0}")]
+    ChangedArchive(PathBuf),
+    #[error("could not access the publication queue: {0}")]
+    Database(#[from] rusqlite::Error),
+    #[error("publication file operation failed: {0}")]
+    Io(#[from] io::Error),
+    #[error(transparent)]
+    Export(#[from] ExportError),
+    #[error(transparent)]
+    Pdf(#[from] PdfError),
+}
+
+pub struct JobStatus {
+    pub id: i64,
+    pub file_name: String,
+    pub stage: PublicationStage,
+}
+
+#[derive(Debug)]
+pub struct PublishedReport {
+    pub pdf: PathBuf,
+    pub archive: PathBuf,
+}
+
+struct Job {
+    name: ReportName,
+    stage: PublicationStage,
+    spool_name: String,
+    report_root: PathBuf,
+    archive_root: PathBuf,
+    archive_name: Option<String>,
+}
+
+/// A local publication journal with a single conversion worker per data directory.
+pub struct PublicationQueue<'a> {
+    log: &'a ShiftLog,
+    spool_root: PathBuf,
+}
+
+impl<'a> PublicationQueue<'a> {
+    pub fn new(log: &'a ShiftLog, spool_root: PathBuf) -> Self {
+        Self { log, spool_root }
+    }
+
+    /// Snapshot a manually selected Word file. The selected original stays in place.
+    pub fn enqueue_word(
+        &self,
+        source: &Path,
+        report_root: &Path,
+        archive_root: &Path,
+    ) -> Result<i64, PublicationError> {
+        let name = ReportName::parse(source).ok_or(PublicationError::InvalidReportName)?;
+        if !source.metadata()?.is_file() {
+            return Err(PublicationError::InvalidSource);
+        }
+        self.enqueue(&name, report_root, archive_root, |path| {
+            let mut input = File::open(source)?;
+            if !input.metadata()?.is_file() {
+                return Err(PublicationError::InvalidSource);
+            }
+            let mut snapshot = File::create_new(path)?;
+            io::copy(&mut input, &mut snapshot)?;
+            snapshot.sync_all()?;
+            Ok(())
+        })
+    }
+
+    pub fn enqueue_snapshot(
+        &self,
+        snapshot: &ReportSnapshot,
+        report_root: &Path,
+        archive_root: &Path,
+    ) -> Result<i64, PublicationError> {
+        let name = snapshot.report_name()?;
+        self.enqueue(&name, report_root, archive_root, |path| {
+            snapshot.write_word(path)?;
+            Ok(())
+        })
+    }
+
+    fn enqueue(
+        &self,
+        name: &ReportName,
+        report_root: &Path,
+        archive_root: &Path,
+        write_source: impl FnOnce(&Path) -> Result<(), PublicationError>,
+    ) -> Result<i64, PublicationError> {
+        let report_root = std::path::absolute(report_root)?;
+        let archive_root = std::path::absolute(archive_root)?;
+        fs::create_dir_all(&self.spool_root)?;
+        let spool = tempfile::Builder::new()
+            .prefix("job-")
+            .tempdir_in(&self.spool_root)?;
+        write_source(&spool.path().join(name.word_basename()))?;
+        let spool_name = spool
+            .path()
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or(PublicationError::InvalidJob)?;
+        self.log.connection.execute(
+            "INSERT INTO publication_job (file_name, spool_name, report_root, archive_root, stage)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                name.word_basename(),
+                spool_name,
+                encode_path(&report_root),
+                encode_path(&archive_root),
+                PublicationStage::Queued as i64,
+            ],
+        )?;
+        let _ = spool.keep();
+        Ok(self.log.connection.last_insert_rowid())
+    }
+
+    pub fn jobs(&self) -> Result<Vec<JobStatus>, PublicationError> {
+        let mut statement = self
+            .log
+            .connection
+            .prepare("SELECT id, file_name, stage FROM publication_job ORDER BY id DESC")?;
+        let mut rows = statement.query([])?;
+        let mut jobs = Vec::new();
+        while let Some(row) = rows.next()? {
+            jobs.push(JobStatus {
+                id: row.get(0)?,
+                file_name: row.get(1)?,
+                stage: PublicationStage::try_from(row.get::<_, i64>(2)?)?,
+            });
+        }
+        Ok(jobs)
+    }
+
+    pub fn resume(&self, id: i64) -> Result<PublishedReport, PublicationError> {
+        self.resume_with(id, |word, output| {
+            Ok(LibreOffice::discover()?.convert(word, output)?)
+        })
+    }
+
+    fn resume_with(
+        &self,
+        id: i64,
+        convert: impl FnOnce(&Path, &Path) -> Result<PathBuf, PublicationError>,
+    ) -> Result<PublishedReport, PublicationError> {
+        let _worker = self.lock_worker()?;
+        let mut job = self.load(id)?;
+        let spool = self.spool_root.join(&job.spool_name);
+        let word = spool.join(job.name.word_basename());
+        let staged_pdf = spool.join("validated.pdf");
+        let pdf = job.name.destination_path(&job.report_root);
+
+        if job.stage == PublicationStage::Complete {
+            let archive = job.archive_path()?;
+            if !files_match(&staged_pdf, &pdf)? {
+                return Err(PublicationError::ChangedPublication(pdf));
+            }
+            if !files_match(&word, &archive)? {
+                return Err(PublicationError::ChangedArchive(archive));
+            }
+            return Ok(PublishedReport { pdf, archive });
+        }
+
+        let mut fresh_pdf = false;
+        if job.stage == PublicationStage::Queued {
+            require_vacant(&pdf)?;
+            let output = tempfile::tempdir_in(&spool)?;
+            let converted = convert(&word, output.path())?;
+            // No publication occurs until the ready state is committed. A
+            // conversion interrupted before that can be recreated safely.
+            match fs::remove_file(&staged_pdf) {
+                Ok(()) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error.into()),
+            }
+            install_new_file(&converted, &staged_pdf)?;
+            require_vacant(&pdf)?;
+            self.set_stage(id, &mut job, PublicationStage::PdfReady)?;
+            fresh_pdf = true;
+        }
+
+        if job.stage == PublicationStage::PdfReady {
+            job.name.prepare_destination(&job.report_root)?;
+            match install_new_file(&staged_pdf, &pdf) {
+                Ok(()) => {}
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                    if fresh_pdf || !files_match(&staged_pdf, &pdf)? {
+                        self.set_stage(id, &mut job, PublicationStage::Queued)?;
+                        return Err(PublicationError::Duplicate(pdf));
+                    }
+                    // An interrupted install can already be in place. Only
+                    // recover it when it is identical to the staged PDF.
+                }
+                Err(error) => return Err(error.into()),
+            }
+            self.set_stage(id, &mut job, PublicationStage::ArchivePending)?;
+        }
+
+        if !files_match(&staged_pdf, &pdf)? {
+            return Err(PublicationError::ChangedPublication(pdf));
+        }
+        let fresh_archive = job.archive_name.is_none();
+        if fresh_archive {
+            let preferred = job.name.archive_path(&job.archive_root);
+            let archive_dir = preferred.parent().ok_or(PublicationError::InvalidJob)?;
+            fs::create_dir_all(archive_dir)?;
+            let selected = choose_archive_name(&job, &preferred)?;
+            self.set_archive_name(id, &mut job, Some(selected))?;
+        }
+        let archive = job.archive_path()?;
+        if let Some(parent) = archive.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        match install_new_file(&word, &archive) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                if fresh_archive || !files_match(&word, &archive)? {
+                    self.set_archive_name(id, &mut job, None)?;
+                    return Err(PublicationError::Duplicate(archive));
+                }
+            }
+            Err(error) => return Err(error.into()),
+        }
+        self.set_stage(id, &mut job, PublicationStage::Complete)?;
+        Ok(PublishedReport { pdf, archive })
+    }
+
+    fn lock_worker(&self) -> Result<File, PublicationError> {
+        fs::create_dir_all(&self.spool_root)?;
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(self.spool_root.join(".worker.lock"))?;
+        match file.try_lock() {
+            Ok(()) => Ok(file),
+            Err(TryLockError::WouldBlock) => Err(PublicationError::Busy),
+            Err(TryLockError::Error(error)) => Err(error.into()),
+        }
+    }
+
+    fn load(&self, id: i64) -> Result<Job, PublicationError> {
+        let row = self
+            .log
+            .connection
+            .query_row(
+                "SELECT file_name, spool_name, report_root, archive_root, stage, archive_name
+             FROM publication_job WHERE id = ?1",
+                [id],
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, Vec<u8>>(2)?,
+                        row.get::<_, Vec<u8>>(3)?,
+                        row.get::<_, i64>(4)?,
+                        row.get::<_, Option<String>>(5)?,
+                    ))
+                },
+            )
+            .optional()?
+            .ok_or(PublicationError::UnknownJob(id))?;
+        let (file, spool_name, report_root, archive_root, stage, archive_name) = row;
+        let name = ReportName::parse(Path::new(&file)).ok_or(PublicationError::InvalidJob)?;
+        if !spool_name.starts_with("job-")
+            || !spool_name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        {
+            return Err(PublicationError::InvalidJob);
+        }
+        Ok(Job {
+            name,
+            spool_name,
+            stage: PublicationStage::try_from(stage)?,
+            report_root: decode_path(report_root)?,
+            archive_root: decode_path(archive_root)?,
+            archive_name,
+        })
+    }
+
+    fn set_stage(
+        &self,
+        id: i64,
+        job: &mut Job,
+        stage: PublicationStage,
+    ) -> Result<(), PublicationError> {
+        self.log.connection.execute(
+            "UPDATE publication_job SET stage = ?2 WHERE id = ?1",
+            params![id, stage as i64],
+        )?;
+        job.stage = stage;
+        Ok(())
+    }
+
+    fn set_archive_name(
+        &self,
+        id: i64,
+        job: &mut Job,
+        archive_name: Option<String>,
+    ) -> Result<(), PublicationError> {
+        self.log.connection.execute(
+            "UPDATE publication_job SET archive_name = ?2 WHERE id = ?1",
+            params![id, archive_name],
+        )?;
+        job.archive_name = archive_name;
+        Ok(())
+    }
+}
+
+impl Job {
+    fn archive_path(&self) -> Result<PathBuf, PublicationError> {
+        let name = self
+            .archive_name
+            .as_deref()
+            .ok_or(PublicationError::InvalidJob)?;
+        if name.is_empty() || name.contains(['/', '\\', ':']) || matches!(name, "." | "..") {
+            return Err(PublicationError::InvalidJob);
+        }
+        Ok(self
+            .name
+            .archive_path(&self.archive_root)
+            .with_file_name(name))
+    }
+}
+
+fn path_present(path: &Path) -> io::Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+fn require_vacant(path: &Path) -> Result<(), PublicationError> {
+    if path_present(path)? {
+        return Err(PublicationError::Duplicate(path.to_path_buf()));
+    }
+    Ok(())
+}
+
+fn choose_archive_name(job: &Job, preferred: &Path) -> Result<String, PublicationError> {
+    let original = job.name.word_basename();
+    if !path_present(preferred)? {
+        return Ok(original.to_owned());
+    }
+    let (stem, extension) = original
+        .rsplit_once('.')
+        .ok_or(PublicationError::InvalidJob)?;
+    let alternate = format!("{stem}-{}.{extension}", job.spool_name);
+    if !path_present(&preferred.with_file_name(&alternate))? {
+        return Ok(alternate);
+    }
+    for suffix in 1_u32.. {
+        let name = format!("{stem}-{}-{suffix}.{extension}", job.spool_name);
+        if !path_present(&preferred.with_file_name(&name))? {
+            return Ok(name);
+        }
+    }
+    unreachable!()
+}
+
+fn files_match(expected: &Path, actual: &Path) -> io::Result<bool> {
+    let metadata = match fs::symlink_metadata(actual) {
+        Ok(metadata) if metadata.is_file() => metadata,
+        Ok(_) => return Ok(false),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    let mut expected = File::open(expected)?;
+    let mut actual = File::open(actual)?;
+    let mut remaining = expected.metadata()?.len();
+    if metadata.len() != remaining {
+        return Ok(false);
+    }
+    let mut left = [0_u8; 8192];
+    let mut right = [0_u8; 8192];
+    while remaining > 0 {
+        let count = remaining.min(left.len() as u64) as usize;
+        expected.read_exact(&mut left[..count])?;
+        actual.read_exact(&mut right[..count])?;
+        if left[..count] != right[..count] {
+            return Ok(false);
+        }
+        remaining -= count as u64;
+    }
+    Ok(actual.metadata()?.len() == metadata.len())
+}
+
+// Queue paths are local to the machine. Keep native path units losslessly.
+#[cfg(unix)]
+fn encode_path(path: &Path) -> Vec<u8> {
+    use std::os::unix::ffi::OsStrExt;
+    path.as_os_str().as_bytes().to_vec()
+}
+
+#[cfg(unix)]
+fn decode_path(data: Vec<u8>) -> Result<PathBuf, PublicationError> {
+    use std::os::unix::ffi::OsStringExt;
+    let path = PathBuf::from(std::ffi::OsString::from_vec(data));
+    if !path.is_absolute() {
+        return Err(PublicationError::InvalidJob);
+    }
+    Ok(path)
+}
+
+#[cfg(windows)]
+fn encode_path(path: &Path) -> Vec<u8> {
+    use std::os::windows::ffi::OsStrExt;
+    path.as_os_str()
+        .encode_wide()
+        .flat_map(u16::to_le_bytes)
+        .collect()
+}
+
+#[cfg(windows)]
+fn decode_path(data: Vec<u8>) -> Result<PathBuf, PublicationError> {
+    use std::os::windows::ffi::OsStringExt;
+    let units = data.chunks_exact(2);
+    if !units.remainder().is_empty() {
+        return Err(PublicationError::InvalidJob);
+    }
+    let units: Vec<_> = units
+        .map(|bytes| u16::from_le_bytes([bytes[0], bytes[1]]))
+        .collect();
+    let path = PathBuf::from(std::ffi::OsString::from_wide(&units));
+    if !path.is_absolute() {
+        return Err(PublicationError::InvalidJob);
+    }
+    Ok(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const WORD_NAME: &str = "202608152.DOCX";
+    const SOURCE: &[u8] = b"staged Word source";
+    const PDF: &[u8] = b"output from a successful adapter";
+
+    struct Fixture {
+        workspace: tempfile::TempDir,
+        source: PathBuf,
+        reports: PathBuf,
+        archive: PathBuf,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            let workspace = tempfile::tempdir().unwrap();
+            let source = workspace.path().join(WORD_NAME);
+            let reports = workspace.path().join("reports");
+            let archive = workspace.path().join("archive");
+            fs::write(&source, SOURCE).unwrap();
+            fs::create_dir(&reports).unwrap();
+            Self {
+                workspace,
+                source,
+                reports,
+                archive,
+            }
+        }
+
+        fn log(&self) -> ShiftLog {
+            ShiftLog::open(self.workspace.path().join("data.sqlite3")).unwrap()
+        }
+
+        fn queue<'a>(&self, log: &'a ShiftLog) -> PublicationQueue<'a> {
+            PublicationQueue::new(log, self.workspace.path().join("publication"))
+        }
+
+        fn enqueue(&self, queue: &PublicationQueue<'_>) -> i64 {
+            queue
+                .enqueue_word(&self.source, &self.reports, &self.archive)
+                .unwrap()
+        }
+    }
+
+    fn convert(word: &Path, output: &Path) -> Result<PathBuf, PublicationError> {
+        assert_eq!(fs::read(word)?, SOURCE);
+        let pdf = output.join("converted.pdf");
+        fs::write(&pdf, PDF)?;
+        Ok(pdf)
+    }
+
+    #[test]
+    fn existing_pdf_blocks_conversion_and_leaves_the_word_file_available() {
+        let fixture = Fixture::new();
+        let log = fixture.log();
+        let queue = fixture.queue(&log);
+        let report = ReportName::parse(&fixture.source).unwrap();
+        let destination = report.prepare_destination(&fixture.reports).unwrap();
+        fs::write(&destination, b"existing report").unwrap();
+        let id = fixture.enqueue(&queue);
+
+        let error = queue
+            .resume_with(id, |_, _| panic!("duplicate should not be converted"))
+            .unwrap_err();
+
+        assert!(matches!(error, PublicationError::Duplicate(path) if path == destination));
+        assert_eq!(fs::read(destination).unwrap(), b"existing report");
+        assert_eq!(fs::read(&fixture.source).unwrap(), SOURCE);
+        assert!(!fixture.archive.exists());
+        assert_eq!(queue.jobs().unwrap()[0].stage, PublicationStage::Queued);
+    }
+
+    #[test]
+    fn retries_archiving_after_reopen_without_reconverting_or_recapturing_input() {
+        let fixture = Fixture::new();
+        // A regular file at the archive root forces archiving to fail.
+        fs::write(&fixture.archive, b"temporarily unavailable").unwrap();
+        let id = {
+            let log = fixture.log();
+            let queue = fixture.queue(&log);
+            let id = fixture.enqueue(&queue);
+            assert!(queue.resume_with(id, convert).is_err());
+            assert_eq!(
+                queue.jobs().unwrap()[0].stage,
+                PublicationStage::ArchivePending
+            );
+            id
+        };
+        fs::remove_file(&fixture.archive).unwrap();
+        fs::write(&fixture.source, b"updated original").unwrap();
+
+        let log = fixture.log();
+        let queue = fixture.queue(&log);
+        let published = queue
+            .resume_with(id, |_, _| panic!("published PDF should not be converted"))
+            .unwrap();
+
+        assert_eq!(fs::read(&published.pdf).unwrap(), PDF);
+        assert_eq!(fs::read(&published.archive).unwrap(), SOURCE);
+        assert_eq!(fs::read(&fixture.source).unwrap(), b"updated original");
+        assert_eq!(queue.jobs().unwrap()[0].stage, PublicationStage::Complete);
+        let repeated = queue
+            .resume_with(id, |_, _| panic!("finished job should not be converted"))
+            .unwrap();
+        assert_eq!(published.archive, repeated.archive);
+    }
+
+    #[test]
+    fn recovers_an_interrupted_pdf_install_by_matching_the_saved_artifact() {
+        let fixture = Fixture::new();
+        let log = fixture.log();
+        let queue = fixture.queue(&log);
+        let id = fixture.enqueue(&queue);
+        let mut job = queue.load(id).unwrap();
+        let spool = queue.spool_root.join(&job.spool_name);
+        fs::write(spool.join("validated.pdf"), PDF).unwrap();
+        queue
+            .set_stage(id, &mut job, PublicationStage::PdfReady)
+            .unwrap();
+        let destination = job.name.prepare_destination(&fixture.reports).unwrap();
+        fs::write(&destination, PDF).unwrap();
+
+        let result = queue
+            .resume_with(id, |_, _| panic!("ready PDF should not be converted"))
+            .unwrap();
+
+        assert_eq!(result.pdf, destination);
+        assert_eq!(fs::read(result.archive).unwrap(), SOURCE);
+        assert_eq!(queue.jobs().unwrap()[0].stage, PublicationStage::Complete);
+    }
+
+    #[test]
+    fn chooses_an_archive_suffix_without_replacing_an_existing_word_file() {
+        let fixture = Fixture::new();
+        let log = fixture.log();
+        let queue = fixture.queue(&log);
+        let id = fixture.enqueue(&queue);
+        let preferred = fixture.archive.join("202608").join(WORD_NAME);
+        fs::create_dir_all(preferred.parent().unwrap()).unwrap();
+        fs::write(&preferred, b"older archived report").unwrap();
+
+        let result = queue.resume_with(id, convert).unwrap();
+
+        assert_ne!(result.archive, preferred);
+        assert_eq!(result.archive.parent(), preferred.parent());
+        assert_eq!(fs::read(&preferred).unwrap(), b"older archived report");
+        assert_eq!(fs::read(&result.archive).unwrap(), SOURCE);
+    }
+
+    #[test]
+    fn ready_jobs_wait_for_the_current_worker() {
+        let fixture = Fixture::new();
+        let log = fixture.log();
+        let queue = fixture.queue(&log);
+        let id = fixture.enqueue(&queue);
+        let worker = queue.lock_worker().unwrap();
+
+        assert!(matches!(
+            queue.resume_with(id, |_, _| unreachable!()),
+            Err(PublicationError::Busy)
+        ));
+        assert_eq!(queue.jobs().unwrap()[0].stage, PublicationStage::Queued);
+
+        drop(worker);
+        assert!(queue.resume_with(id, convert).is_ok());
+    }
+
+    #[test]
+    fn resume_refuses_a_replaced_pdf_before_archiving() {
+        let fixture = Fixture::new();
+        let log = fixture.log();
+        let queue = fixture.queue(&log);
+        fs::write(&fixture.archive, b"temporarily unavailable").unwrap();
+        let id = fixture.enqueue(&queue);
+        assert!(queue.resume_with(id, convert).is_err());
+        assert_eq!(
+            queue.jobs().unwrap()[0].stage,
+            PublicationStage::ArchivePending
+        );
+        fs::remove_file(&fixture.archive).unwrap();
+
+        let report = ReportName::parse(&fixture.source).unwrap();
+        let actual = report.destination_path(&fixture.reports);
+        fs::write(&actual, b"externally replaced PDF").unwrap();
+
+        let error = queue
+            .resume_with(id, |_, _| panic!("published PDF should not be converted"))
+            .unwrap_err();
+        assert!(matches!(error, PublicationError::ChangedPublication(path) if path == actual));
+        assert!(!fixture.archive.exists());
+        assert_eq!(fs::read(&fixture.source).unwrap(), SOURCE);
+    }
+}
