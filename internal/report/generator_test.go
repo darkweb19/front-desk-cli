@@ -25,8 +25,9 @@ func TestGenerateUpdatesExpectedCellsAndPreservesArchive(t *testing.T) {
 		},
 	}
 	now := time.Date(2026, time.January, 1, 4, 30, 0, 0, time.UTC)
+	weather := "Rain / -1.2 °C (ECCC)"
 
-	if err := Generate(outputPath, template, items, now, "First <note> & message", "Second note"); err != nil {
+	if err := Generate(outputPath, template, items, now, weather, "First <note> & message", "Second note"); err != nil {
 		t.Fatalf("Generate() error = %v", err)
 	}
 
@@ -39,9 +40,14 @@ func TestGenerateUpdatesExpectedCellsAndPreservesArchive(t *testing.T) {
 		t.Fatalf("read generated report: %v", err)
 	}
 	tables := document.FindElements("//w:tbl")
-	headerCells := tables[headerTableIndex].FindElements("./w:tr")[headerDateRowIndex].FindElements("./w:tc")
+	headerRows := tables[headerTableIndex].FindElements("./w:tr")
+	headerCells := headerRows[headerDateRowIndex].FindElements("./w:tc")
 	if got := elementText(headerCells[headerDateCellIndex]); got != "Date: 31 December, 2025." {
 		t.Fatalf("report date = %q", got)
+	}
+	weatherCell := headerRows[headerWeatherRowIndex].FindElements("./w:tc")[headerWeatherCellIndex]
+	if got := elementText(weatherCell); got != "Weather Condition: "+weather {
+		t.Fatalf("report weather = %q", got)
 	}
 	activityRows := tables[activityTableIndex].FindElements("./w:tr")
 	fixedCells := activityRows[fixedActivityRow].FindElements("./w:tc")
@@ -80,6 +86,22 @@ func TestGenerateUpdatesExpectedCellsAndPreservesArchive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	_, originalWeatherValues, _, err := validateTemplate(original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, generatedWeatherValues, _, err := validateTemplate(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Restoring the original values should leave the weather cell identical.
+	for i, originalValue := range originalWeatherValues {
+		generatedWeatherValues[i].SetText(originalValue.Text())
+	}
+	originalHeaderRows := original.FindElements("//w:tbl")[headerTableIndex].FindElements("./w:tr")
+	if !bytes.Equal(marshalElement(t, originalHeaderRows[headerWeatherRowIndex]), marshalElement(t, headerRows[headerWeatherRowIndex])) {
+		t.Fatal("unexpected weather row or formatting changes")
+	}
 	originalCell, originalDate, err := validateNoteSection(original)
 	if err != nil {
 		t.Fatal(err)
@@ -113,8 +135,8 @@ func marshalElement(t *testing.T, element *etree.Element) []byte {
 	return data
 }
 
-func TestGenerateRejectsBrokenNoteSectionBeforeReplacingReport(t *testing.T) {
-	for _, mutation := range []string{"missing heading", "missing date", "invalid date", "missing signature", "duplicate heading"} {
+func TestGenerateRejectsBrokenTemplateBeforeReplacingReport(t *testing.T) {
+	for _, mutation := range []string{"missing heading", "missing date", "invalid date", "missing signature", "duplicate heading", "missing weather cell", "wrong weather label"} {
 		t.Run(mutation, func(t *testing.T) {
 			archive, file, document, err := readTemplate(readProjectTemplate(t))
 			if err != nil {
@@ -139,6 +161,14 @@ func TestGenerateRejectsBrokenNoteSectionBeforeReplacingReport(t *testing.T) {
 				}
 			case "duplicate heading":
 				cell.Parent().AddChild(cell.Copy())
+			case "missing weather cell", "wrong weather label":
+				weatherRow := document.FindElements("//w:tbl")[headerTableIndex].FindElements("./w:tr")[headerWeatherRowIndex]
+				weatherCell := weatherRow.FindElements("./w:tc")[headerWeatherCellIndex]
+				if mutation == "missing weather cell" {
+					weatherRow.RemoveChild(weatherCell)
+				} else {
+					weatherCell.FindElement("./w:p/w:r/w:t").SetText("Other label: ")
+				}
 			}
 			xmlData, err := document.WriteToBytes()
 			if err != nil {
@@ -157,7 +187,7 @@ func TestGenerateRejectsBrokenNoteSectionBeforeReplacingReport(t *testing.T) {
 			if err := os.WriteFile(outputPath, []byte("previous report"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if err := Generate(outputPath, modified, nil, time.Now(), "Test note"); err == nil {
+			if err := Generate(outputPath, modified, nil, time.Now(), "Weather unavailable", "Test note"); err == nil {
 				t.Fatal("expected structure error")
 			}
 			remaining, err := os.ReadFile(outputPath)
@@ -180,7 +210,7 @@ func TestGenerateRejectsTooManyEntriesWithoutReplacingReport(t *testing.T) {
 	}
 
 	items := make([]entries.Entry, maxEntries+1)
-	err := Generate(outputPath, readProjectTemplate(t), items, time.Now())
+	err := Generate(outputPath, readProjectTemplate(t), items, time.Now(), "Weather unavailable")
 	if err == nil {
 		t.Fatal("Generate() error = nil, want capacity error")
 	}
@@ -196,7 +226,7 @@ func TestGenerateRejectsTooManyEntriesWithoutReplacingReport(t *testing.T) {
 func TestGenerateRejectsMalformedTemplateWithoutCreatingReport(t *testing.T) {
 	outputDir := t.TempDir()
 	outputPath := filepath.Join(outputDir, "report.docx")
-	if err := Generate(outputPath, []byte("not a DOCX"), nil, time.Now()); err == nil {
+	if err := Generate(outputPath, []byte("not a DOCX"), nil, time.Now(), "Weather unavailable"); err == nil {
 		t.Fatal("Generate() error = nil, want invalid template error")
 	}
 	if _, err := os.Stat(outputPath); !os.IsNotExist(err) {
@@ -216,12 +246,12 @@ func TestGenerateReplacesExistingReportWithoutTemporaryArtifacts(t *testing.T) {
 	outputPath := filepath.Join(outputDir, "report.docx")
 	template := readProjectTemplate(t)
 	firstEntries := []entries.Entry{{Time: time.Now(), Message: "first report"}}
-	if err := Generate(outputPath, template, firstEntries, time.Now()); err != nil {
+	if err := Generate(outputPath, template, firstEntries, time.Now(), "Weather unavailable"); err != nil {
 		t.Fatalf("first Generate() error = %v", err)
 	}
 
 	secondEntries := []entries.Entry{{Time: time.Now(), Message: "replacement report"}}
-	if err := Generate(outputPath, template, secondEntries, time.Now()); err != nil {
+	if err := Generate(outputPath, template, secondEntries, time.Now(), "Weather unavailable"); err != nil {
 		t.Fatalf("second Generate() error = %v", err)
 	}
 	generated, err := os.ReadFile(outputPath)

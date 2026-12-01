@@ -25,6 +25,7 @@ type application struct {
 	stdout    io.Writer
 	version   string
 	upgrade   func(context.Context, string) (updater.Result, error)
+	weather   func() (string, error)
 }
 
 func (app application) run(args []string) error {
@@ -128,7 +129,13 @@ func (app application) generateReport(store entries.Store) error {
 
 	filename := now.In(location).Format("20060102") + "2.docx"
 	outputPath := filepath.Join(app.outputDir, filename)
-	if err := report.Generate(outputPath, app.template, items, now, notes...); err != nil {
+	weatherText := "Weather unavailable"
+	if app.weather != nil {
+		if observation, err := app.weather(); err == nil && observation != "" {
+			weatherText = observation + " (ECCC)"
+		}
+	}
+	if err := report.Generate(outputPath, app.template, items, now, weatherText, notes...); err != nil {
 		return fmt.Errorf("error generating report: %w", err)
 	}
 

@@ -9,6 +9,7 @@ import (
 	_ "time/tzdata"
 
 	"tm/internal/updater"
+	"tm/internal/weather"
 )
 
 //go:embed Templates.docx
@@ -36,6 +37,7 @@ func main() {
 		now:       time.Now,
 		stdout:    os.Stdout,
 		version:   version,
+		weather:   weather.Toronto,
 		upgrade: func(ctx context.Context, currentVersion string) (updater.Result, error) {
 			return updater.New("darkweb19", "front-desk-cli").Upgrade(ctx, currentVersion)
 		},

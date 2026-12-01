@@ -16,9 +16,11 @@ import (
 )
 
 const (
-	headerTableIndex    = 0
-	headerDateRowIndex  = 2
-	headerDateCellIndex = 1
+	headerTableIndex       = 0
+	headerDateRowIndex     = 2
+	headerDateCellIndex    = 1
+	headerWeatherRowIndex  = 1
+	headerWeatherCellIndex = 2
 
 	activityTableIndex = 1
 	fixedActivityRow   = 2
@@ -30,7 +32,7 @@ const (
 )
 
 // Generate creates a report from templateData without changing the template.
-func Generate(outputPath string, templateData []byte, items []entries.Entry, now time.Time, notes ...string) error {
+func Generate(outputPath string, templateData []byte, items []entries.Entry, now time.Time, weather string, notes ...string) error {
 	if len(items) > maxEntries {
 		return fmt.Errorf("too many entries: maximum is %d, got %d", maxEntries, len(items))
 	}
@@ -45,7 +47,7 @@ func Generate(outputPath string, templateData []byte, items []entries.Entry, now
 		return err
 	}
 
-	headerDateCell, activityRows, err := validateTemplate(xmlDocument)
+	headerDateCell, weatherValues, activityRows, err := validateTemplate(xmlDocument)
 	if err != nil {
 		return err
 	}
@@ -60,6 +62,10 @@ func Generate(outputPath string, templateData []byte, items []entries.Entry, now
 	}
 
 	setCellText(headerDateCell, "Date: "+now.In(location).Format("02 January, 2006."))
+	weatherValues[0].SetText(weather)
+	for _, value := range weatherValues[1:] {
+		value.SetText("")
+	}
 	setSignatureDate(signatureDate, now.In(location).Format("2006-01-02"))
 	for _, note := range notes {
 		paragraph := noteCell.CreateElement("w:p")
@@ -142,43 +148,52 @@ func readTemplate(templateData []byte) (*zip.Reader, *zip.File, *etree.Document,
 	return nil, nil, nil, fmt.Errorf("word/document.xml not found in template")
 }
 
-func validateTemplate(document *etree.Document) (*etree.Element, []*etree.Element, error) {
+func validateTemplate(document *etree.Document) (*etree.Element, []*etree.Element, []*etree.Element, error) {
 	tables := document.FindElements("//w:tbl")
 	if len(tables) <= activityTableIndex {
-		return nil, nil, fmt.Errorf("activity table not found in template")
+		return nil, nil, nil, fmt.Errorf("activity table not found in template")
 	}
 
 	headerRows := tables[headerTableIndex].FindElements("./w:tr")
 	if len(headerRows) <= headerDateRowIndex {
-		return nil, nil, fmt.Errorf("header date row not found in template")
+		return nil, nil, nil, fmt.Errorf("header date row not found in template")
 	}
 	headerCells := headerRows[headerDateRowIndex].FindElements("./w:tc")
 	if len(headerCells) <= headerDateCellIndex {
-		return nil, nil, fmt.Errorf("header date cell not found in template")
+		return nil, nil, nil, fmt.Errorf("header date cell not found in template")
 	}
 	if !strings.HasPrefix(strings.TrimSpace(elementText(headerCells[headerDateCellIndex])), "Date:") {
-		return nil, nil, fmt.Errorf("expected date label not found in header table")
+		return nil, nil, nil, fmt.Errorf("expected date label not found in header table")
+	}
+
+	weatherCells := headerRows[headerWeatherRowIndex].FindElements("./w:tc")
+	if len(weatherCells) <= headerWeatherCellIndex {
+		return nil, nil, nil, fmt.Errorf("header weather cell not found in template")
+	}
+	weatherText := weatherCells[headerWeatherCellIndex].FindElements("./w:p/w:r/w:t")
+	if len(weatherText) < 2 || weatherText[0].Text() != "Weather Condition: " {
+		return nil, nil, nil, fmt.Errorf("expected weather label and value not found in header cell")
 	}
 
 	activityRows := tables[activityTableIndex].FindElements("./w:tr")
 	requiredRows := firstEntryRow + maxEntries
 	if len(activityRows) < requiredRows {
-		return nil, nil, fmt.Errorf("activity table has %d rows; need at least %d", len(activityRows), requiredRows)
+		return nil, nil, nil, fmt.Errorf("activity table has %d rows; need at least %d", len(activityRows), requiredRows)
 	}
 	activityHeaderCells := activityRows[0].FindElements("./w:tc")
 	if len(activityHeaderCells) < 2 ||
 		strings.TrimSpace(elementText(activityHeaderCells[0])) != "Time" ||
 		!strings.Contains(elementText(activityHeaderCells[1]), "Description of Duties Performed") {
-		return nil, nil, fmt.Errorf("expected activity table headings not found in template")
+		return nil, nil, nil, fmt.Errorf("expected activity table headings not found in template")
 	}
 
 	for rowIndex := fixedActivityRow; rowIndex < requiredRows; rowIndex++ {
 		if cells := activityRows[rowIndex].FindElements("./w:tc"); len(cells) < 2 {
-			return nil, nil, fmt.Errorf("activity row %d does not contain two cells", rowIndex)
+			return nil, nil, nil, fmt.Errorf("activity row %d does not contain two cells", rowIndex)
 		}
 	}
 
-	return headerCells[headerDateCellIndex], activityRows, nil
+	return headerCells[headerDateCellIndex], weatherText[1:], activityRows, nil
 }
 
 // Word stores font sizes in half-points: 26 means 13 pt.

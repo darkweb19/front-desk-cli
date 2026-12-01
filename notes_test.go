@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -15,10 +16,21 @@ import (
 )
 
 func TestNotesWorkflow(t *testing.T) {
+	t.Run("with weather", func(t *testing.T) {
+		testNotesWorkflow(t, func() (string, error) { return "Rain / -1.2 °C", nil }, "Rain / -1.2 °C (ECCC)")
+	})
+	t.Run("with weather unavailable", func(t *testing.T) {
+		testNotesWorkflow(t, func() (string, error) { return "", errors.New("feed unavailable") }, "Weather unavailable")
+	})
+}
+
+func testNotesWorkflow(t *testing.T, weather func() (string, error), expectedWeather string) {
+	t.Helper()
 	app := application{
 		configDir: t.TempDir(), outputDir: t.TempDir(), template: templateData,
-		now:    func() time.Time { return time.Date(2026, 1, 1, 4, 30, 0, 0, time.UTC) },
-		stdout: &bytes.Buffer{},
+		now:     func() time.Time { return time.Date(2026, 1, 1, 4, 30, 0, 0, time.UTC) },
+		stdout:  &bytes.Buffer{},
+		weather: weather,
 	}
 	for _, args := range [][]string{{"Test activity"}, {"--note", "First <note> & handover"}, {"--note", "Second", "note\nNext line"}} {
 		if err := app.run(args); err != nil {
@@ -65,7 +77,7 @@ func TestNotesWorkflow(t *testing.T) {
 		for _, node := range document.FindElements("//w:t") {
 			text.WriteString(node.Text())
 		}
-		for _, expected := range []string{"Test activity", "First <note> & handover", "Second note", "Next line", "Date: 31 December, 2025.", "2025-12-31"} {
+		for _, expected := range []string{"Test activity", "First <note> & handover", "Second note", "Next line", "Date: 31 December, 2025.", "2025-12-31", "Weather Condition: " + expectedWeather} {
 			if !strings.Contains(text.String(), expected) {
 				t.Errorf("report missing %q", expected)
 			}
