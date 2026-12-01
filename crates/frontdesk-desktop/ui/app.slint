@@ -1,269 +1,316 @@
-import { Button, LineEdit, ListView, Palette } from "std-widgets.slint";
+import { Button, LineEdit, ListView, Palette, TextEdit } from "std-widgets.slint";
 
-export struct ActivityRow {
-    time: string,
-    message: string,
-}
+export struct ActivityRow { id: string, time: string, message: string }
+export struct NoteRow { id: string, message: string }
+export struct TemplateRow { id: string, name: string, message: string }
 
-component TimelineRow inherits Rectangle {
-    in property <ActivityRow> activity;
+// A row keeps the saved identifier visible, and exposes actions as ordinary
+// keyboard-accessible buttons rather than relying on a context menu.
+component EntryRow inherits Rectangle {
+    in property <string> heading;
+    in property <string> message;
     in property <bool> dark-mode;
-    in property <bool> last;
+    in property <bool> actions-enabled;
+    in property <bool> can-use;
+    callback edit();
+    callback remove();
+    callback use-template();
 
-    height: max(58px, message.preferred-height + 26px);
+    height: max(105px, body.preferred-height + 62px);
     accessible-role: list-item;
-    accessible-label: "\{activity.time}, \{activity.message}";
-
-    Text {
-        x: 0;
-        y: 15px;
-        width: 48px;
-        text: root.activity.time;
-        color: root.dark-mode ? #a4b8c8 : #536a7b;
-        font-size: 12px;
-        font-weight: 600;
-    }
+    accessible-label: "\{root.heading}: \{root.message}";
     Rectangle {
-        x: 61px;
-        y: 0;
-        width: 1px;
-        height: root.last ? 22px : parent.height;
-        background: root.dark-mode ? #365062 : #cbd9e1;
+        x: 0; y: parent.height - 1px; width: parent.width; height: 1px;
+        background: root.dark-mode ? #365062 : #dce7eb;
     }
-    Rectangle {
-        x: 57px;
-        y: 19px;
-        width: 9px;
-        height: 9px;
-        border-radius: 5px;
-        border-width: 2px;
-        border-color: root.dark-mode ? #69c4ba : #16766e;
-        background: root.dark-mode ? #182b39 : #ffffff;
-    }
-    message := Text {
-        x: 82px;
-        y: 13px;
-        width: parent.width - 96px;
-        text: root.activity.message;
-        color: root.dark-mode ? #e8f0f4 : #1c3141;
-        font-size: 14px;
-        wrap: word-wrap;
+    VerticalLayout {
+        padding-left: 12px; padding-right: 12px; padding-top: 8px; padding-bottom: 8px;
+        spacing: 5px;
+        Text {
+            text: root.heading;
+            font-size: 12px; font-weight: 600;
+            color: root.dark-mode ? #a8c1ce : #536d7d;
+        }
+        body := Text {
+            text: root.message;
+            color: root.dark-mode ? #ecf2f5 : #1c3141;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            if root.can-use: Button { text: "Use"; enabled: root.actions-enabled; clicked => { root.use-template(); } }
+            Button { text: "Edit"; enabled: root.actions-enabled; clicked => { root.edit(); } }
+            Button { text: "Delete"; enabled: root.actions-enabled; clicked => { root.remove(); } }
+            Rectangle { horizontal-stretch: 1; }
+        }
     }
 }
 
 export component AppWindow inherits Window {
     title: "Shift Log";
-    preferred-width: 500px;
-    preferred-height: 720px;
-    min-width: 365px;
-    min-height: 485px;
+    preferred-width: 560px;
+    preferred-height: root.quick-capture ? 330px : 720px;
+    min-width: 420px;
+    min-height: root.quick-capture ? 310px : 650px;
     background: root.dark-mode ? #101d28 : #eef3f6;
     default-font-size: 14px;
     forward-focus: capture;
 
-    in-out property <string> draft;
+    in-out property <bool> quick-capture: false;
+    in-out property <int> view: 0;
     in-out property <bool> dark-mode: false;
     in property <bool> busy: true;
-    in property <bool> load-failed: false;
+    in property <bool> view-ready: false;
     in property <bool> can-reload: false;
-    in property <string> shift-label: "Current shift";
+    in property <string> shift-label: "Loading shift…";
+    in property <string> displayed-date;
+    in property <string> displayed-code;
+    in-out property <string> shift-date;
+    in-out property <string> shift-code;
     in property <string> status: "Loading activities…";
     in property <string> error-message;
     in property <[ActivityRow]> activities;
+    in property <[NoteRow]> notes;
+    in property <[TemplateRow]> templates;
+
+    in-out property <string> draft;
+    in-out property <string> draft-time;
+    in-out property <string> activity-edit-id;
+    in-out property <string> activity-edit-message;
+    in-out property <string> activity-edit-time;
+    in-out property <string> note-draft;
+    in-out property <string> note-edit-id;
+    in-out property <string> note-edit-message;
+    in-out property <string> template-name;
+    in-out property <string> template-message;
+    in-out property <string> template-edit-id;
+    in-out property <string> template-edit-name;
+    in-out property <string> template-edit-message;
+    in-out property <string> delete-kind;
+    in-out property <string> delete-id;
+    in-out property <string> delete-label;
+    property <bool> edit-locked: root.activity-edit-id != "" || root.note-edit-id != "" || root.template-edit-id != "" || root.delete-id != "";
 
     callback submit();
+    callback save-activity-edit();
+    callback add-note();
+    callback save-note-edit();
+    callback add-template();
+    callback save-template-edit();
+    callback confirm-delete();
+    callback select-shift();
+    callback follow-today();
     callback reload();
 
-    public function focus-capture() {
-        capture.focus();
-    }
-
-    init => {
-        Palette.color-scheme = ColorScheme.light;
-    }
-    changed dark-mode => {
-        Palette.color-scheme = root.dark-mode ? ColorScheme.dark : ColorScheme.light;
-    }
+    public function focus-capture() { capture.focus(); }
+    init => { Palette.color-scheme = ColorScheme.light; }
+    changed dark-mode => { Palette.color-scheme = root.dark-mode ? ColorScheme.dark : ColorScheme.light; }
 
     VerticalLayout {
-        padding-left: 24px;
-        padding-right: 24px;
-        padding-top: 22px;
-        padding-bottom: 16px;
-        spacing: 0px;
-
+        padding-left: 20px; padding-right: 20px; padding-top: 16px; padding-bottom: 14px;
+        spacing: 9px;
         HorizontalLayout {
-            alignment: space-between;
-            spacing: 12px;
-            Text {
-                text: "Shift Log";
-                font-size: 25px;
-                font-weight: 700;
-                color: root.dark-mode ? #edf5f7 : #183348;
-            }
-            Button {
-                text: root.dark-mode ? "Light mode" : "Dark mode";
-                clicked => { root.dark-mode = !root.dark-mode; }
-            }
+            spacing: 10px;
+            Text { text: root.quick-capture ? "Quick capture" : "Shift Log"; font-size: 23px; font-weight: 700; color: root.dark-mode ? #edf5f7 : #183348; }
+            Rectangle { horizontal-stretch: 1; }
+            if root.quick-capture: Button { text: "Open full log"; clicked => { root.quick-capture = false; root.view = 0; } }
+            if !root.quick-capture: Button { text: root.dark-mode ? "Light mode" : "Dark mode"; clicked => { root.dark-mode = !root.dark-mode; } }
         }
-
-        Rectangle { height: 22px; }
-
-        Rectangle {
-            background: root.dark-mode ? #182b39 : #ffffff;
-            border-color: root.dark-mode ? #304654 : #d9e4e9;
-            border-width: 1px;
-            border-radius: 10px;
+        if !root.quick-capture: HorizontalLayout {
+            spacing: 6px;
+            Button { text: "Activity"; primary: root.view == 0; clicked => { root.view = 0; } }
+            Button { text: "Handover"; primary: root.view == 1; clicked => { root.view = 1; } }
+            Button { text: "Templates"; primary: root.view == 2; clicked => { root.view = 2; } }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if !root.quick-capture: Rectangle {
+            background: root.dark-mode ? #182b39 : #ffffff; border-color: root.dark-mode ? #304654 : #d9e4e9; border-width: 1px; border-radius: 7px;
             VerticalLayout {
-                padding: 16px;
-                spacing: 9px;
-                Text {
-                    text: "Add an activity";
-                    font-size: 15px;
-                    font-weight: 700;
-                    color: root.dark-mode ? #edf5f7 : #183348;
-                }
-                capture := LineEdit {
-                    text <=> root.draft;
-                    placeholder-text: "What happened?";
-                    enabled: !root.busy;
-                    min-height: 40px;
-                    accepted => { root.submit(); }
-                }
+                padding: 10px; spacing: 6px;
+                Text { text: root.shift-label; font-weight: 700; color: root.dark-mode ? #edf5f7 : #183348; }
                 HorizontalLayout {
-                    alignment: space-between;
-                    spacing: 8px;
-                    Text {
-                        text: "Press Enter to save";
-                        font-size: 12px;
-                        color: root.dark-mode ? #a5bac8 : #5e7585;
-                        vertical-alignment: center;
-                    }
-                    Button {
-                        text: root.busy ? "Working…" : "Save activity";
-                        primary: true;
-                        enabled: !root.busy;
-                        clicked => { root.submit(); }
-                    }
+                    spacing: 6px;
+                    LineEdit { text <=> root.shift-date; placeholder-text: "YYYY-MM-DD"; enabled: !root.busy && !root.edit-locked; min-width: 120px; max-width: 120px; }
+                    LineEdit { text <=> root.shift-code; placeholder-text: "Code"; enabled: !root.busy && !root.edit-locked; min-width: 50px; max-width: 50px; }
+                    Button { text: "Open shift"; enabled: !root.busy && !root.edit-locked; clicked => { root.select-shift(); } }
+                    Button { text: "Today"; enabled: !root.busy && !root.edit-locked; clicked => { root.follow-today(); } }
                 }
             }
         }
+        if root.quick-capture: Text { text: root.shift-label; font-size: 12px; color: root.dark-mode ? #a5bac8 : #5e7585; }
 
         if root.error-message != "": Rectangle {
-            background: root.dark-mode ? #4a2e2e : #fff2ef;
-            border-color: root.dark-mode ? #8e5a54 : #e7b5aa;
-            border-width: 1px;
-            border-radius: 6px;
+            background: root.dark-mode ? #4a2e2e : #fff2ef; border-color: root.dark-mode ? #8e5a54 : #e7b5aa; border-width: 1px; border-radius: 6px;
             VerticalLayout {
-                padding: 12px;
-                spacing: 8px;
-                Text {
-                    text: root.error-message;
-                    color: root.dark-mode ? #ffdbd3 : #803d35;
-                    font-size: 12px;
-                    wrap: word-wrap;
-                }
+                padding: 10px; spacing: 6px;
+                Text { text: root.error-message; color: root.dark-mode ? #ffdbd3 : #803d35; font-size: 12px; wrap: word-wrap; }
                 if root.can-reload: HorizontalLayout {
-                    Button {
-                        text: "Reload log";
-                        enabled: !root.busy;
-                        clicked => { root.reload(); }
-                    }
+                    Button { text: "Reload log"; enabled: !root.busy; clicked => { root.reload(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+        }
+        if !root.quick-capture && root.delete-id != "": Rectangle {
+            background: root.dark-mode ? #4a2e2e : #fff2ef; border-color: root.dark-mode ? #8e5a54 : #e7b5aa; border-width: 1px; border-radius: 6px;
+            VerticalLayout {
+                padding: 10px; spacing: 6px;
+                Text { text: "Delete \{root.delete-label}? This cannot be undone."; wrap: word-wrap; color: root.dark-mode ? #ffdbd3 : #803d35; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Button { text: "Confirm delete"; enabled: !root.busy && root.view-ready; clicked => { root.confirm-delete(); } }
+                    Button { text: "Cancel"; enabled: !root.busy; clicked => { root.delete-id = ""; root.delete-kind = ""; root.delete-label = ""; } }
                     Rectangle { horizontal-stretch: 1; }
                 }
             }
         }
 
-        Rectangle { height: 24px; }
-
-        HorizontalLayout {
-            alignment: space-between;
-            spacing: 8px;
-            VerticalLayout {
-                spacing: 3px;
-                Text {
-                    text: "Activity";
-                    font-size: 17px;
-                    font-weight: 700;
-                    color: root.dark-mode ? #edf5f7 : #183348;
-                }
-                Text {
-                    text: root.shift-label;
-                    font-size: 12px;
-                    color: root.dark-mode ? #a5bac8 : #5e7585;
-                }
-            }
-            HorizontalLayout {
-                spacing: 10px;
-                Text {
-                    text: root.activities.length == 1 ? "1 activity" : "\{root.activities.length} activities";
-                    font-size: 12px;
-                    color: root.dark-mode ? #a5bac8 : #5e7585;
-                    vertical-alignment: center;
-                }
-                Button {
-                    text: "Refresh";
-                    enabled: !root.busy;
-                    clicked => { root.reload(); }
-                }
-            }
-        }
-
-        Rectangle { height: 14px; }
         Rectangle {
-            vertical-stretch: 1;
-            background: root.dark-mode ? #182b39 : #ffffff;
-            border-color: root.dark-mode ? #304654 : #d9e4e9;
-            border-width: 1px;
-            border-radius: 10px;
-            clip: true;
-
-            if root.activities.length == 0: VerticalLayout {
-                padding: 24px;
-                alignment: center;
-                spacing: 6px;
-                Text {
-                    text: root.busy ? "Loading activities…" : root.load-failed ? "Activity is unavailable" : "No activities yet";
-                    horizontal-alignment: center;
-                    font-size: 15px;
-                    font-weight: 600;
-                    color: root.dark-mode ? #dbe8ee : #294457;
+            visible: root.view == 0 || root.quick-capture;
+            min-height: root.view == 0 || root.quick-capture ? 164px : 0px;
+            max-height: root.view == 0 || root.quick-capture ? 164px : 0px;
+            background: root.dark-mode ? #182b39 : #ffffff; border-color: root.dark-mode ? #304654 : #d9e4e9; border-width: 1px; border-radius: 7px;
+            VerticalLayout {
+                padding: 12px; spacing: 7px;
+                Text { text: "Add an activity"; font-weight: 700; color: root.dark-mode ? #edf5f7 : #183348; }
+                capture := LineEdit { text <=> root.draft; placeholder-text: "What happened?"; enabled: !root.busy && root.view-ready; accepted => { root.submit(); } }
+                HorizontalLayout {
+                    spacing: 8px;
+                    LineEdit { text <=> root.draft-time; placeholder-text: "Optional time, e.g. 14:30"; enabled: !root.busy && root.view-ready; }
+                    Button { text: root.busy ? "Working…" : "Save activity"; primary: true; enabled: !root.busy && root.view-ready; clicked => { root.submit(); } }
                 }
-                Text {
-                    text: root.load-failed ? "Reload the log to try again." : "Add your first update above.";
-                    horizontal-alignment: center;
-                    font-size: 12px;
-                    color: root.dark-mode ? #a5bac8 : #5e7585;
-                    wrap: word-wrap;
-                }
+                Text { text: "Use HH:MM on the shift date or a date and time with an offset."; font-size: 11px; color: root.dark-mode ? #a5bac8 : #5e7585; wrap: word-wrap; }
             }
-            if root.activities.length > 0: ListView {
-                x: 16px;
-                y: 12px;
-                width: parent.width - 24px;
-                height: parent.height - 24px;
-                for activity[i] in root.activities: TimelineRow {
-                    width: parent.width;
-                    activity: activity;
-                    dark-mode: root.dark-mode;
-                    last: i == root.activities.length - 1;
+        }
+        if !root.quick-capture && root.view == 0 && root.activity-edit-id != "": Rectangle {
+            background: root.dark-mode ? #233b49 : #e3eff0; border-radius: 7px;
+            VerticalLayout {
+                padding: 10px; spacing: 6px;
+                Text { text: "Edit activity #\{root.activity-edit-id}"; font-weight: 700; color: root.dark-mode ? #edf5f7 : #183348; }
+                LineEdit { text <=> root.activity-edit-message; enabled: !root.busy; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    LineEdit { text <=> root.activity-edit-time; placeholder-text: "Leave blank to keep time"; enabled: !root.busy; }
+                    Button { text: "Save changes"; primary: true; enabled: !root.busy && root.view-ready; clicked => { root.save-activity-edit(); } }
+                    Button { text: "Cancel"; enabled: !root.busy; clicked => { root.activity-edit-id = ""; root.activity-edit-message = ""; root.activity-edit-time = ""; } }
                 }
             }
         }
-        Rectangle { height: 12px; }
-        HorizontalLayout {
-            alignment: space-between;
+        Rectangle {
+            visible: !root.quick-capture && root.view == 1;
+            min-height: self.visible ? 145px : 0px;
+            max-height: self.min-height;
+            background: root.dark-mode ? #182b39 : #ffffff; border-color: root.dark-mode ? #304654 : #d9e4e9; border-width: 1px; border-radius: 7px;
+            VerticalLayout {
+                padding: 10px; spacing: 6px;
+                Text { text: "Add a handover note"; font-weight: 700; color: root.dark-mode ? #edf5f7 : #183348; }
+                TextEdit { text <=> root.note-draft; placeholder-text: "What should the next shift know?"; height: 65px; enabled: !root.busy && root.view-ready; }
+                HorizontalLayout {
+                    Button { text: "Add note"; primary: true; enabled: !root.busy && root.view-ready; clicked => { root.add-note(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+        }
+        if !root.quick-capture && root.view == 1 && root.note-edit-id != "": Rectangle {
+            vertical-stretch: 0;
+            background: root.dark-mode ? #233b49 : #e3eff0; border-radius: 7px;
+            VerticalLayout {
+                padding: 10px; spacing: 6px;
+                Text { text: "Edit note #\{root.note-edit-id}"; font-weight: 700; color: root.dark-mode ? #edf5f7 : #183348; }
+                TextEdit { text <=> root.note-edit-message; height: 65px; enabled: !root.busy; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Button { text: "Save changes"; primary: true; enabled: !root.busy && root.view-ready; clicked => { root.save-note-edit(); } }
+                    Button { text: "Cancel"; enabled: !root.busy; clicked => { root.note-edit-id = ""; root.note-edit-message = ""; } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+        }
+        Rectangle {
+            visible: !root.quick-capture && root.view == 2;
+            min-height: self.visible ? 126px : 0px;
+            max-height: self.min-height;
+            background: root.dark-mode ? #182b39 : #ffffff; border-color: root.dark-mode ? #304654 : #d9e4e9; border-width: 1px; border-radius: 7px;
+            VerticalLayout {
+                padding: 10px; spacing: 6px;
+                Text { text: "Create a template"; font-weight: 700; color: root.dark-mode ? #edf5f7 : #183348; }
+                LineEdit { text <=> root.template-name; placeholder-text: "Template name"; enabled: !root.busy && root.view-ready; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    LineEdit { text <=> root.template-message; placeholder-text: "Activity text"; enabled: !root.busy && root.view-ready; }
+                    Button { text: "Add template"; primary: true; enabled: !root.busy && root.view-ready; clicked => { root.add-template(); } }
+                }
+            }
+        }
+        if !root.quick-capture && root.view == 2 && root.template-edit-id != "": Rectangle {
+            vertical-stretch: 0;
+            background: root.dark-mode ? #233b49 : #e3eff0; border-radius: 7px;
+            VerticalLayout {
+                padding: 10px; spacing: 6px;
+                Text { text: "Edit template #\{root.template-edit-id}"; font-weight: 700; color: root.dark-mode ? #edf5f7 : #183348; }
+                LineEdit { text <=> root.template-edit-name; placeholder-text: "Template name"; enabled: !root.busy; }
+                LineEdit { text <=> root.template-edit-message; placeholder-text: "Activity text"; enabled: !root.busy; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Button { text: "Save changes"; primary: true; enabled: !root.busy && root.view-ready; clicked => { root.save-template-edit(); } }
+                    Button { text: "Cancel"; enabled: !root.busy; clicked => { root.template-edit-id = ""; root.template-edit-name = ""; root.template-edit-message = ""; } }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+        }
+        if !root.quick-capture: HorizontalLayout {
             spacing: 8px;
+            Text { text: root.view == 0 ? "Activities" : root.view == 1 ? "Handover notes" : "Saved templates"; font-size: 16px; font-weight: 700; color: root.dark-mode ? #edf5f7 : #183348; }
+            Rectangle { horizontal-stretch: 1; }
+            Button { text: "Refresh"; enabled: !root.busy; clicked => { root.reload(); } }
+        }
+        if !root.quick-capture: Rectangle {
+            vertical-stretch: 1; min-height: 100px; clip: true;
+            background: root.dark-mode ? #182b39 : #ffffff; border-color: root.dark-mode ? #304654 : #d9e4e9; border-width: 1px; border-radius: 7px;
+            // Keep list views mounted when changing tabs so the software
+            // renderer can release their graphics resources outside a paint.
             Text {
-                text: root.status;
-                font-size: 11px;
-                color: root.dark-mode ? #a5bac8 : #5e7585;
+                visible: (root.view == 0 && root.activities.length == 0)
+                    || (root.view == 1 && root.notes.length == 0)
+                    || (root.view == 2 && root.templates.length == 0);
+                x: 14px; y: 14px; width: parent.width - 28px;
+                text: !root.view-ready ? "Load the log to see saved items." : root.view == 0 ? "No activities yet." : root.view == 1 ? "No handover notes yet." : "No templates yet.";
+                color: root.dark-mode ? #a5bac8 : #5e7585; wrap: word-wrap;
             }
-            Text {
-                text: "Toronto time";
-                font-size: 11px;
-                color: root.dark-mode ? #a5bac8 : #5e7585;
+            ListView {
+                visible: root.view == 0 && root.activities.length > 0;
+                x: 0; y: 0; width: parent.width; height: parent.height;
+                for activity in root.activities: EntryRow {
+                    width: parent.width; heading: "\{activity.time}   #\{activity.id}"; message: activity.message; dark-mode: root.dark-mode; actions-enabled: !root.busy && root.view-ready && !root.edit-locked;
+                    edit => { root.activity-edit-id = activity.id; root.activity-edit-message = activity.message; root.activity-edit-time = ""; }
+                    remove => { root.delete-kind = "activity"; root.delete-id = activity.id; root.delete-label = "activity #" + activity.id; }
+                }
             }
+            ListView {
+                visible: root.view == 1 && root.notes.length > 0;
+                x: 0; y: 0; width: parent.width; height: parent.height;
+                for note in root.notes: EntryRow {
+                    width: parent.width; heading: "Note #\{note.id}"; message: note.message; dark-mode: root.dark-mode; actions-enabled: !root.busy && root.view-ready && !root.edit-locked;
+                    edit => { root.note-edit-id = note.id; root.note-edit-message = note.message; }
+                    remove => { root.delete-kind = "note"; root.delete-id = note.id; root.delete-label = "note #" + note.id; }
+                }
+            }
+            ListView {
+                visible: root.view == 2 && root.templates.length > 0;
+                x: 0; y: 0; width: parent.width; height: parent.height;
+                for template in root.templates: EntryRow {
+                    width: parent.width; heading: "\{template.name}   #\{template.id}"; message: template.message; dark-mode: root.dark-mode; can-use: true; actions-enabled: !root.busy && root.view-ready && !root.edit-locked;
+                    edit => { root.template-edit-id = template.id; root.template-edit-name = template.name; root.template-edit-message = template.message; }
+                    remove => { root.delete-kind = "template"; root.delete-id = template.id; root.delete-label = "template #" + template.id; }
+                    use-template => { root.draft = root.draft == "" ? template.message : root.draft + " " + template.message; root.view = 0; root.focus-capture(); }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Text { text: root.status; font-size: 11px; color: root.dark-mode ? #a5bac8 : #5e7585; wrap: word-wrap; }
+            Rectangle { horizontal-stretch: 1; }
+            Text { text: "Toronto time"; font-size: 11px; color: root.dark-mode ? #a5bac8 : #5e7585; }
         }
     }
 }

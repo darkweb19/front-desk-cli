@@ -25,7 +25,7 @@ Check that the CLI activity appears in the desktop timeline. Enter a second acti
 
 ## Manage a shift
 
-Use the desktop Shift Log, Handover, and Templates views to add, edit, and delete records. Select the report date and one-digit shift code for an overnight shift or to revisit an earlier one. Use Follow today to return to the default. Start a smaller capture window with:
+Use the desktop Shift Log, Handover, and Templates views to add, edit, and delete records. Select the report date and one-digit shift code for an overnight shift or to revisit an earlier one. Use **Today** to follow the Toronto date again. Start a smaller capture window with:
 
 ```sh
 cargo run --locked -p frontdesk-desktop -- --quick-capture

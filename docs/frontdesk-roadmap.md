@@ -32,4 +32,4 @@ Record each platform result explicitly. Verify Slint licensing for the intended 
 3. Preview and import legacy Go data through the CLI. Insert activities, handover notes, and the import receipt in one transaction.
 4. Exercise the native Shift Log, Handover, Templates, and compact quick-capture window against the same database used by the CLI.
 
-The initial quick-capture entry point is the desktop command-line flag. Platform-wide shortcuts and native accessibility checks across the target operating systems remain follow-up work.
+The initial quick-capture entry point is the desktop command-line flag. Recovery of unsent drafts, platform-wide shortcuts, and native accessibility checks across the target operating systems remain follow-up work.
