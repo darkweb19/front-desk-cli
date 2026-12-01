@@ -1,0 +1,25 @@
+# FrontDesk implementation roadmap
+
+The desktop application and the native Rust CLI share a local core. The existing Go `tm` remains available during the transition. The desktop prototype uses Slint, and the core stores its data in SQLite. LibreOffice remains a separately installed converter. The publish destination is an ordinary directory.
+
+| Phase | Deliverables | Exit checks |
+| --- | --- | --- |
+| 1. Compatibility and feasibility | Legacy path rules, a native capture and timeline slice shared with the CLI, isolated Word-to-PDF verification, and a no-overwrite file installation proof. | Verify the canonical template on all three operating systems, record renderer and filesystem findings, and exercise desktop keyboard, accessibility and platform integrations. |
+| 2. Shift management | Full activity and handover editing, backdating, chronological timeline, legacy JSON import, templates and quick capture. | Verify durable edits, concurrent CLI and desktop access, safe migration, shift boundaries and DST behavior. |
+| 3. Generation and publishing | Word template population, preview, PDF export, file selection and drop, incoming folder monitoring, bounded conversion, durable queue and Generate and Publish. | Test each interrupted stage, conflicting reports, unavailable destinations and archive retries. Verify zero unintended overwrites and no lost originals in the recovery tests. |
+| 4. History and productivity | Search and filters, monthly tracker, expected shifts, desktop reminders and notifications, local backups and restore. | Test reconciliation against destination folders and restore into a clean profile. |
+| 5. Distribution | Native releases for Windows, macOS and Linux, packaging and upgrade workflow. | Verify packages and LibreOffice smoke tests on each supported target before retiring the Go tools. |
+
+## Compatibility baseline
+
+- Accept `.doc` and `.docx` case-insensitively. Ignore Word lock files. A stem contains eight ASCII date digits and one ASCII shift-code digit.
+- Route a report such as `202608152.docx` to `<root>/2026 Shift Reports/SHIFT REPORT - AUGUST 2026/202608152.pdf`. The configured root must exist. Create its year and month folders when needed.
+- Archive incoming originals under `<archive>/YYYYMM/` after successful publication. Use a unique suffix for collisions. Keep skipped and failed sources available. For files selected outside the incoming folder, the proposed default is to archive a copy.
+- Use the tracked `Templates.docx` as the canonical Word template. The supplied blank Publisher template is byte-identical. Preserve template structure, the 24-activity limit, the Toronto date and existing handover formatting.
+- Use a separate LibreOffice profile per conversion and retain the legacy two-minute deadline as the starting default. The Go Publisher performs a PDF header and trailer check. Plan to parse the generated PDF and verify a nonempty page tree before publishing.
+
+## Phase 1 scope
+
+The initial capture slice records a new activity durably and lists activities for today's Toronto date and shift code 2. Full shift lifecycle, migration, handover, report revision history and queue recovery land in later phases. The CLI and desktop use a separate FrontDesk data location during the prototype.
+
+Record each platform result explicitly. Verify Slint licensing for the intended distribution, native keyboard and screen-reader interactions, light and dark appearance, tray and shortcut support, and Windows, macOS and Linux installations of LibreOffice. Run the no-overwrite test on the actual publication filesystem before relying on the operation there.
