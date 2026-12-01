@@ -1,4 +1,5 @@
 pub mod file_install;
+pub mod publisher;
 mod shift;
 mod store;
 
