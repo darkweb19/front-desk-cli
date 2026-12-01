@@ -1,29 +1,24 @@
-# Session handoff — 2026-09-07
+# Session handoff — 2026-12-01
 
 ## What was done
-- Added `tm --note <handover message>`; repeated calls append saved notes.
-- Report generation inserts notes beneath the existing note heading and updates the signature date using the current Toronto date.
-- Notes reuse safe JSON persistence in a separate `tm/notes.json` file.
-- Added validation and tests for template preservation, special characters, multiline notes, date rollover, and failed generation.
-- Updated README and command help.
-- Passed gofmt, `go test ./...`, `go vet ./...`, and `go build ./...`.
-- Passed an actual CLI check with temporary config/output directories; generated test files were removed.
+- Added Toronto weather to the existing report header using Environment and Climate Change Canada’s GeoMet feed.
+- Tested valid and unavailable weather, weather-cell formatting, and malformed templates. `gofmt`, `go test ./...`, `go vet ./...`, `go build ./...`, and `git diff --check` passed.
+- Ran the Windows CLI with isolated config and output directories. Verified the live observation, offline fallback, both Toronto dates, activity and note insertion, and data retention on a failed save. Removed the test files.
+- Installed the local build to `%LOCALAPPDATA%\Programs\tm\tm.exe`. Verified that `tm` on the existing `PATH` runs the installed build and reports `dev`.
 
 ## Decisions locked
-- `--note` appends; notes have no displayed timestamp in the report.
-- Notes clear only after successful report generation; generation failures preserve tasks and notes.
-- The signature date keeps `YYYY-MM-DD` formatting and uses America/Toronto.
-- Existing activity commands and storage remain compatible; `--clear`, `--list`, `--edit`, and `--undo` apply only to activities.
-- Preserve the template's heading, guard name, signature, and formatting.
+- Fetch the latest Toronto observation when `tm --generate` runs. The report shows the condition and temperature in °C with ECCC attribution.
+- The lookup times out after three seconds. Failed, incomplete, or stale observations show `Weather unavailable` and report generation continues.
+- Keep the existing header and page-two layout. The signature date uses `YYYY-MM-DD` in America/Toronto, and repeated `tm --note` calls append handover notes beneath the existing heading.
+- Activities and handover notes clear after the report is saved successfully.
 
 ## Open questions
 1. None.
 
 ## Next steps
-1. Publish a new version when these changes should be available through `tm --upgrade`.
+1. Publish a new release when the weather change should be available through `tm --upgrade`.
 
 ## Gotchas
-- No release or push was requested or performed.
+- The installed build is local. `tm --upgrade` installs the latest published GitHub release, which may predate the weather change.
+- `Templates.docx` is embedded at build time. The weather cell is in the first table in `word/document.xml`.
 - Go verification uses a writable temporary `GOCACHE` in this sandbox.
-- The note box is nested inside the signature block; validate that relationship before XML mutation.
-- Test content is synthetic; no new personal or client data was added.
