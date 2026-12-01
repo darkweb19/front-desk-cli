@@ -23,3 +23,13 @@ The desktop application and the native Rust CLI share a local core. The existing
 The initial capture slice records a new activity durably and lists activities for today's Toronto date and shift code 2. Full shift lifecycle, migration, handover, report revision history and queue recovery land in later phases. The CLI and desktop use a separate FrontDesk data location during the prototype.
 
 Record each platform result explicitly. Verify Slint licensing for the intended distribution, native keyboard and screen-reader interactions, light and dark appearance, tray and shortcut support, and Windows, macOS and Linux installations of LibreOffice. Run the no-overwrite test on the actual publication filesystem before relying on the operation there.
+
+
+## Phase 2 implementation
+
+1. Migrate existing SQLite data atomically, preserve entry IDs, and persist a chosen report date and shift code.
+2. Add shift-scoped activity editing, backdating, handover notes, and reusable templates. Cover Toronto DST transitions and overnight timestamps.
+3. Preview and import legacy Go data through the CLI. Insert activities, handover notes, and the import receipt in one transaction.
+4. Exercise the native Shift Log, Handover, Templates, and compact quick-capture window against the same database used by the CLI.
+
+The initial quick-capture entry point is the desktop command-line flag. Platform-wide shortcuts and native accessibility checks across the target operating systems remain follow-up work.

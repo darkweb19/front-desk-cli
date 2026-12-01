@@ -1,4 +1,4 @@
-# FrontDesk Phase 1 development
+# FrontDesk development
 
 Use the existing checkout with `rustup` installed. The pinned toolchain in `rust-toolchain.toml` supplies Rust, rustfmt, and Clippy. On Debian or Ubuntu, the desktop build expects the XKB and Fontconfig development packages. Starting the window also requires a graphical desktop session.
 
@@ -21,7 +21,39 @@ cargo run --locked -p frontdesk-cli -- --list
 cargo run --locked -p frontdesk-desktop
 ```
 
-Check that the CLI activity appears in the desktop timeline. Enter a second activity and press Enter. Check that the CLI lists both activities after restarting the desktop. Use Refresh to show new activities added by the CLI while the desktop is already open. The pilot tracks activities for today's Toronto date and shift code 2.
+Check that the CLI activity appears in the desktop timeline. Enter a second activity and press Enter. Check that the CLI lists both activities after restarting the desktop. Use Refresh to show new activities added by the CLI while the desktop is already open. FrontDesk follows today's Toronto date with shift code 2 by default. A manually selected report date and shift code stay selected across restarts and midnight.
+
+## Manage a shift
+
+Use the desktop Shift Log, Handover, and Templates views to add, edit, and delete records. Select the report date and one-digit shift code for an overnight shift or to revisit an earlier one. Use Follow today to return to the default. Start a smaller capture window with:
+
+```sh
+cargo run --locked -p frontdesk-desktop -- --quick-capture
+```
+
+The CLI offers the same durable shift selection, activity, handover, and template storage. For example:
+
+```sh
+cargo run --locked -p frontdesk-cli -- --shift 2026-08-15 2
+cargo run --locked -p frontdesk-cli -- --add-at 18:30 "Inspected the service entrance"
+cargo run --locked -p frontdesk-cli -- --add-at 2026-08-16T00:15:00-04:00 "Completed overnight round"
+cargo run --locked -p frontdesk-cli -- --note "Leave the spare keys at the desk"
+cargo run --locked -p frontdesk-cli -- --list
+```
+
+Enter `HH:MM` for a Toronto clock time on the report date. Use an RFC 3339 timestamp with an explicit offset for an activity on the next calendar day or for a clock time that occurs twice when daylight saving ends. A nonexistent local time during the spring change is rejected. In the desktop, leave the time blank when editing an activity to keep its original timestamp. Run `frontdesk-cli --help` for the CLI editing and template commands.
+
+## Import legacy Go data
+
+Use the directory containing the Go CLI's `tasks.json`, `notes.json`, or both. On Windows the default is `%APPDATA%\tm`. On macOS use `~/Library/Application Support/tm`. On Linux use `$XDG_CONFIG_HOME/tm` or `~/.config/tm` when that variable is unset. Select the target shift, preview the counts, and then import:
+
+```sh
+cargo run --locked -p frontdesk-cli -- --shift 2026-08-15 2
+cargo run --locked -p frontdesk-cli -- --preview-import /path/to/tm
+cargo run --locked -p frontdesk-cli -- --import /path/to/tm
+```
+
+A successful import of a nonempty directory snapshot is recorded against its canonical source path. A repeat from that path leaves saved entries alone. FrontDesk reads the original files and retains their contents on disk. An invalid entry blocks the entire import. Leave the old CLI closed during migration so its files stay consistent. Phase 1 SQLite databases are upgraded automatically when opened.
 
 ## Check the Word template
 
