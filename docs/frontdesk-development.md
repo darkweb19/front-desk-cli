@@ -119,4 +119,6 @@ Use `--soffice` to supply the executable if it is outside PATH. The blank templa
 
 The Rust tests exercise legacy folder creation, a missing configured root, and simultaneous attempts to install the same destination name. The proof installs a fully written file using a same-directory hard link. The destination filesystem must support that operation. Test real destination filesystems before deployment. The publication queue validates PDFs and snapshots the Word original before conversion. Its archive copy can use a different volume.
 
+To build a portable test archive, see the [distribution guide](frontdesk-distribution.md).
+
 See the [implementation roadmap](frontdesk-roadmap.md) for the other platform checks and scope of each phase.

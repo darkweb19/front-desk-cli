@@ -11,7 +11,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         match argument.as_str() {
             "--quick-capture" => quick_capture = true,
             "--help" | "-h" => {
-                println!("Usage: frontdesk-desktop [--quick-capture]");
+                println!("Usage: frontdesk-desktop [--quick-capture | --version]");
+                return Ok(());
+            }
+            "--version" | "-v" => {
+                println!("frontdesk-desktop {}", env!("CARGO_PKG_VERSION"));
                 return Ok(());
             }
             _ => return Err(format!("Unknown argument: {argument}. Use --help for usage.").into()),

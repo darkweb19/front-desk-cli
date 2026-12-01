@@ -1,0 +1,69 @@
+name: FrontDesk packages
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'frontdesk/**'
+    paths:
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - 'Templates.docx'
+      - 'scripts/package-frontdesk.py'
+      - 'docs/frontdesk-distribution.md'
+      - '.github/workflows/frontdesk-packages.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - runner: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+          - runner: macos-15
+            target: aarch64-apple-darwin
+          - runner: windows-2025
+            target: x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.12'
+      - name: Install Linux desktop and PDF tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libfontconfig1-dev libxkbcommon-dev libreoffice-writer poppler-utils fonts-liberation
+      - name: Build and verify package
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          args=(--target "$TARGET" --output-dir target/dist)
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            args+=(--check-pdf)
+          fi
+          python scripts/package-frontdesk.py "${args[@]}"
+      - name: Upload verified package and checksum
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontdesk-${{ matrix.target }}
+          path: target/dist/*
+          if-no-files-found: error
+          compression-level: 0

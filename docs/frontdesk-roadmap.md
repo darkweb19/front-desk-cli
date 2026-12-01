@@ -49,3 +49,11 @@ The initial quick-capture entry point is the desktop command-line flag. Recovery
 1. Make saved shifts searchable from the desktop and CLI by activity or handover text, date range, shift code, and recorded publication status.
 2. Add a monthly calendar that checks expected shifts against the report directory, with separate states for missing reports and inaccessible folders.
 3. Open known report artifacts from history and add recurring reminders, notifications, and local backup and restore.
+
+## Phase 5 implementation
+
+1. Build native Rust CLI and desktop packages for Linux x86-64 and ARM64, macOS Intel and Apple silicon, and Windows x86-64. Verify extracted binaries and reports before uploading checksummed Actions artifacts.
+2. Verify desktop operation and LibreOffice on the Windows and macOS packages, and prepare signing, notarization, and third-party notices for public distribution.
+3. Validate data migration and recovery during upgrades before replacing the Go tools.
+
+See the [distribution guide](frontdesk-distribution.md) for supported targets and package verification.

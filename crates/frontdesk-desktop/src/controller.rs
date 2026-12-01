@@ -7,7 +7,7 @@ use std::time::Duration;
 use frontdesk_core::{Shift, ShiftLog, default_database_path};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-use crate::{ActivityRow, AppWindow, NoteRow, TemplateRow};
+use crate::{AboutWindow, ActivityRow, AppWindow, NoteRow, TemplateRow};
 
 struct DisplayActivity {
     id: String,
@@ -618,6 +618,25 @@ pub fn run(quick_capture: bool) -> Result<(), Box<dyn std::error::Error>> {
         if let Err(error) = crate::history::show(&mut history.borrow_mut(), ui.get_dark_mode()) {
             ui.set_error_message(format!("Could not open History. {error}").into());
             ui.set_status("History unavailable".into());
+        }
+    });
+
+    let about = AboutWindow::new()?;
+    about.set_app_version(env!("CARGO_PKG_VERSION").into());
+    let dialog = about.as_weak();
+    about.on_dismiss(move || {
+        if let Some(dialog) = dialog.upgrade() {
+            let _ = dialog.hide();
+        }
+    });
+    let weak = ui.as_weak();
+    let dialog = about.as_weak();
+    ui.on_open_about(move || {
+        if let (Some(ui), Some(dialog)) = (weak.upgrade(), dialog.upgrade()) {
+            dialog.set_dark_mode(ui.get_dark_mode());
+            if let Err(error) = dialog.show() {
+                ui.set_error_message(format!("Could not open About. {error}").into());
+            }
         }
     });
 
