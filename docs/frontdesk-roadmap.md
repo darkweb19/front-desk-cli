@@ -42,3 +42,10 @@ The initial quick-capture entry point is the desktop command-line flag. Recovery
 3. Publish a generated report or selected source through the durable queue. Verify duplicate detection, interrupted installation, and archive-only retry without touching the selected original.
 4. Expose the same preview, exports, publication jobs, and retry workflow in the desktop Reports window.
 5. Extend intake to file pickers, batches, and the incoming-directory watcher. Test those paths and the supported filesystems on each target operating system before relying on unattended publishing.
+
+
+## Phase 4 implementation
+
+1. Make saved shifts searchable from the desktop and CLI by activity or handover text, date range, shift code, and recorded publication status.
+2. Add a monthly calendar that checks expected shifts against the report directory, with separate states for missing reports and inaccessible folders.
+3. Open known report artifacts from history and add recurring reminders, notifications, and local backup and restore.

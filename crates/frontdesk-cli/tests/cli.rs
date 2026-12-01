@@ -183,3 +183,34 @@ fn help_lists_report_and_publication_commands() {
         assert!(help.contains(usage), "missing {usage} in help:\n{help}");
     }
 }
+
+#[test]
+fn history_filters_and_details_leave_the_active_shift_unchanged() {
+    let data = tempfile::tempdir().unwrap();
+    command(&data, &["--shift", "2026-08-15", "2"]);
+    command(
+        &data,
+        &["--add-at", "18:00", "Checked the service entrance"],
+    );
+    command(&data, &["--note", "Leave the keys at the desk"]);
+    command(&data, &["--shift", "2026-08-16", "3"]);
+    command(&data, &["--note", "A later handover"]);
+
+    let results = command(
+        &data,
+        &[
+            "--history",
+            "KEYS",
+            "--through",
+            "2026-08-15",
+            "--code",
+            "2",
+        ],
+    );
+    assert!(results.contains("2026-08-15 / Shift 2"));
+    assert!(!results.contains("2026-08-16"));
+    let details = command(&data, &["--history-shift", "2026-08-15", "2"]);
+    assert!(details.contains("18:00  Checked the service entrance"));
+    assert!(details.contains("Leave the keys at the desk"));
+    assert!(command(&data, &["--shift"]).contains("2026-08-16 / Shift 3"));
+}

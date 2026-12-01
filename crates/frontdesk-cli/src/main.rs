@@ -7,6 +7,7 @@ use frontdesk_core::{
     Activity, ImportOutcome, LegacyImport, Shift, ShiftLog, default_database_path,
 };
 
+mod history;
 mod path_args;
 mod phase3;
 
@@ -29,6 +30,9 @@ const HELP: &str = "Usage:
   frontdesk-cli --publish-word FILE REPORT_ROOT ARCHIVE_ROOT
   frontdesk-cli --generate-and-publish REPORT_ROOT ARCHIVE_ROOT
   frontdesk-cli --retry-publication ID | --publication-jobs
+  frontdesk-cli --history [TEXT] [--from DATE] [--through DATE] [--code N]
+                [--publication any|no-jobs|pending|published] [--offset N]
+  frontdesk-cli --history-shift DATE CODE
   frontdesk-cli --version
 
 Use HH:MM on the Toronto report date or an RFC 3339 timestamp with an offset
@@ -87,6 +91,8 @@ fn run() -> Result {
         "--version" if tail.is_empty() => {
             writeln!(output, "frontdesk-cli {}", env!("CARGO_PKG_VERSION"))?;
         }
+        "--history" => history::search(tail, &mut output)?,
+        "--history-shift" => history::detail(tail, &mut output)?,
         "--shift" | "--follow-today" => change_shift(flag, tail, &mut output)?,
         "--handover" | "--note" | "--edit-note" | "--delete-note" => {
             handover(flag, tail, &mut output)?;

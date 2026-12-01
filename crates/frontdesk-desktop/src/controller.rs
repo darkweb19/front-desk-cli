@@ -611,6 +611,16 @@ pub fn run(quick_capture: bool) -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
+    let weak = ui.as_weak();
+    let history = RefCell::new(None);
+    ui.on_open_history(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        if let Err(error) = crate::history::show(&mut history.borrow_mut(), ui.get_dark_mode()) {
+            ui.set_error_message(format!("Could not open History. {error}").into());
+            ui.set_status("History unavailable".into());
+        }
+    });
+
     // When following today, notice a date rollover without blocking typing or
     // changing the target underneath a draft. The probe itself never runs SQL
     // on the UI thread.

@@ -1,0 +1,285 @@
+import { Button, ComboBox, LineEdit, Palette, TextEdit } from "std-widgets.slint";
+
+export struct HistoryResultRow { key: string, label: string }
+
+// Six stable result controls keep focus and graphics resources predictable as
+// pages change. Each control exposes the complete label even when it is elided.
+component HistoryResultButton inherits Rectangle {
+    in property <bool> present;
+    in property <bool> selected;
+    in property <bool> busy;
+    in property <bool> dark-mode;
+    in property <string> label;
+    callback clicked();
+
+    visible: root.present;
+    min-height: root.present ? 28px : 0px;
+    max-height: self.min-height;
+    vertical-stretch: 0;
+    forward-focus: keyboard;
+    accessible-role: button;
+    accessible-label: root.selected ? "\{root.label}, selected" : root.label;
+    accessible-enabled: root.present && !root.busy;
+    accessible-action-default => { if (root.present && !root.busy) { root.clicked(); } }
+
+    background: root.selected ? (root.dark-mode ? #284d60 : #d8ebf0)
+        : pointer.has-hover && !root.busy ? (root.dark-mode ? #213948 : #eef5f7)
+        : transparent;
+    border-width: keyboard.has-focus ? 2px : 1px;
+    border-color: keyboard.has-focus ? (root.dark-mode ? #8cd3e6 : #176782)
+        : root.selected ? (root.dark-mode ? #6394a5 : #8db8c4) : transparent;
+    border-radius: 4px;
+
+    Text {
+        x: 10px; width: parent.width - 20px; height: parent.height;
+        vertical-alignment: center;
+        text: root.label;
+        color: root.dark-mode ? #ecf2f5 : #1c3141;
+        overflow: elide;
+        accessible-role: none;
+    }
+    pointer := TouchArea {
+        enabled: root.present && !root.busy;
+        clicked => { keyboard.focus(); root.clicked(); }
+    }
+    keyboard := FocusScope {
+        x: 0; width: 0;
+        enabled: root.present && !root.busy;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+}
+
+export component HistoryWindow inherits Window {
+    title: "History";
+    preferred-width: 560px;
+    preferred-height: 760px;
+    min-width: 420px;
+    min-height: 650px;
+    background: root.dark-mode ? #101d28 : #eef3f6;
+    default-font-size: 14px;
+    forward-focus: search-input;
+
+    in property <bool> dark-mode: false;
+    in property <bool> busy: false;
+    in property <bool> has-previous: false;
+    in property <bool> has-next: false;
+    in property <string> status;
+    in property <string> error-message;
+    in property <string> selected-title;
+    in property <string> detail-text;
+    in property <string> selected-key;
+    in property <[HistoryResultRow]> rows;
+    in-out property <string> query;
+    in-out property <string> from-date;
+    in-out property <string> through-date;
+    in-out property <string> shift-code;
+    // All, No jobs, Pending, Published, in that order.
+    in-out property <int> publication-filter: 0;
+
+    callback search();
+    callback previous-page();
+    callback next-page();
+    callback select(string);
+
+    init => { Palette.color-scheme = root.dark-mode ? ColorScheme.dark : ColorScheme.light; }
+    changed dark-mode => { Palette.color-scheme = root.dark-mode ? ColorScheme.dark : ColorScheme.light; }
+
+    VerticalLayout {
+        padding-left: 20px; padding-right: 20px; padding-top: 14px; padding-bottom: 12px;
+        spacing: 7px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: "History";
+                font-size: 23px; font-weight: 700;
+                color: root.dark-mode ? #edf5f7 : #183348;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Button {
+                text: root.busy ? "Searching…" : "Search";
+                accessible-label: "Search history";
+                primary: true;
+                enabled: !root.busy;
+                clicked => { root.search(); }
+            }
+        }
+
+        Rectangle {
+            background: root.dark-mode ? #182b39 : #ffffff;
+            border-color: root.dark-mode ? #304654 : #d9e4e9;
+            border-width: 1px; border-radius: 7px;
+            vertical-stretch: 0;
+            VerticalLayout {
+                padding: 10px; spacing: 5px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    VerticalLayout {
+                        spacing: 3px;
+                        Text { text: "Search text"; color: root.dark-mode ? #edf5f7 : #183348; }
+                        search-input := LineEdit {
+                            text <=> root.query;
+                            accessible-label: "Search text";
+                            placeholder-text: "Activity or note text";
+                            enabled: !root.busy;
+                            accepted => { root.search(); }
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 3px;
+                        Text { text: "Publication"; color: root.dark-mode ? #edf5f7 : #183348; }
+                        ComboBox {
+                            accessible-label: "Publication";
+                            model: ["All", "No jobs", "Pending", "Published"];
+                            current-index <=> root.publication-filter;
+                            enabled: !root.busy;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    VerticalLayout {
+                        spacing: 3px;
+                        Text { text: "From date"; color: root.dark-mode ? #edf5f7 : #183348; }
+                        LineEdit {
+                            text <=> root.from-date;
+                            accessible-label: "From date";
+                            placeholder-text: "YYYY-MM-DD";
+                            min-width: 110px;
+                            enabled: !root.busy;
+                            accepted => { root.search(); }
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 3px;
+                        Text { text: "Through date"; color: root.dark-mode ? #edf5f7 : #183348; }
+                        LineEdit {
+                            text <=> root.through-date;
+                            accessible-label: "Through date";
+                            placeholder-text: "YYYY-MM-DD";
+                            min-width: 110px;
+                            enabled: !root.busy;
+                            accepted => { root.search(); }
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 3px;
+                        min-width: 72px; max-width: 90px;
+                        Text { text: "Shift code"; color: root.dark-mode ? #edf5f7 : #183348; }
+                        LineEdit {
+                            text <=> root.shift-code;
+                            accessible-label: "Shift code";
+                            placeholder-text: "Code";
+                            min-width: 72px;
+                            enabled: !root.busy;
+                            accepted => { root.search(); }
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            background: root.dark-mode ? #182b39 : #ffffff;
+            border-color: root.dark-mode ? #304654 : #d9e4e9;
+            border-width: 1px; border-radius: 7px;
+            vertical-stretch: 0;
+            VerticalLayout {
+                padding: 10px; spacing: 5px;
+                Text { text: "Shifts"; font-weight: 700; color: root.dark-mode ? #edf5f7 : #183348; }
+                Rectangle {
+                    height: 178px;
+                    clip: true;
+                    Text {
+                        visible: root.rows.length == 0;
+                        x: 10px; y: 8px; width: parent.width - 20px;
+                        text: root.busy ? "Searching…" : "No shifts found.";
+                        color: root.dark-mode ? #a5bac8 : #5e7585;
+                        wrap: word-wrap;
+                    }
+                    VerticalLayout {
+                        alignment: start;
+                        spacing: 2px;
+                        for index in 6: HistoryResultButton {
+                            present: index < root.rows.length;
+                            label: self.present ? root.rows[index].label : "";
+                            selected: self.present && root.rows[index].key == root.selected-key;
+                            busy: root.busy;
+                            dark-mode: root.dark-mode;
+                            clicked => { root.select(root.rows[index].key); }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Button {
+                        text: "Previous";
+                        accessible-label: "Previous page";
+                        enabled: root.has-previous && !root.busy;
+                        clicked => { root.previous-page(); }
+                    }
+                    Button {
+                        text: "Next";
+                        accessible-label: "Next page";
+                        enabled: root.has-next && !root.busy;
+                        clicked => { root.next-page(); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+        }
+
+        Rectangle {
+            min-height: 90px;
+            vertical-stretch: 1;
+            background: root.dark-mode ? #182b39 : #ffffff;
+            border-color: root.dark-mode ? #304654 : #d9e4e9;
+            border-width: 1px; border-radius: 7px;
+            VerticalLayout {
+                padding: 10px; spacing: 5px;
+                Text {
+                    text: root.selected-title == "" ? "Shift details" : root.selected-title;
+                    font-weight: 700;
+                    color: root.dark-mode ? #edf5f7 : #183348;
+                    overflow: elide;
+                }
+                TextEdit {
+                    accessible-label: "Shift details";
+                    text: root.selected-key == "" ? "Select a shift to view its details." : root.detail-text;
+                    read-only: true;
+                    wrap: word-wrap;
+                    min-height: 40px;
+                    vertical-stretch: 1;
+                }
+            }
+        }
+
+        Rectangle {
+            min-height: 54px; max-height: self.min-height;
+            background: root.error-message != "" ? (root.dark-mode ? #4a2e2e : #fff2ef) : (root.dark-mode ? #182b39 : #ffffff);
+            border-color: root.error-message != "" ? (root.dark-mode ? #8e5a54 : #e7b5aa) : (root.dark-mode ? #304654 : #d9e4e9);
+            border-width: 1px; border-radius: 6px;
+            HorizontalLayout {
+                padding: 6px; spacing: 6px;
+                Text {
+                    text: root.error-message != "" ? "Error" : "Status";
+                    font-weight: 700; font-size: 12px;
+                    vertical-alignment: center;
+                    color: root.error-message != "" ? (root.dark-mode ? #ffdbd3 : #803d35) : (root.dark-mode ? #a5bac8 : #5e7585);
+                }
+                TextEdit {
+                    text: root.error-message != "" ? root.error-message : root.status;
+                    accessible-label: root.error-message != "" ? "Error" : "Status";
+                    read-only: true;
+                    wrap: word-wrap;
+                    min-height: 40px;
+                }
+            }
+        }
+    }
+}

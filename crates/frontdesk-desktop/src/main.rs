@@ -1,4 +1,5 @@
 mod controller;
+mod history;
 mod reports;
 mod reports_session;
 

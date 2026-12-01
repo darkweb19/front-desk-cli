@@ -1,4 +1,5 @@
 pub mod file_install;
+pub mod history;
 mod legacy;
 pub mod pdf;
 pub mod publication;

@@ -88,6 +88,20 @@ cargo run --locked -p frontdesk-cli -- --retry-publication 1
 
 A published job with a pending archive retries only the archive. An existing destination blocks duplicate publication. The initial queue runs one job at a time and retains staged copies in its local publication directory. Validate hard-link support on the actual destination filesystems before use. Batch intake, directory monitoring, file pickers, and live weather lookup remain follow-up work.
 
+## Search shift history
+
+Open **History** from the Shift Log header. Enter text from an activity or handover note, or narrow results by date range, shift code, and publication status. Date endpoints are inclusive. Select a result to read its chronological activities, handover notes, and publication jobs. History keeps the active shift selected in the main window.
+
+The CLI can search and open the same stored history.
+
+```sh
+cargo run --locked -p frontdesk-cli -- --history "service entrance" --from 2026-08-01 --through 2026-08-31 --code 2
+cargo run --locked -p frontdesk-cli -- --history --publication published
+cargo run --locked -p frontdesk-cli -- --history-shift 2026-08-15 2
+```
+
+**Pending** includes jobs whose PDF has yet to be installed. **Published** includes reports waiting for their Word archive. Job details show which stage each report reached. A shift with jobs in both groups appears under both filters. **No jobs** shows saved shifts without any publication jobs. History reads the local database. The monthly tracker will also check the destination folders.
+
 ## Check the Word template
 
 Install LibreOffice and Poppler's `pdfinfo`. Use `pdftotext` to verify text when testing a populated report. The probe copies the input into a disposable workspace and uses a separate LibreOffice profile.
