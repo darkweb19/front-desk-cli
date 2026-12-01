@@ -1,0 +1,69 @@
+use rusqlite::{Connection, TransactionBehavior};
+
+use crate::Error;
+
+const CURRENT_VERSION: i64 = 2;
+
+pub(super) fn migrate(connection: &mut Connection) -> Result<(), Error> {
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let version = transaction.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    match version {
+        0 | 1 => {
+            if version == 1 {
+                transaction.execute_batch(
+                    "DROP INDEX activity_timeline;
+                     ALTER TABLE activity RENAME TO activity_v1;",
+                )?;
+            }
+            transaction.execute_batch(SCHEMA)?;
+            if version == 1 {
+                transaction.execute_batch(
+                    "INSERT INTO activity (id, shift_date, shift_code, occurred_ms, message)
+                     SELECT id, shift_date, shift_code, occurred_ms, message FROM activity_v1;
+                     DROP TABLE activity_v1;",
+                )?;
+            }
+            transaction.pragma_update(None, "user_version", CURRENT_VERSION)?;
+        }
+        CURRENT_VERSION => {}
+        _ => return Err(Error::SchemaVersion(version)),
+    }
+    transaction.commit()?;
+    Ok(())
+}
+
+// Stable row IDs keep an editor opened before a deletion from rewriting a replacement row.
+const SCHEMA: &str = "
+CREATE TABLE activity (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    shift_date TEXT NOT NULL,
+    shift_code INTEGER NOT NULL CHECK (shift_code BETWEEN 0 AND 9),
+    occurred_ms INTEGER NOT NULL,
+    submillis_ns INTEGER NOT NULL DEFAULT 0 CHECK (submillis_ns BETWEEN 0 AND 999999),
+    message TEXT NOT NULL CHECK (length(message) > 0)
+) STRICT;
+CREATE INDEX activity_timeline
+    ON activity (shift_date, shift_code, occurred_ms, submillis_ns, id);
+CREATE TABLE handover_note (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    shift_date TEXT NOT NULL,
+    shift_code INTEGER NOT NULL CHECK (shift_code BETWEEN 0 AND 9),
+    occurred_ms INTEGER NOT NULL,
+    submillis_ns INTEGER NOT NULL DEFAULT 0 CHECK (submillis_ns BETWEEN 0 AND 999999),
+    message TEXT NOT NULL CHECK (length(message) > 0)
+) STRICT;
+CREATE INDEX handover_shift ON handover_note (shift_date, shift_code, id);
+CREATE TABLE selected_shift (
+    slot INTEGER PRIMARY KEY CHECK (slot = 1),
+    shift_date TEXT NOT NULL,
+    shift_code INTEGER NOT NULL CHECK (shift_code BETWEEN 0 AND 9)
+) STRICT;
+CREATE TABLE activity_template (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    message TEXT NOT NULL CHECK (length(message) > 0)
+) STRICT;
+CREATE TABLE legacy_import (
+    source BLOB PRIMARY KEY
+) STRICT;
+";
