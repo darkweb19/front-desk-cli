@@ -55,6 +55,35 @@ cargo run --locked -p frontdesk-cli -- --import /path/to/tm
 
 A successful import of a nonempty directory snapshot is recorded against its canonical source path. A repeat from that path leaves saved entries alone. FrontDesk reads the original files and retains their contents on disk. An invalid entry blocks the entire import. Leave the old CLI closed during migration so its files stay consistent. Phase 1 SQLite databases are upgraded automatically when opened.
 
+## Generate and publish a report
+
+Use the Rust CLI for the first Phase 3 workflow. Select the shift, inspect its activities and handover notes, then export the required format to an existing directory.
+
+```sh
+cargo run --locked -p frontdesk-cli -- --shift 2026-08-15 2
+cargo run --locked -p frontdesk-cli -- --report-preview
+cargo run --locked -p frontdesk-cli -- --generate /path/to/exports
+cargo run --locked -p frontdesk-cli -- --generate-pdf /path/to/exports
+```
+
+Word export uses the tracked template and allows at most 24 activities. Generation retains the saved shift. The preview shows the report's data, and this slice uses the template's weather fallback. PDF export and publication require LibreOffice. Set `FRONTDESK_SOFFICE` to the executable path to override discovery.
+
+Use an existing daily reports root and an archive path. The publisher creates the year and month folders under the reports root. It publishes validated PDFs and archives Word copies without replacing existing files.
+
+```sh
+cargo run --locked -p frontdesk-cli -- --generate-and-publish /path/to/daily /path/to/archive
+cargo run --locked -p frontdesk-cli -- --publish-word /path/to/202608153.docx /path/to/daily /path/to/archive
+```
+
+Each command prints a job ID before converting. A manually selected original stays in place. The database keeps the job state and private render artifacts so a retry can resume from the recorded stage. Resolve the reported filesystem or conversion error, then resume the job by ID.
+
+```sh
+cargo run --locked -p frontdesk-cli -- --publication-jobs
+cargo run --locked -p frontdesk-cli -- --retry-publication 1
+```
+
+A published job with a pending archive retries only the archive. An existing destination blocks duplicate publication. The initial queue runs one job at a time and retains staged copies in its local publication directory. Validate hard-link support on the actual destination filesystems before use. The desktop publisher, batch intake, directory monitoring, and live weather lookup remain follow-up work.
+
 ## Check the Word template
 
 Install LibreOffice and Poppler's `pdfinfo`. Use `pdftotext` to verify text when testing a populated report. The probe copies the input into a disposable workspace and uses a separate LibreOffice profile.

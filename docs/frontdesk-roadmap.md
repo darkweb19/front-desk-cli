@@ -33,3 +33,11 @@ Record each platform result explicitly. Verify Slint licensing for the intended 
 4. Exercise the native Shift Log, Handover, Templates, and compact quick-capture window against the same database used by the CLI.
 
 The initial quick-capture entry point is the desktop command-line flag. Recovery of unsent drafts, platform-wide shortcuts, and native accessibility checks across the target operating systems remain follow-up work.
+
+
+## Phase 3 implementation
+
+1. Build and validate a Word report from a consistent snapshot of the selected shift. Keep the Go template layout, date and activity formatting, and handover order.
+2. Add a CLI content preview and separate Word and PDF exports. Run LibreOffice with an isolated profile and validate the output before installation.
+3. Publish a generated report or selected source through the durable queue. Verify duplicate detection, interrupted installation, and archive-only retry without touching the selected original.
+4. Extend the queue to desktop intake, batch processing, and the incoming-directory watcher. Test those paths and the supported filesystems on each target operating system before relying on unattended publishing.
