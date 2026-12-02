@@ -53,6 +53,7 @@ jobs:
       - name: Install macOS PDF tools
         if: runner.os == 'macOS'
         run: |
+          brew update
           brew install --cask libreoffice
           brew install poppler
       - name: Install Windows PDF tools
