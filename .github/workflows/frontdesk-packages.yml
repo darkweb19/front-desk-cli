@@ -52,9 +52,29 @@ jobs:
             libfontconfig1-dev libxkbcommon-dev libreoffice-writer poppler-utils fonts-liberation
       - name: Install LibreOffice on macOS
         if: runner.os == 'macOS'
+        shell: bash
         run: |
-          brew update
-          brew install --cask libreoffice
+          version=26.8.3.1
+          if [[ "$RUNNER_ARCH" == X64 ]]; then
+            architecture=x86_64
+            image_suffix=x86-64
+            checksum=b9d0061af6f447c2aa3a866a11a77d66e56fe1b7cbd7020442ade7a92a3a6f6b
+          else
+            architecture=aarch64
+            image_suffix=aarch64
+            checksum=66524a2350123ab7dfd48c76be86f3e8e371fb2e2acb606cd0e734e9aa455454
+          fi
+          work=$(mktemp -d "$RUNNER_TEMP/frontdesk-libreoffice.XXXXXX")
+          image="$work/LibreOffice.dmg"
+          mount="$work/mount"
+          source="https://downloadarchive.documentfoundation.org/libreoffice/old/$version/mac/$architecture/LibreOffice_${version}_MacOS_$image_suffix.dmg"
+          curl --fail --location --retry 3 --silent --show-error --output "$image" "$source"
+          printf '%s  %s\n' "$checksum" "$image" | shasum -a 256 -c -
+          mkdir "$mount"
+          hdiutil attach "$image" -readonly -nobrowse -mountpoint "$mount"
+          trap 'hdiutil detach "$mount" -quiet' EXIT
+          ditto "$mount/LibreOffice.app" "$work/LibreOffice.app"
+          printf 'FRONTDESK_SOFFICE=%s\n' "$work/LibreOffice.app/Contents/MacOS/soffice" >> "$GITHUB_ENV"
       - name: Install Windows PDF tools
         if: runner.os == 'Windows'
         run: choco install libreoffice poppler --yes --no-progress
