@@ -50,12 +50,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libfontconfig1-dev libxkbcommon-dev libreoffice-writer poppler-utils fonts-liberation
-      - name: Install macOS PDF tools
+      - name: Install LibreOffice on macOS
         if: runner.os == 'macOS'
         run: |
           brew update
           brew install --cask libreoffice
-          brew install poppler
       - name: Install Windows PDF tools
         if: runner.os == 'Windows'
         run: choco install libreoffice poppler --yes --no-progress

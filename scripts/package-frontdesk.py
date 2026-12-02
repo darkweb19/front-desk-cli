@@ -169,8 +169,7 @@ def verify_package(package, cli_path, desktop_path, version, work, check_pdf):
     if check_pdf:
         capture([cli, "--generate-pdf", report_dir], cwd=work, env=env)
         pdf = report_dir / f"{SAMPLE_REPORT}.pdf"
-        text = capture(["pdftotext", "-enc", "UTF-8", pdf, "-"], cwd=work, env=env)
-        require_text(" ".join(text.split()), "PDF", SAMPLE_ACTIVITY, SAMPLE_NOTE)
+        require_text(pdf_text(pdf, work, env), "PDF", SAMPLE_ACTIVITY, SAMPLE_NOTE)
         verify_publication(cli, report, work, env)
 
 
@@ -181,11 +180,30 @@ def verify_publication(cli, report, work, env):
     original = report.read_bytes()
     capture([cli, "--publish-word", report, reports, archive], cwd=work, env=env)
     published = reports / "2026 Shift Reports" / "SHIFT REPORT - AUGUST 2026" / f"{SAMPLE_REPORT}.pdf"
-    text = capture(["pdftotext", "-enc", "UTF-8", published, "-"], cwd=work, env=env)
-    require_text(" ".join(text.split()), "published PDF", SAMPLE_ACTIVITY, SAMPLE_NOTE)
+    require_text(pdf_text(published, work, env), "published PDF", SAMPLE_ACTIVITY, SAMPLE_NOTE)
     archived = archive / "202608" / report.name
     if archived.read_bytes() != original or report.read_bytes() != original:
         raise RuntimeError("Publication changed the original Word report or its archived copy.")
+
+
+def pdf_text(path, work, env):
+    if sys.platform == "darwin":
+        script = """
+import Foundation
+import PDFKit
+
+guard let path = ProcessInfo.processInfo.environment["FRONTDESK_VERIFY_PDF"],
+      let text = PDFDocument(url: URL(fileURLWithPath: path))?.string else {
+    FileHandle.standardError.write(Data("Could not read text from the PDF.".utf8))
+    exit(1)
+}
+print(text)
+"""
+        args = ["swift", "-e", script]
+        env = dict(env, FRONTDESK_VERIFY_PDF=str(path))
+    else:
+        args = ["pdftotext", "-enc", "UTF-8", path, "-"]
+    return " ".join(capture(args, cwd=work, env=env).split())
 
 
 def require_text(text, artifact, *expected):
@@ -234,7 +252,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", choices=TARGETS, help="Expected native target for this toolchain")
     parser.add_argument("--output-dir", type=Path, help="Defaults to dist in the Cargo target directory")
-    parser.add_argument("--check-pdf", action="store_true", help="Verify PDF export and publishing with LibreOffice and pdftotext")
+    parser.add_argument("--check-pdf", action="store_true", help="Verify PDF export and publishing with LibreOffice")
     args = parser.parse_args()
     try:
         package(args)
