@@ -594,8 +594,8 @@ fn executable_variants(name: &OsStr) -> Vec<OsString> {
         }
         vec![
             name.to_os_string(),
-            OsString::from(format!("{name}.com")),
-            OsString::from(format!("{name}.exe")),
+            path.with_extension("com").into_os_string(),
+            path.with_extension("exe").into_os_string(),
         ]
     }
     #[cfg(not(windows))]
@@ -706,7 +706,10 @@ mod tests {
 
         let converter = LibreOffice::new(&executable);
         let output = converter.convert(&source, &job_dir).unwrap();
-        assert_eq!(output, job_dir.join("report ü space.pdf"));
+        let expected = fs::canonicalize(&job_dir)
+            .unwrap()
+            .join("report ü space.pdf");
+        assert_eq!(output, expected);
         validate_pdf(&output).unwrap();
         assert_eq!(fs::read(&source).unwrap(), b"word source bytes");
         assert!(

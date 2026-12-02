@@ -50,16 +50,20 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libfontconfig1-dev libxkbcommon-dev libreoffice-writer poppler-utils fonts-liberation
+      - name: Install macOS PDF tools
+        if: runner.os == 'macOS'
+        run: |
+          brew install --cask libreoffice
+          brew install poppler
+      - name: Install Windows PDF tools
+        if: runner.os == 'Windows'
+        run: choco install libreoffice poppler --yes --no-progress
       - name: Build and verify package
         shell: bash
         env:
           TARGET: ${{ matrix.target }}
         run: |
-          args=(--target "$TARGET" --output-dir target/dist)
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            args+=(--check-pdf)
-          fi
-          python scripts/package-frontdesk.py "${args[@]}"
+          python scripts/package-frontdesk.py --target "$TARGET" --output-dir target/dist --check-pdf
       - name: Upload verified package and checksum
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

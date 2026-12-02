@@ -24,8 +24,8 @@ Install Rust through `rustup` and use Python 3.12 or newer. Run the packaging sc
 python3 scripts/package-frontdesk.py
 ```
 
-On Windows, use `python scripts/package-frontdesk.py`. The script builds the locked release profile and verifies the archive by running both extracted binaries and generating a Word report from an isolated data folder. Add `--check-pdf` to verify PDF conversion and extracted text with LibreOffice and Poppler's `pdftotext`. The archive and checksum are written to `target/dist` by default. Use `--output-dir` for a different location.
+On Windows, use `python scripts/package-frontdesk.py`. The script builds the locked release profile and verifies the archive by running both extracted binaries and generating a Word report from an isolated data folder. Add `--check-pdf` to verify PDF export, publishing, and Word archiving with LibreOffice and Poppler's `pdftotext`. The archive and checksum are written to `target/dist` by default. Use `--output-dir` for a different location.
 
-The workflow verifies PDF export on both Linux targets. It verifies the extracted binaries and Word generation on macOS and Windows. Signing, notarization, desktop launch checks on macOS and Windows, and their LibreOffice checks remain for the public release. This workflow produces test artifacts in Actions. The Go CLI release workflow still handles its `v*` tags.
+The workflow exercises PDF export and publication from the packaged CLI on every target. Interactive desktop checks on macOS and Windows, signing, and notarization remain for the public release. This workflow produces test artifacts in Actions. The Go CLI release workflow still handles its `v*` tags.
 
 The desktop About window includes the [Slint attribution widget](https://docs.slint.dev/latest/docs/slint/reference/std-widgets/misc/aboutslint/).
