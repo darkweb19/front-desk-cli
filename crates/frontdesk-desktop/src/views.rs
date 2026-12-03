@@ -1,0 +1,86 @@
+use crate::dto::{
+    ActivityView, HistoryDetailView, NoteView, PublicationJobView, ShiftKey, ShiftView,
+    TemplateView,
+};
+use frontdesk_core::history::HistoryDetail;
+use frontdesk_core::publication::{JobStatus, PublicationStage};
+use frontdesk_core::{Activity, Shift, ShiftLog};
+
+pub(crate) fn shift_view(log: &ShiftLog, shift: Shift) -> Result<ShiftView, String> {
+    let activities = log
+        .activities(shift)
+        .map_err(|error| format!("Could not load activities: {error}"))?
+        .into_iter()
+        .map(|activity| ActivityView::from_activity(activity, shift))
+        .collect();
+    let notes = log
+        .notes(shift)
+        .map_err(|error| format!("Could not load handover notes: {error}"))?
+        .into_iter()
+        .map(|note| NoteView {
+            id: note.id,
+            message: note.message,
+        })
+        .collect();
+    let templates = log
+        .templates()
+        .map_err(|error| format!("Could not load templates: {error}"))?
+        .into_iter()
+        .map(|template| TemplateView {
+            id: template.id,
+            name: template.name,
+            message: template.message,
+        })
+        .collect();
+    Ok(ShiftView {
+        shift: shift.into(),
+        label: format!(
+            "{}  /  Shift {}",
+            shift.date().format("%b %-d, %Y"),
+            shift.code()
+        ),
+        activities,
+        notes,
+        templates,
+    })
+}
+
+impl ActivityView {
+    fn from_activity(activity: Activity, shift: Shift) -> Self {
+        Self {
+            id: activity.id,
+            time: activity.label_for_shift(shift),
+            message: activity.message,
+        }
+    }
+}
+pub(crate) fn jobs_view(jobs: Vec<JobStatus>) -> Vec<PublicationJobView> {
+    jobs.into_iter()
+        .map(|job| PublicationJobView {
+            id: job.id,
+            file_name: job.file_name,
+            stage: job.stage.to_string(),
+            can_retry: job.stage != PublicationStage::Complete,
+        })
+        .collect()
+}
+
+pub(crate) fn history_detail_view(shift: Shift, detail: HistoryDetail) -> HistoryDetailView {
+    HistoryDetailView {
+        shift: shift.into(),
+        activities: detail
+            .activities
+            .into_iter()
+            .map(|activity| ActivityView::from_activity(activity, shift))
+            .collect(),
+        notes: detail
+            .notes
+            .into_iter()
+            .map(|note| NoteView {
+                id: note.id,
+                message: note.message,
+            })
+            .collect(),
+        publications: jobs_view(detail.publications),
+    }
+}

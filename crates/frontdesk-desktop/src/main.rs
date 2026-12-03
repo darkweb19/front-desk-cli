@@ -3,11 +3,14 @@
     windows_subsystem = "windows"
 )]
 
+mod build_info;
 mod commands;
 mod dto;
 mod reports_session;
+mod runtime;
 mod state;
 mod updates;
+mod views;
 
 use commands::AppState;
 use tauri::{LogicalSize, Manager};

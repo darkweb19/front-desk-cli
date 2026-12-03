@@ -67,6 +67,7 @@ pub(crate) struct MutationResult {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AppInfo {
     pub(crate) version: String,
+    pub(crate) build_revision: Option<String>,
     pub(crate) quick_capture: bool,
 }
 
