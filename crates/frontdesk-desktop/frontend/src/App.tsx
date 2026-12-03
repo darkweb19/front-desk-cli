@@ -22,7 +22,7 @@ import { Handover, Templates } from "./components/Lists";
 import { History } from "./components/History";
 import { Reports } from "./components/Reports";
 import { Sidebar, type Page } from "./components/Sidebar";
-import { Modal } from "./components/Modal";
+import { About } from "./components/About";
 
 const pages: Page[] = [
   "activity",
@@ -631,21 +631,7 @@ export default function App() {
         />
       )}
       {about && (
-        <Modal title="About FrontDesk" onClose={() => setAbout(false)}>
-          <div className="modal-form">
-            <p>FrontDesk {info.version}</p>
-            <p>Shift records are stored on this device.</p>
-            <div className="modal-actions">
-              <button
-                className="button"
-                autoFocus
-                onClick={() => setAbout(false)}
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </Modal>
+        <About version={info.version} hasUnsavedWork={busy || hasDraft} onClose={() => setAbout(false)} />
       )}
     </div>
   );
