@@ -8,6 +8,8 @@ tm.exe
 *.tmp
 *.previous
 .DS_Store
+__pycache__/
+*.py[cod]
 
 # Rust build output
 /target/
