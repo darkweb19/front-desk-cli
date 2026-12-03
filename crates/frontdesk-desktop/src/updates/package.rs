@@ -32,6 +32,7 @@ pub(super) fn stage(
     let installer = directory.join(name);
     let digest = asset.checksum()?;
     if installer.exists() && verify(&installer, asset.size, digest).is_ok() {
+        mark_download(&installer)?;
         return Ok(installer);
     }
     let temp = NamedTempFile::new_in(&directory)
@@ -41,9 +42,45 @@ pub(super) fn stage(
         .map_err(|e| format!("Could not write the installer: {e}"))?;
     transport::download(&channel::asset_url(revision, name), asset.size, file)?;
     verify(temp.path(), asset.size, digest)?;
+    mark_download(temp.path())?;
     temp.persist(&installer)
         .map_err(|e| format!("Could not save verified installer: {e}"))?;
     Ok(installer)
+}
+
+// Carry download provenance through the atomic rename so OS installer checks still apply.
+#[cfg(windows)]
+fn mark_download(path: &Path) -> Result<(), String> {
+    let mut stream = path.as_os_str().to_owned();
+    stream.push(":Zone.Identifier");
+    std::fs::write(stream, "[ZoneTransfer]\r\nZoneId=3\r\n")
+        .map_err(|e| format!("Could not mark the installer as an Internet download: {e}"))
+}
+
+#[cfg(target_os = "macos")]
+fn mark_download(path: &Path) -> Result<(), String> {
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_secs();
+    let status = std::process::Command::new("/usr/bin/xattr")
+        .args([
+            "-w",
+            "com.apple.quarantine",
+            &format!("0081;{timestamp:x};FrontDesk;"),
+        ])
+        .arg(path)
+        .status()
+        .map_err(|e| e.to_string())?;
+    if !status.success() {
+        return Err("Could not mark the installer for Gatekeeper verification.".into());
+    }
+    Ok(())
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn mark_download(_path: &Path) -> Result<(), String> {
+    Ok(())
 }
 
 #[cfg(windows)]
