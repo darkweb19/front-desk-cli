@@ -1,4 +1,4 @@
-import { Search } from "lucide-react";
+import { ArrowLeft, Search, SlidersHorizontal } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   api,
@@ -10,6 +10,7 @@ import {
   type HistoryPage,
   type Shift,
 } from "../api";
+import { Modal } from "./Modal";
 
 const initialFilters: HistoryFilters = {
   text: "",
@@ -27,6 +28,7 @@ export function History() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [searched, setSearched] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const update = (field: keyof HistoryFilters, value: string) =>
     setFilters((previous) => ({ ...previous, [field]: value }));
 
@@ -61,6 +63,7 @@ export function History() {
   }
   function submit(event: FormEvent) {
     event.preventDefault();
+    setFiltersOpen(false);
     void search(filters, 0);
   }
   return (
@@ -70,8 +73,12 @@ export function History() {
           <h1>History</h1>
           <p>Search past shifts and review their records.</p>
         </div>
+        <button className="button" onClick={() => setFiltersOpen(true)}>
+          <SlidersHorizontal size={16} /> Search & filters
+        </button>
       </header>
-      <form className="history-filters" onSubmit={submit}>
+      {filtersOpen && <Modal title="Search history" onClose={() => setFiltersOpen(false)}>
+      <form className="modal-form history-filters" onSubmit={submit}>
         <label className="field history-search">
           <span>Search text</span>
           <input
@@ -118,16 +125,20 @@ export function History() {
             <option value="published">Published</option>
           </select>
         </label>
-        <button className="button primary" disabled={busy}>
-          <Search size={16} /> Search
-        </button>
+        <div className="modal-actions history-filter-actions">
+          <button type="button" className="button" onClick={() => setFiltersOpen(false)}>Cancel</button>
+          <button className="button primary" disabled={busy}>
+            <Search size={16} /> Search
+          </button>
+        </div>
       </form>
+      </Modal>}
       {error && (
         <div className="operation-status has-error" role="alert">
           {error}
         </div>
       )}
-      <div className="history-layout">
+      <div className={`history-layout ${detail ? "has-detail" : ""}`}>
         <section className="history-results">
           <div className="section-heading">
             <div>
@@ -196,6 +207,9 @@ export function History() {
           </div>
         </section>
         <section className="history-detail">
+          <button className="button small history-back" onClick={() => setDetail(null)}>
+            <ArrowLeft size={15} /> Back to shifts
+          </button>
           <div className="section-heading">
             <div>
               <h2>{detail ? shiftName(detail.shift) : "Shift details"}</h2>

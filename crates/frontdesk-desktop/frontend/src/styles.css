@@ -1595,3 +1595,76 @@ dialog {
     display: none;
   }
 }
+
+/* History keeps search controls in a dialog, leaving the results and selected
+   record in bounded panes. Narrow windows show one pane at a time. */
+.history-filters.modal-form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 10px;
+  border: 0;
+  background: transparent;
+}
+.history-filters .history-search,
+.history-filter-actions {
+  grid-column: 1 / -1;
+}
+.history-layout {
+  flex: 1;
+  min-height: 0;
+}
+.history-results {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.history-results ul,
+.history-detail {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.history-results ul {
+  flex: 1;
+}
+.history-results .pagination {
+  flex: 0 0 auto;
+}
+.history-back {
+  display: none;
+}
+@media (max-height: 620px) {
+  .history-layout {
+    margin-top: 2px;
+  }
+  .history-detail h3 {
+    margin: 10px 0 5px;
+  }
+  .history-row {
+    padding-block: 8px;
+  }
+  .pagination {
+    margin-top: 6px;
+  }
+}
+@media (max-width: 800px) {
+  .history-layout {
+    display: flex;
+  }
+  .history-results,
+  .history-detail {
+    width: 100%;
+  }
+  .history-layout:not(.has-detail) .history-detail,
+  .history-layout.has-detail .history-results {
+    display: none;
+  }
+  .history-detail {
+    border: 0;
+    padding: 0;
+  }
+  .history-back {
+    display: inline-flex;
+    margin-bottom: 8px;
+  }
+}
