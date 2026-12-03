@@ -158,7 +158,7 @@ pub(crate) fn get_app_info(state: State<'_, AppState>) -> AppInfo {
 pub(crate) fn open_full_log(
     window: WebviewWindow,
     state: State<'_, AppState>,
-) -> Result<AppInfo, String> {
+) -> Result<(), String> {
     window
         .set_min_size(Some(LogicalSize::new(360.0, 360.0)))
         .map_err(|error| format!("Could not resize the FrontDesk window: {error}"))?;
@@ -166,10 +166,7 @@ pub(crate) fn open_full_log(
         .set_size(LogicalSize::new(1180.0, 780.0))
         .map_err(|error| format!("Could not resize the FrontDesk window: {error}"))?;
     state.quick_capture.store(false, Ordering::Relaxed);
-    Ok(AppInfo {
-        version: env!("CARGO_PKG_VERSION").to_owned(),
-        quick_capture: false,
-    })
+    Ok(())
 }
 
 #[tauri::command]
