@@ -4,32 +4,32 @@ FrontDesk is a local desktop app for recording shift activities, handover notes,
 
 ## Download and install FrontDesk
 
-The current verified CI build provides installers and portable packages as GitHub Actions artifacts. Sign in to GitHub, open the run, download the artifact for your operating system and processor, and extract the downloaded Actions artifact. Inside it, verify the checksum for the installer or portable archive before installing or unpacking it. [Open the verified FrontDesk packages workflow run](https://github.com/darkweb19/front-desk-cli/actions/runs/47105989692).
+Find the main commit you want to install and open its `desktop-main-<commit>` prerelease. Download the installer for your operating system and processor and its matching checksum. For a portable copy, open the successful **FrontDesk packages** Actions run for that commit, download the matching artifact, and extract it. [Desktop releases](https://github.com/darkweb19/front-desk-cli/releases) · [Package builds](https://github.com/darkweb19/front-desk-cli/actions/workflows/frontdesk-packages.yml)
 
 | Operating system | Architecture | Actions artifact | Native installer | Portable archive |
 | --- | --- | --- | --- | --- |
-| Linux | x86-64 | `frontdesk-x86_64-unknown-linux-gnu` | `frontdesk-<version>-x86_64-unknown-linux-gnu.deb` | `frontdesk-<version>-x86_64-unknown-linux-gnu.tar.gz` |
-| Linux | ARM64 | `frontdesk-aarch64-unknown-linux-gnu` | `frontdesk-<version>-aarch64-unknown-linux-gnu.deb` | `frontdesk-<version>-aarch64-unknown-linux-gnu.tar.gz` |
-| macOS | Intel | `frontdesk-x86_64-apple-darwin` | `frontdesk-<version>-x86_64-apple-darwin.dmg` | `frontdesk-<version>-x86_64-apple-darwin.zip` |
-| macOS | Apple silicon | `frontdesk-aarch64-apple-darwin` | `frontdesk-<version>-aarch64-apple-darwin.dmg` | `frontdesk-<version>-aarch64-apple-darwin.zip` |
-| Windows | x86-64 | `frontdesk-x86_64-pc-windows-msvc` | `frontdesk-<version>-x86_64-pc-windows-msvc-setup.exe` | `frontdesk-<version>-x86_64-pc-windows-msvc.zip` |
+| Linux | x86-64 | `frontdesk-x86_64-unknown-linux-gnu` | `frontdesk-x86_64-unknown-linux-gnu.deb` | `frontdesk-<version>-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux | ARM64 | `frontdesk-aarch64-unknown-linux-gnu` | `frontdesk-aarch64-unknown-linux-gnu.deb` | `frontdesk-<version>-aarch64-unknown-linux-gnu.tar.gz` |
+| macOS | Intel | `frontdesk-x86_64-apple-darwin` | `frontdesk-x86_64-apple-darwin.dmg` | `frontdesk-<version>-x86_64-apple-darwin.zip` |
+| macOS | Apple silicon | `frontdesk-aarch64-apple-darwin` | `frontdesk-aarch64-apple-darwin.dmg` | `frontdesk-<version>-aarch64-apple-darwin.zip` |
+| Windows | x86-64 | `frontdesk-x86_64-pc-windows-msvc` | `frontdesk-x86_64-pc-windows-msvc-setup.exe` | `frontdesk-<version>-x86_64-pc-windows-msvc.zip` |
 
-The current package version is `0.1.0`. Each installer and portable archive has its own `.sha256` file. The table uses `<version>` to show the filename pattern for later builds.
+The current package version is `0.1.0`. Each installer and portable archive has its own `.sha256` file. Portable archives include the package version in their names.
 
 Run the checksum command from the folder containing the downloaded package and checksum file.
 
 ```sh
 # Linux x86-64
-sha256sum -c frontdesk-0.1.0-x86_64-unknown-linux-gnu.deb.sha256
+sha256sum -c frontdesk-x86_64-unknown-linux-gnu.deb.sha256
 
 # macOS Apple silicon
-shasum -a 256 -c frontdesk-0.1.0-aarch64-apple-darwin.dmg.sha256
+shasum -a 256 -c frontdesk-aarch64-apple-darwin.dmg.sha256
 ```
 
 For other architectures, replace the filename with the matching installer from the table. On Windows x86-64, compare the hash with the first value in the matching checksum file.
 
 ```powershell
-$package = ".\frontdesk-0.1.0-x86_64-pc-windows-msvc-setup.exe"
+$package = ".\frontdesk-x86_64-pc-windows-msvc-setup.exe"
 $expected = (Get-Content -LiteralPath "$package.sha256").Split()[0]
 $actual = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($actual -ne $expected) { throw "SHA-256 mismatch" }
@@ -37,11 +37,11 @@ if ($actual -ne $expected) { throw "SHA-256 mismatch" }
 
 Install and launch FrontDesk using the steps for your operating system.
 
-- **Debian-based Linux x86-64.** Run `sudo apt install ./frontdesk-0.1.0-x86_64-unknown-linux-gnu.deb`. The app is added to the application menu.
-- **macOS Apple silicon.** Open `frontdesk-0.1.0-aarch64-apple-darwin.dmg` and drag `FrontDesk.app` into Applications, then open it from there.
-- **Windows x86-64.** Run `.\frontdesk-0.1.0-x86_64-pc-windows-msvc-setup.exe` in PowerShell, then open FrontDesk from Start.
+- **Debian-based Linux x86-64.** Run `sudo apt install ./frontdesk-x86_64-unknown-linux-gnu.deb`. The app is added to the application menu.
+- **macOS Apple silicon.** Open `frontdesk-aarch64-apple-darwin.dmg` and drag `FrontDesk.app` into Applications, then open it from there.
+- **Windows x86-64.** Run `.\frontdesk-x86_64-pc-windows-msvc-setup.exe` in PowerShell, then open FrontDesk from Start.
 
-Use the matching filenames from the table for Linux ARM64 and macOS Intel. The CI artifacts are unsigned. macOS builds have no notarization, so Gatekeeper may show a warning when launching the app. Public signing and notarization remain unconfigured. The [FrontDesk distribution guide](docs/frontdesk-distribution.md) covers upgrades and building an installer locally if the CI artifacts have expired.
+Use the matching filenames from the table for Linux ARM64 and macOS Intel. The CI installers are unsigned. macOS builds have no notarization, so Gatekeeper may show a warning when launching the app. Public signing and notarization remain unconfigured. The [FrontDesk distribution guide](docs/frontdesk-distribution.md) covers upgrades and building an installer locally if the CI artifacts have expired.
 
 Portable packages contain the desktop app and the `frontdesk-cli` Rust command-line tool. Linux uses a `.tar.gz`. macOS and Windows use `.zip`. The macOS archive includes the actual `FrontDesk.app` bundle. Run `./frontdesk-cli --help` on Linux and macOS or `.\frontdesk-cli.exe --help` in PowerShell on Windows.
 
