@@ -291,7 +291,9 @@ def require_text(text, artifact, *expected):
 
 
 def native_bundle(platform):
-    return {"linux": "deb", "macos": "dmg", "windows": "nsis"}[platform]
+    # Tauri 2.13 may remove the intermediate .app when dmg is the sole target.
+    # Keep both outputs so the portable archive can embed the actual app bundle.
+    return {"linux": "deb", "macos": "app,dmg", "windows": "nsis"}[platform]
 
 
 def build(target, platform):
@@ -388,7 +390,11 @@ def main():
     try:
         package(args)
     except (OSError, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile, ElementTree.ParseError) as error:
-        print(f"FrontDesk packaging failed. {error}", file=sys.stderr)
+        message = f"FrontDesk packaging failed. {error}"
+        print(message, file=sys.stderr)
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            annotation = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+            print(f"::error title=FrontDesk packaging failed::{annotation}", file=sys.stderr)
         return 1
     return 0
 
