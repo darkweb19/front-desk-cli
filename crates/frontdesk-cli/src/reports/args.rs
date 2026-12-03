@@ -8,7 +8,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 #[derive(Debug, Eq, PartialEq)]
-pub(crate) enum Phase3Command {
+pub(crate) enum ReportCommand {
     ReportPreview,
     Generate(Option<PathBuf>),
     GeneratePdf(Option<PathBuf>),
@@ -25,10 +25,10 @@ pub(crate) enum Phase3Command {
     PublicationJobs,
 }
 
-/// Parse the native Phase 3 commands before any arguments are decoded as text.
+/// Parse report and publication commands before any arguments are decoded as text.
 ///
 /// `Ok(None)` means the first argument belongs to the existing CLI parser.
-pub(crate) fn parse(args: &[OsString]) -> Result<Option<Phase3Command>, String> {
+pub(crate) fn parse(args: &[OsString]) -> Result<Option<ReportCommand>, String> {
     let Some(flag) = args.first().and_then(|argument| argument.to_str()) else {
         return Ok(None);
     };
@@ -36,19 +36,19 @@ pub(crate) fn parse(args: &[OsString]) -> Result<Option<Phase3Command>, String> 
     let command = match flag {
         "--report-preview" => {
             require_count(flag, args, 1)?;
-            Phase3Command::ReportPreview
+            ReportCommand::ReportPreview
         }
         "--generate" => {
             require_max_count(flag, args, 2)?;
-            Phase3Command::Generate(args.get(1).map(|path| PathBuf::from(path.clone())))
+            ReportCommand::Generate(args.get(1).map(|path| PathBuf::from(path.clone())))
         }
         "--generate-pdf" => {
             require_max_count(flag, args, 2)?;
-            Phase3Command::GeneratePdf(args.get(1).map(|path| PathBuf::from(path.clone())))
+            ReportCommand::GeneratePdf(args.get(1).map(|path| PathBuf::from(path.clone())))
         }
         "--publish-word" => {
             require_count(flag, args, 4)?;
-            Phase3Command::PublishWord {
+            ReportCommand::PublishWord {
                 source: PathBuf::from(args[1].clone()),
                 report_root: PathBuf::from(args[2].clone()),
                 archive_root: PathBuf::from(args[3].clone()),
@@ -56,18 +56,18 @@ pub(crate) fn parse(args: &[OsString]) -> Result<Option<Phase3Command>, String> 
         }
         "--generate-and-publish" => {
             require_count(flag, args, 3)?;
-            Phase3Command::GenerateAndPublish {
+            ReportCommand::GenerateAndPublish {
                 report_root: PathBuf::from(args[1].clone()),
                 archive_root: PathBuf::from(args[2].clone()),
             }
         }
         "--retry-publication" => {
             require_count(flag, args, 2)?;
-            Phase3Command::RetryPublication(args[1].clone())
+            ReportCommand::RetryPublication(args[1].clone())
         }
         "--publication-jobs" => {
             require_count(flag, args, 1)?;
-            Phase3Command::PublicationJobs
+            ReportCommand::PublicationJobs
         }
         _ => return Ok(None),
     };
@@ -95,7 +95,7 @@ fn require_max_count(flag: &str, args: &[OsString], maximum: usize) -> Result<()
 
 #[cfg(test)]
 mod tests {
-    use super::{Phase3Command, parse};
+    use super::{ReportCommand, parse};
     use std::ffi::OsString;
     use std::path::PathBuf;
 
@@ -104,7 +104,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_phase_three_paths_without_utf8_conversion() {
+    fn parses_report_paths_without_utf8_conversion() {
         let values = vec![
             OsString::from("--publish-word"),
             OsString::from("source.docx"),
@@ -113,7 +113,7 @@ mod tests {
         ];
         assert_eq!(
             parse(&values).unwrap(),
-            Some(Phase3Command::PublishWord {
+            Some(ReportCommand::PublishWord {
                 source: PathBuf::from("source.docx"),
                 report_root: PathBuf::from("reports"),
                 archive_root: PathBuf::from("archive"),
@@ -130,12 +130,12 @@ mod tests {
         let args = vec![OsString::from("--generate"), path.clone()];
         assert_eq!(
             parse(&args).unwrap(),
-            Some(Phase3Command::Generate(Some(path.into())))
+            Some(ReportCommand::Generate(Some(path.into())))
         );
     }
 
     #[test]
-    fn checks_phase_three_command_arity() {
+    fn checks_report_command_arity() {
         assert!(parse(&args(&["--generate", "reports", "extra"])).is_err());
         assert!(parse(&args(&["--publish-word", "source.docx"])).is_err());
         assert!(parse(&args(&["--retry-publication"])).is_err());
