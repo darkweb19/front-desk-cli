@@ -1668,3 +1668,36 @@ dialog {
     margin-bottom: 8px;
   }
 }
+
+/* On short windows, composing and browsing are separate views instead of
+   squeezing the saved records below the editor. Draft state stays mounted. */
+.compact-pane-tabs {
+  display: none;
+}
+@media (max-height: 500px) {
+  .compact-pane-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .compact-pane-tabs button {
+    padding: 6px 9px;
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .compact-pane-tabs button[aria-pressed="true"] {
+    border-color: var(--mint);
+    color: var(--mint-dark);
+    background: var(--mint-soft);
+  }
+  .compact-pane-hidden {
+    display: none !important;
+  }
+  .content-section {
+    margin-top: 2px;
+  }
+}

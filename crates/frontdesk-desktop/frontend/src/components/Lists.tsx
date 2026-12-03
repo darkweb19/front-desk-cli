@@ -1,5 +1,5 @@
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import type { FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import type { Note, Template } from "../api";
 
 export function Handover({
@@ -21,6 +21,7 @@ export function Handover({
   onEdit: (note: Note) => void;
   onDelete: (note: Note) => void;
 }) {
+  const [pane, setPane] = useState<"compose" | "saved">("compose");
   function submit(event: FormEvent) {
     event.preventDefault();
     onAdd();
@@ -33,7 +34,11 @@ export function Handover({
           <p>Leave the next shift the details they need.</p>
         </div>
       </header>
-      <form className="editor-panel" onSubmit={submit}>
+      <div className="compact-pane-tabs" aria-label="Handover views">
+        <button type="button" aria-pressed={pane === "compose"} onClick={() => setPane("compose")}>New note</button>
+        <button type="button" aria-pressed={pane === "saved"} onClick={() => setPane("saved")}>Saved notes ({notes.length})</button>
+      </div>
+      <form className={`editor-panel ${pane !== "compose" ? "compact-pane-hidden" : ""}`} onSubmit={submit}>
         <label className="field">
           <span>New handover note</span>
           <textarea
@@ -54,7 +59,7 @@ export function Handover({
           </button>
         </div>
       </form>
-      <section className="content-section">
+      <section className={`content-section ${pane !== "saved" ? "compact-pane-hidden" : ""}`}>
         <div className="section-heading">
           <div>
             <h2>Handover notes</h2>
@@ -128,6 +133,7 @@ export function Templates({
   onEdit: (template: Template) => void;
   onDelete: (template: Template) => void;
 }) {
+  const [pane, setPane] = useState<"compose" | "saved">("compose");
   function submit(event: FormEvent) {
     event.preventDefault();
     onAdd();
@@ -140,7 +146,11 @@ export function Templates({
           <p>Keep frequently used activity text close at hand.</p>
         </div>
       </header>
-      <form className="editor-panel" onSubmit={submit}>
+      <div className="compact-pane-tabs" aria-label="Template views">
+        <button type="button" aria-pressed={pane === "compose"} onClick={() => setPane("compose")}>New template</button>
+        <button type="button" aria-pressed={pane === "saved"} onClick={() => setPane("saved")}>Saved templates ({templates.length})</button>
+      </div>
+      <form className={`editor-panel ${pane !== "compose" ? "compact-pane-hidden" : ""}`} onSubmit={submit}>
         <div className="template-fields">
           <label className="field">
             <span>Template name</span>
@@ -171,7 +181,7 @@ export function Templates({
           </button>
         </div>
       </form>
-      <section className="content-section">
+      <section className={`content-section ${pane !== "saved" ? "compact-pane-hidden" : ""}`}>
         <div className="section-heading">
           <div>
             <h2>Saved templates</h2>
