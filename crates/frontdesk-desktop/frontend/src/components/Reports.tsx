@@ -15,7 +15,7 @@ type ReportTab = "preview" | "export" | "publish" | "jobs";
 
 export function Reports({ shift }: { shift: Shift }) {
   const [tab, setTab] = useState<ReportTab>("preview");
-  const [publishStep, setPublishStep] = useState<"folders" | "actions">("folders");
+  const [publishStep, setPublishStep] = useState<"folders" | "generate" | "existing">("folders");
   const [preview, setPreview] = useState<ReportPreview | null>(null);
   const [jobs, setJobs] = useState<PublicationJob[]>([]);
   const [jobFilter, setJobFilter] = useState("all");
@@ -181,14 +181,15 @@ export function Reports({ shift }: { shift: Shift }) {
           <section className="publish-form">
             <div className="publish-steps" role="tablist" aria-label="Publish sections">
               <button role="tab" aria-selected={publishStep === "folders"} onClick={() => setPublishStep("folders")}>Folders</button>
-              <button role="tab" aria-selected={publishStep === "actions"} onClick={() => setPublishStep("actions")}>Publish report</button>
+              <button role="tab" aria-selected={publishStep === "generate"} onClick={() => setPublishStep("generate")}>Generate</button>
+              <button role="tab" aria-selected={publishStep === "existing"} onClick={() => setPublishStep("existing")}>Existing Word</button>
             </div>
             {publishStep === "folders" ? (
               <div className="publish-fields">
                 <PathField label="Reports folder" value={reportsFolder} onChange={setReportsFolder} />
                 <PathField label="Archive folder" value={archiveFolder} onChange={setArchiveFolder} />
               </div>
-            ) : (
+            ) : publishStep === "generate" ? (
               <div className="publish-fields">
                 <div className="publish-action">
                   <div>
@@ -200,6 +201,9 @@ export function Reports({ shift }: { shift: Shift }) {
                     <Send size={16} /> Generate & publish
                   </button>
                 </div>
+              </div>
+            ) : (
+              <div className="publish-fields">
                 <PathField label="Existing Word report" value={source} onChange={setSource} directory={false} />
                 <div className="publish-action">
                   <div><strong>Publish Word</strong><p>Publish an existing report and retain the original file.</p></div>

@@ -1701,3 +1701,27 @@ dialog {
     margin-top: 2px;
   }
 }
+@media (max-height: 400px) {
+  .report-context {
+    display: none;
+  }
+  .report-actions {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  .report-actions h2 {
+    display: none;
+  }
+  .publish-fields .field {
+    flex-direction: row;
+    align-items: center;
+  }
+  .publish-fields .field > label {
+    flex: 0 0 86px;
+  }
+  .publish-fields .path-input {
+    flex: 1;
+    min-width: 0;
+  }
+}
