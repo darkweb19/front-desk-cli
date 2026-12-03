@@ -14,7 +14,7 @@ use zip::{ZipArchive, ZipWriter};
 
 use crate::{Activity, Note, Shift};
 
-const TEMPLATE: &[u8] = include_bytes!("../../../Templates.docx");
+const TEMPLATE: &[u8] = include_bytes!("../../../legacy/tm/Templates.docx");
 const DOCUMENT: &str = "word/document.xml";
 pub const MAX_ACTIVITIES: usize = 24;
 const FIRST_ACTIVITY_ROW: usize = 3;

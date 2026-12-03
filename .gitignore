@@ -1,10 +1,10 @@
 # Generated reports (the embedded source template remains tracked)
 *.docx
-!Templates.docx
+!/legacy/tm/Templates.docx
 
 # Local build and temporary files
-tm
-tm.exe
+/tm
+/tm.exe
 *.tmp
 *.previous
 .DS_Store
