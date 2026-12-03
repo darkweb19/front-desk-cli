@@ -142,8 +142,28 @@ def wait_for_remote_assets(api, release_id, assets):
     raise RuntimeError("GitHub did not provide all release asset digests in time.")
 
 
+def wait_for_rust_verification(api, revision):
+    query = parse.urlencode({
+        "head_sha": revision, "branch": "main", "event": "push", "per_page": 100,
+    })
+    path = f"actions/workflows/frontdesk-rust.yml/runs?{query}"
+    for attempt in range(60):
+        result = api.get(path)
+        runs = [run for run in result.get("workflow_runs", [])
+                if run.get("head_sha") == revision and run.get("head_branch") == "main"
+                and run.get("event") == "push"]
+        if any(run.get("status") == "completed" and run.get("conclusion") == "success" for run in runs):
+            return
+        if runs and all(run.get("status") == "completed" for run in runs):
+            raise RuntimeError("The FrontDesk Rust workflow did not pass for this main commit.")
+        if attempt < 59:
+            time.sleep(10)
+    raise RuntimeError("Timed out waiting for FrontDesk Rust verification of this main commit.")
+
+
 def publish(api, revision, assets):
     tag = f"desktop-main-{revision}"
+    wait_for_rust_verification(api, revision)
     ensure_tag(api, tag, revision)
     release = api.get(f"releases/tags/{tag}", allow_missing=True)
     if release is None:

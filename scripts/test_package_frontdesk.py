@@ -59,6 +59,17 @@ class NativePackageTests(unittest.TestCase):
         with patch.object(packager, "capture", side_effect=[revision, ""]):
             packager.validate_build_revision(revision)
 
+    def test_packaged_desktop_reports_the_exact_embedded_revision(self):
+        revision = "ab" * 20
+        with patch.object(packager, "capture", return_value=revision):
+            packager.verify_desktop_revision(Path("desktop"), Path("work"), {}, revision)
+        for actual in ("", "b" * 40, "unknown"):
+            with self.subTest(actual=actual), patch.object(packager, "capture", return_value=actual):
+                with self.assertRaisesRegex(RuntimeError, "does not report build revision"):
+                    packager.verify_desktop_revision(Path("desktop"), Path("work"), {}, revision)
+        with patch.object(packager, "capture", return_value="unknown"):
+            packager.verify_desktop_revision(Path("desktop"), Path("work"), {}, None)
+
 
 if __name__ == "__main__":
     unittest.main()

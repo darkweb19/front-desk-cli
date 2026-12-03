@@ -229,7 +229,13 @@ def unpack_archive(path, output, members, platform):
                         destination.chmod(mode)
 
 
-def verify_package(package, cli_path, desktop_path, version, work, check_pdf):
+def verify_desktop_revision(desktop, work, env, revision):
+    expected = revision if revision is not None else "unknown"
+    if capture([desktop, "--build-revision"], cwd=work, env=env) != expected:
+        raise RuntimeError(f"The packaged desktop does not report build revision {expected}.")
+
+
+def verify_package(package, cli_path, desktop_path, version, work, check_pdf, revision):
     data = work / "data"
     report_dir = work / "reports"
     report_dir.mkdir()
@@ -246,6 +252,7 @@ def verify_package(package, cli_path, desktop_path, version, work, check_pdf):
             os.name == "nt" and name == DESKTOP and not reported_version
         ):
             raise RuntimeError(f"The packaged {name} does not match version {version}.")
+    verify_desktop_revision(desktop, work, env, revision)
 
     capture([cli, "--shift", "2026-08-15", "2"], cwd=work, env=env)
     capture([cli, "--add-at", "18:30", SAMPLE_ACTIVITY], cwd=work, env=env)
@@ -358,7 +365,8 @@ def stage_artifact(source, stage, name):
 
 
 def package(args):
-    validate_build_revision(os.environ.get("FRONTDESK_BUILD_REVISION"))
+    revision = os.environ.get("FRONTDESK_BUILD_REVISION")
+    validate_build_revision(revision)
     target = native_target(args.target)
     platform = TARGETS[target]
     metadata = json.loads(capture(["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"]))
@@ -382,7 +390,7 @@ def package(args):
         write_archive(archive, members, platform)
         extracted = stage / "unpacked"
         unpack_archive(archive, extracted, members, platform)
-        verify_package(extracted / name, cli, desktop, version, stage, args.check_pdf)
+        verify_package(extracted / name, cli, desktop, version, stage, args.check_pdf, revision)
         portable_digest = digest_file(archive)
         checksum = stage / f"{archive_name}.sha256"
         checksum.write_bytes(f"{portable_digest}  {archive_name}\n".encode("ascii"))

@@ -24,8 +24,12 @@ class FakeGitHub:
         self.assets = []
         self.calls = []
         self.fail_upload = False
+        self.runs = [{"head_sha": REVISION, "head_branch": "main", "event": "push",
+                      "status": "completed", "conclusion": "success"}]
 
     def get(self, path, allow_missing=False):
+        if path.startswith("actions/workflows/frontdesk-rust.yml/runs?"):
+            return {"workflow_runs": self.runs}
         if path == f"git/ref/tags/{TAG}":
             return self.ref
         if path == f"releases/tags/{TAG}":
@@ -112,6 +116,23 @@ class ReleaseTests(unittest.TestCase):
             publisher.publish(self.api, REVISION, self.assets)
         self.assertTrue(self.api.release["draft"])
         self.assertFalse(any(call[0] == "patch" for call in self.api.calls))
+
+    def test_failed_rust_workflow_never_creates_a_tag_or_release(self):
+        self.api.runs[0]["conclusion"] = "failure"
+        with self.assertRaisesRegex(RuntimeError, "Rust workflow did not pass"):
+            publisher.publish(self.api, REVISION, self.assets)
+        self.assertEqual(self.api.calls, [])
+
+    def test_waits_for_matching_main_push_and_ignores_other_runs(self):
+        other = {"head_sha": "f" * 40, "head_branch": "main", "event": "push",
+                 "status": "completed", "conclusion": "success"}
+        matching = dict(self.api.runs[0])
+        with patch.object(self.api, "get", side_effect=[
+            {"workflow_runs": [other]},
+            {"workflow_runs": [matching]},
+        ]), patch.object(publisher.time, "sleep") as sleep:
+            publisher.wait_for_rust_verification(self.api, REVISION)
+        sleep.assert_called_once_with(10)
 
     def test_wrong_tag_or_unexpected_asset_stops_publication(self):
         self.api.ref = {"object": {"type": "commit", "sha": "f" * 40}}
