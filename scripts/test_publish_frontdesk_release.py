@@ -3,6 +3,7 @@
 import importlib.util
 import io
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -13,6 +14,12 @@ spec = importlib.util.spec_from_file_location(
 )
 publisher = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(publisher)
+package_spec = importlib.util.spec_from_file_location(
+    "package_frontdesk_for_release", Path(__file__).with_name("package-frontdesk.py")
+)
+packager = importlib.util.module_from_spec(package_spec)
+sys.modules[package_spec.name] = packager
+package_spec.loader.exec_module(packager)
 REVISION = "1a" * 20
 TAG = f"desktop-main-{REVISION}"
 
@@ -77,6 +84,10 @@ class ReleaseTests(unittest.TestCase):
             (self.directory / f"{name}.sha256").write_text(f"{digest}  {name}\n", encoding="ascii")
         self.assets = publisher.validate_assets(self.directory)
         self.api = FakeGitHub()
+
+    def test_release_names_match_every_packager_target(self):
+        self.assertEqual(set(publisher.INSTALLERS),
+                         {packager.native_installer_name(target) for target in packager.TARGETS})
 
     def test_publish_uses_a_draft_until_every_remote_digest_matches(self):
         publisher.publish(self.api, REVISION, self.assets)
