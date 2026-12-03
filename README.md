@@ -148,7 +148,7 @@ You don't need a database or an account to record activities or generate reports
 
 ## Working on the code
 
-For the Rust desktop and CLI prototype, see [FrontDesk development](docs/frontdesk-development.md).
+For FrontDesk desktop and Rust CLI development, native installers, and portable packages, see [FrontDesk development](docs/frontdesk-development.md) and [the distribution guide](docs/frontdesk-distribution.md).
 
 Clone the repo with Go installed:
 

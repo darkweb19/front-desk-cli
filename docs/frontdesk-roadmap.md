@@ -1,6 +1,6 @@
 # FrontDesk implementation roadmap
 
-The desktop application and the native Rust CLI share a local core. The existing Go `tm` remains available during the transition. The desktop prototype uses Slint, and the core stores its data in SQLite. LibreOffice remains a separately installed converter. The publish destination is an ordinary directory. Development continues on the cumulative branch `frontdesk/rust-phase-2`, with each phase building on the previous one.
+The Tauri desktop application and the native Rust CLI share a local core. The existing Go `tm` remains available during the transition. The core stores its data in SQLite, and LibreOffice remains a separately installed converter. The publish destination is an ordinary directory. Development continues on the cumulative `frontdesk/**` branches, with each phase building on the previous one.
 
 | Phase | Deliverables | Exit checks |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ The desktop application and the native Rust CLI share a local core. The existing
 
 The initial capture slice records a new activity durably and lists activities for today's Toronto date and shift code 2. Full shift lifecycle, migration, handover, report revision history and queue recovery land in later phases. The CLI and desktop use a separate FrontDesk data location during the prototype.
 
-Record each platform result explicitly. Verify Slint licensing for the intended distribution, native keyboard and screen-reader interactions, light and dark appearance, tray and shortcut support, and Windows, macOS and Linux installations of LibreOffice. Run the no-overwrite test on the actual publication filesystem before relying on the operation there.
+Record each platform result explicitly. Verify Tauri and WebView prerequisites, native keyboard and screen-reader interactions, light and dark appearance, tray and shortcut support, and Windows, macOS and Linux installations of LibreOffice. Run the no-overwrite test on the actual publication filesystem before relying on the operation there.
 
 
 ## Phase 2 implementation

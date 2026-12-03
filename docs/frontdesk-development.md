@@ -1,6 +1,15 @@
 # FrontDesk development
 
-Use the existing checkout with `rustup` installed. The pinned toolchain in `rust-toolchain.toml` supplies Rust, rustfmt, and Clippy. On Debian or Ubuntu, the desktop build expects the XKB and Fontconfig development packages. Starting the window also requires a graphical desktop session.
+Use the existing checkout with `rustup`, Node.js 22, and npm installed. The pinned toolchain in `rust-toolchain.toml` supplies Rust, rustfmt, and Clippy. On Debian or Ubuntu, install Tauri's WebKitGTK 4.1, GTK, librsvg, Ayatana app indicator, and build dependencies. Starting the window also requires a graphical desktop session.
+
+Install and build the frontend before compiling the Rust workspace. Tauri runs its configured frontend hooks from `crates/frontdesk-desktop`, so the commands use `--prefix frontend` there.
+
+```sh
+cd crates/frontdesk-desktop/frontend
+npm ci
+npm run build
+cd ../../..
+```
 
 From the repository root:
 
@@ -18,7 +27,8 @@ Set `FRONTDESK_DATA_DIR` to an absolute directory reserved for this test, or use
 ```sh
 cargo run --locked -p frontdesk-cli -- "Inspected the service entrance"
 cargo run --locked -p frontdesk-cli -- --list
-cargo run --locked -p frontdesk-desktop
+cd crates/frontdesk-desktop/frontend
+npm run tauri -- dev
 ```
 
 Check that the CLI activity appears in the desktop timeline. Enter a second activity and press Enter. Check that the CLI lists both activities after restarting the desktop. Use Refresh to show new activities added by the CLI while the desktop is already open. FrontDesk follows today's Toronto date with shift code 2 by default. A manually selected report date and shift code stay selected across restarts and midnight.
@@ -28,7 +38,8 @@ Check that the CLI activity appears in the desktop timeline. Enter a second acti
 Use the desktop Shift Log, Handover, and Templates views to add, edit, and delete records. Select the report date and one-digit shift code for an overnight shift or to revisit an earlier one. Use **Today** to follow the Toronto date again. Start a smaller capture window with:
 
 ```sh
-cargo run --locked -p frontdesk-desktop -- --quick-capture
+cd crates/frontdesk-desktop/frontend
+npm run tauri -- dev -- --quick-capture
 ```
 
 The CLI offers the same durable shift selection, activity, handover, and template storage. For example:
@@ -119,6 +130,6 @@ Use `--soffice` to supply the executable if it is outside PATH. The blank templa
 
 The Rust tests exercise legacy folder creation, a missing configured root, and simultaneous attempts to install the same destination name. The proof installs a fully written file using a same-directory hard link. The destination filesystem must support that operation. Test real destination filesystems before deployment. The publication queue validates PDFs and snapshots the Word original before conversion. Its archive copy can use a different volume.
 
-To build a portable test archive, see the [distribution guide](frontdesk-distribution.md).
+To build native installers and verified portable packages, see the [distribution guide](frontdesk-distribution.md).
 
 See the [implementation roadmap](frontdesk-roadmap.md) for the other platform checks and scope of each phase.

@@ -25,11 +25,24 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: crates/frontdesk-desktop/frontend/package-lock.json
       - name: Install Linux desktop libraries
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libfontconfig1-dev libxkbcommon-dev
+          sudo apt-get install -y --no-install-recommends \
+            build-essential curl file libayatana-appindicator3-dev libssl-dev \
+            libwebkit2gtk-4.1-dev libxdo-dev librsvg2-dev patchelf
+      - name: Install frontend dependencies
+        working-directory: crates/frontdesk-desktop/frontend
+        run: npm ci
+      - name: Build frontend
+        working-directory: crates/frontdesk-desktop/frontend
+        run: npm run build
       - name: Format
         run: cargo fmt --all --check
       - name: Lint

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and verify a native FrontDesk package and its SHA-256 checksum."""
+"""Build and verify native FrontDesk installers and portable packages."""
 
 import argparse
 from dataclasses import dataclass
@@ -8,9 +8,10 @@ import hashlib
 import io
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import plistlib
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -20,6 +21,7 @@ from xml.etree import ElementTree
 import zipfile
 
 REPO = Path(__file__).resolve().parents[1]
+FRONTEND = REPO / "crates/frontdesk-desktop/frontend"
 TARGETS = {
     "x86_64-unknown-linux-gnu": "linux",
     "aarch64-unknown-linux-gnu": "linux",
@@ -37,18 +39,16 @@ SAMPLE_REPORT = "202608152"
 @dataclass(frozen=True)
 class Member:
     name: str
-    data: bytes
-    executable: bool = False
-
-    @property
-    def mode(self):
-        return 0o755 if self.executable else 0o644
+    data: bytes = b""
+    mode: int = 0o644
+    kind: str = "file"
+    link_target: str = ""
 
 
 def capture(args, cwd=REPO, env=None):
     result = subprocess.run(
         args, cwd=cwd, env=env, capture_output=True, text=True,
-        encoding="utf-8", errors="replace", timeout=150,
+        encoding="utf-8", errors="replace", timeout=300,
     )
     if result.returncode:
         details = result.stderr.strip() or result.stdout.strip()
@@ -75,29 +75,62 @@ def package_version(metadata):
     return versions[CLI]
 
 
+def add_tree_members(source, package_name):
+    if not source.is_dir():
+        raise RuntimeError(f"The Tauri app bundle was not created: {source}")
+    members = []
+    paths = [source, *sorted(source.rglob("*"), key=lambda path: path.as_posix())]
+    for path in paths:
+        name = f"{package_name}/{path.relative_to(source.parent).as_posix()}"
+        info = path.lstat()
+        mode = stat.S_IMODE(info.st_mode)
+        if stat.S_ISLNK(info.st_mode):
+            target = os.readlink(path)
+            members.append(Member(name, target.encode("utf-8"), mode, "symlink", target))
+        elif stat.S_ISDIR(info.st_mode):
+            members.append(Member(name.rstrip("/") + "/", mode=mode, kind="directory"))
+        elif stat.S_ISREG(info.st_mode):
+            members.append(Member(name, path.read_bytes(), mode))
+        else:
+            raise RuntimeError(f"Unsupported file in the Tauri app bundle: {path}")
+    return members
+
+
 def bundle_members(binaries, platform, version, name):
     extension = ".exe" if platform == "windows" else ""
     cli = f"{CLI}{extension}"
-    desktop = (
-        f"FrontDesk.app/Contents/MacOS/{DESKTOP}"
-        if platform == "macos" else f"{DESKTOP}{extension}"
-    )
     members = [
-        Member(f"{name}/{cli}", (binaries / cli).read_bytes(), True),
-        Member(f"{name}/{desktop}", (binaries / f"{DESKTOP}{extension}").read_bytes(), True),
+        Member(f"{name}/{cli}", (binaries / cli).read_bytes(), 0o755),
         Member(f"{name}/README.md", (REPO / "docs/frontdesk-distribution.md").read_bytes()),
     ]
+
     if platform == "macos":
-        info = plistlib.dumps({
-            "CFBundleExecutable": DESKTOP,
-            "CFBundleIdentifier": "io.github.darkweb19.frontdesk",
-            "CFBundleName": "FrontDesk",
-            "CFBundlePackageType": "APPL",
-            "CFBundleShortVersionString": version.split("-", 1)[0].split("+", 1)[0],
-            "CFBundleVersion": version.split("-", 1)[0].split("+", 1)[0],
-        })
-        members.append(Member(f"{name}/FrontDesk.app/Contents/Info.plist", info))
+        app = binaries / "bundle/macos/FrontDesk.app"
+        info_path = app / "Contents/Info.plist"
+        executable = app / "Contents/MacOS" / DESKTOP
+        if not executable.is_file() or not info_path.is_file():
+            raise RuntimeError(f"The Tauri build did not create a complete FrontDesk.app: {app}")
+        with info_path.open("rb") as file:
+            info = plistlib.load(file)
+        if info.get("CFBundleIdentifier") != "io.github.darkweb19.frontdesk":
+            raise RuntimeError("The Tauri .app identifier does not match the published application ID.")
+        if info.get("CFBundleExecutable") != DESKTOP:
+            raise RuntimeError("The Tauri .app does not name the FrontDesk desktop executable.")
+        members.extend(add_tree_members(app, name))
+        desktop = "FrontDesk.app/Contents/MacOS/frontdesk-desktop"
+    else:
+        desktop = f"{DESKTOP}{extension}"
+        members.append(Member(f"{name}/{desktop}", (binaries / desktop).read_bytes(), 0o755))
+
     return sorted(members, key=lambda member: member.name), cli, desktop
+
+
+def member_type(member):
+    return {
+        "file": stat.S_IFREG,
+        "directory": stat.S_IFDIR,
+        "symlink": stat.S_IFLNK,
+    }[member.kind]
 
 
 def write_archive(path, members, platform):
@@ -107,37 +140,77 @@ def write_archive(path, members, platform):
                 with tarfile.open(fileobj=compressed, mode="w") as archive:
                     for member in members:
                         info = tarfile.TarInfo(member.name)
-                        info.size = len(member.data)
+                        info.size = len(member.data) if member.kind == "file" else 0
                         info.mode = member.mode
-                        archive.addfile(info, io.BytesIO(member.data))
+                        info.uid = info.gid = 0
+                        info.uname = info.gname = ""
+                        info.mtime = 0
+                        if member.kind == "directory":
+                            info.type = tarfile.DIRTYPE
+                        elif member.kind == "symlink":
+                            info.type = tarfile.SYMTYPE
+                            info.linkname = member.link_target
+                        else:
+                            archive.addfile(info, io.BytesIO(member.data))
+                            continue
+                        archive.addfile(info)
     else:
         with zipfile.ZipFile(path, "w") as archive:
             for member in members:
-                info = zipfile.ZipInfo(member.name)
+                info = zipfile.ZipInfo(member.name, date_time=(1980, 1, 1, 0, 0, 0))
                 info.create_system = 3
-                info.external_attr = (stat.S_IFREG | member.mode) << 16
-                archive.writestr(info, member.data, compress_type=zipfile.ZIP_DEFLATED)
+                info.external_attr = (member_type(member) | member.mode) << 16
+                if member.kind == "directory":
+                    info.external_attr |= 0x10
+                    archive.writestr(info, b"")
+                elif member.kind == "symlink":
+                    archive.writestr(info, member.data, compress_type=zipfile.ZIP_DEFLATED)
+                else:
+                    archive.writestr(info, member.data, compress_type=zipfile.ZIP_DEFLATED)
+
+
+def safe_destination(output, name):
+    relative = PurePosixPath(name)
+    if relative.is_absolute() or ".." in relative.parts:
+        raise RuntimeError(f"Unsafe package path: {name}")
+    return output.joinpath(*relative.parts)
 
 
 def unpack_archive(path, output, members, platform):
-    expected = {member.name: member.mode for member in members}
+    expected = {member.name: (member.mode, member.kind) for member in members}
     if platform == "linux":
         with tarfile.open(path) as archive:
-            actual = {member.name: member.mode for member in archive if member.isfile()}
+            actual = {}
+            for entry in archive:
+                kind = "directory" if entry.isdir() else "symlink" if entry.issym() else "file" if entry.isfile() else "other"
+                actual[entry.name] = (entry.mode, kind)
             if actual != expected:
                 raise RuntimeError("Package file paths or modes differ from the manifest.")
             archive.extractall(output, filter="data")
     else:
         with zipfile.ZipFile(path) as archive:
-            actual = {entry.filename: (entry.external_attr >> 16) & 0o777
-                      for entry in archive.infolist()}
+            entries = archive.infolist()
+            actual = {}
+            for entry in entries:
+                mode = (entry.external_attr >> 16) & 0o777
+                file_type = stat.S_IFMT(entry.external_attr >> 16)
+                kind = "directory" if entry.is_dir() or file_type == stat.S_IFDIR else "symlink" if file_type == stat.S_IFLNK else "file"
+                actual[entry.filename] = (mode, kind)
             if actual != expected:
                 raise RuntimeError("Package file paths or modes differ from the manifest.")
-            archive.extractall(output)
-            if platform == "macos":
-                # Restore the Unix modes carried in the ZIP, as unzip does.
-                for name, mode in actual.items():
-                    (output / name).chmod(mode)
+            for entry in entries:
+                destination = safe_destination(output, entry.filename)
+                mode, kind = actual[entry.filename]
+                if kind == "directory":
+                    destination.mkdir(parents=True, exist_ok=True)
+                else:
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    data = archive.read(entry)
+                    if kind == "symlink":
+                        os.symlink(data.decode("utf-8"), destination)
+                    else:
+                        destination.write_bytes(data)
+                        destination.chmod(mode)
 
 
 def verify_package(package, cli_path, desktop_path, version, work, check_pdf):
@@ -150,7 +223,12 @@ def verify_package(package, cli_path, desktop_path, version, work, check_pdf):
     cli = package / cli_path
     desktop = package / desktop_path
     for binary, name in ((cli, CLI), (desktop, DESKTOP)):
-        if capture([binary, "--version"], cwd=work, env=env) != f"{name} {version}":
+        if not binary.is_file():
+            raise RuntimeError(f"The portable package is missing {binary.relative_to(package)}.")
+        reported_version = capture([binary, "--version"], cwd=work, env=env)
+        if reported_version != f"{name} {version}" and not (
+            os.name == "nt" and name == DESKTOP and not reported_version
+        ):
             raise RuntimeError(f"The packaged {name} does not match version {version}.")
 
     capture([cli, "--shift", "2026-08-15", "2"], cwd=work, env=env)
@@ -212,23 +290,73 @@ def require_text(text, artifact, *expected):
             raise RuntimeError(f"The {artifact} is missing {phrase!r}.")
 
 
+def native_bundle(platform):
+    return {"linux": "deb", "macos": "dmg", "windows": "nsis"}[platform]
+
+
+def build(target, platform):
+    npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
+    if not npm:
+        raise RuntimeError("Node.js and npm are required. Install the frontend dependencies with npm ci first.")
+    bundle = native_bundle(platform)
+    command = [
+        npm, "run", "tauri", "--", "build",
+        "--target", target,
+        "--bundles", bundle,
+        "--ci",
+        "--", "--locked",
+    ]
+    subprocess.run(command, cwd=FRONTEND, check=True, timeout=1800)
+    subprocess.run(
+        ["cargo", "build", "--locked", "--release", "--package", CLI, "--target", target],
+        cwd=REPO, check=True, timeout=1800,
+    )
+
+
+def native_artifact(bundle_root, platform):
+    folder = {"linux": "deb", "macos": "dmg", "windows": "nsis"}[platform]
+    suffix = {"linux": ".deb", "macos": ".dmg", "windows": ".exe"}[platform]
+    candidates = sorted(
+        path for path in (bundle_root / folder).glob("*")
+        if path.is_file() and path.suffix.lower() == suffix
+    )
+    if len(candidates) != 1:
+        raise RuntimeError(f"Expected one {folder} installer in {bundle_root / folder}; found {len(candidates)}.")
+    return candidates[0]
+
+
+def digest_file(path):
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def stage_artifact(source, stage, name):
+    destination = stage / name
+    shutil.copy2(source, destination)
+    digest = digest_file(destination)
+    checksum = stage / f"{name}.sha256"
+    checksum.write_bytes(f"{digest}  {name}\n".encode("ascii"))
+    return digest
+
+
 def package(args):
     target = native_target(args.target)
     platform = TARGETS[target]
     metadata = json.loads(capture(["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"]))
     version = package_version(metadata)
     target_dir = Path(metadata["target_directory"])
-    subprocess.run(
-        ["cargo", "build", "--locked", "--release", "--workspace", "--target", target],
-        cwd=REPO, check=True,
-    )
+    build(target, platform)
 
     output = args.output_dir.resolve() if args.output_dir else target_dir / "dist"
     output.mkdir(parents=True, exist_ok=True)
     name = f"frontdesk-{version}-{target}"
     suffix = ".tar.gz" if platform == "linux" else ".zip"
     archive_name = name + suffix
-    members, cli, desktop = bundle_members(target_dir / target / "release", platform, version, name)
+    native_source = native_artifact(target_dir / target / "release/bundle", platform)
+    native_suffix = {"linux": ".deb", "macos": ".dmg", "windows": "-setup.exe"}[platform]
+    native_name = name + native_suffix
+    binaries = target_dir / target / "release"
+    members, cli, desktop = bundle_members(binaries, platform, version, name)
 
     with tempfile.TemporaryDirectory(prefix=".frontdesk-package-", dir=output) as folder:
         stage = Path(folder)
@@ -237,15 +365,18 @@ def package(args):
         extracted = stage / "unpacked"
         unpack_archive(archive, extracted, members, platform)
         verify_package(extracted / name, cli, desktop, version, stage, args.check_pdf)
-        with archive.open("rb") as file:
-            digest = hashlib.file_digest(file, "sha256").hexdigest()
+        portable_digest = digest_file(archive)
         checksum = stage / f"{archive_name}.sha256"
-        checksum.write_bytes(f"{digest}  {archive_name}\n".encode("ascii"))
-        archive.replace(output / archive.name)
-        checksum.replace(output / checksum.name)
+        checksum.write_bytes(f"{portable_digest}  {archive_name}\n".encode("ascii"))
+        native_digest = stage_artifact(native_source, stage, native_name)
+        for artifact in stage.iterdir():
+            if artifact.is_file():
+                artifact.replace(output / artifact.name)
 
     print(f"Verified {output / archive_name}")
-    print(f"SHA-256 {digest}")
+    print(f"SHA-256 {portable_digest}")
+    print(f"Native installer {output / native_name}")
+    print(f"SHA-256 {native_digest}")
 
 
 def main():

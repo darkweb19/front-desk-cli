@@ -22,14 +22,14 @@ jobs:
   package:
     name: Package ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-22.04
+          - runner: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
-          - runner: ubuntu-22.04-arm
+          - runner: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
           - runner: macos-15-intel
             target: x86_64-apple-darwin
@@ -44,12 +44,19 @@ jobs:
       - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with:
           python-version: '3.12'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: crates/frontdesk-desktop/frontend/package-lock.json
       - name: Install Linux desktop and PDF tools
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libfontconfig1-dev libxkbcommon-dev libreoffice-writer poppler-utils fonts-liberation
+            build-essential curl file fonts-liberation libayatana-appindicator3-dev \
+            libfontconfig1-dev libssl-dev libwebkit2gtk-4.1-dev libxdo-dev \
+            libxkbcommon-dev libreoffice-writer librsvg2-dev patchelf poppler-utils
       - name: Install LibreOffice on macOS
         if: runner.os == 'macOS'
         shell: bash
@@ -78,13 +85,16 @@ jobs:
       - name: Install Windows PDF tools
         if: runner.os == 'Windows'
         run: choco install libreoffice poppler --yes --no-progress
-      - name: Build and verify package
+      - name: Install frontend dependencies
+        working-directory: crates/frontdesk-desktop/frontend
+        run: npm ci
+      - name: Build native and portable packages
         shell: bash
         env:
           TARGET: ${{ matrix.target }}
         run: |
           python scripts/package-frontdesk.py --target "$TARGET" --output-dir target/dist --check-pdf
-      - name: Upload verified package and checksum
+      - name: Upload packages and checksums
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: frontdesk-${{ matrix.target }}
