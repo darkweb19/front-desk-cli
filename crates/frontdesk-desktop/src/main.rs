@@ -5,6 +5,7 @@
 
 mod commands;
 mod reports_session;
+mod updates;
 
 use commands::AppState;
 use tauri::{LogicalSize, Manager};
@@ -117,6 +118,8 @@ fn run(quick_capture: bool) -> Result<(), Box<dyn std::error::Error>> {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            updates::check_desktop_update,
+            updates::install_desktop_update,
             commands::get_app_info,
             commands::open_full_log,
             commands::load_shift,
