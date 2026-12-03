@@ -1218,3 +1218,269 @@ dialog::backdrop {
     scroll-behavior: auto !important;
   }
 }
+
+/* The application frame stays inside the native window. Long records are
+   contained in their own panes rather than making the entire window scroll. */
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+body {
+  min-width: 0;
+}
+.app-shell {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+.sidebar {
+  height: 100%;
+  min-height: 0;
+  flex-shrink: 0;
+}
+.sidebar nav {
+  flex: 0 0 auto;
+}
+.main-shell {
+  height: 100%;
+  min-height: 0;
+}
+.topbar,
+.app-footer {
+  flex: 0 0 auto;
+}
+.topbar {
+  flex-wrap: nowrap;
+}
+.current-shift {
+  min-width: 0;
+}
+.current-shift > div:last-child {
+  min-width: 0;
+}
+.current-shift strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.compact-shift-button {
+  display: none;
+}
+.main-content,
+.workspace-view {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.main-content {
+  overflow: hidden;
+}
+.workspace-view {
+  flex: 1;
+}
+.main-content > .content-section {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.timeline,
+.plain-list,
+.jobs-list {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.alert,
+.operation-status {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 22vh;
+  overflow: auto;
+}
+.quick-window {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+dialog {
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+}
+@media (max-width: 1100px) {
+  .shift-picker {
+    display: none;
+  }
+  .compact-shift-button {
+    display: inline-flex;
+  }
+  .topbar {
+    flex-wrap: nowrap;
+  }
+}
+@media (max-height: 620px) {
+  .sidebar {
+    width: 66px;
+    flex-basis: 66px;
+    align-items: center;
+    padding: 12px 8px;
+  }
+  .brand {
+    padding: 0 0 12px;
+  }
+  .brand > div:last-child,
+  .nav-label,
+  .nav-item span,
+  .local-indicator,
+  .theme-toggle span {
+    display: none;
+  }
+  .nav-item {
+    width: 44px;
+    height: 38px;
+    justify-content: center;
+    padding: 0;
+  }
+  .sidebar-bottom {
+    padding: 4px 0 0;
+  }
+  .theme-toggle {
+    justify-content: center;
+    width: 40px;
+    height: 38px;
+    margin: 0;
+  }
+  .topbar {
+    min-height: 50px;
+    padding-block: 6px;
+  }
+  .app-footer {
+    min-height: 27px;
+  }
+  .main-content {
+    padding-block: 12px;
+  }
+  .page-heading {
+    margin-bottom: 10px;
+  }
+  .page-heading h1 {
+    font-size: 21px;
+  }
+  .page-heading p,
+  .section-heading p,
+  .capture-title p,
+  .capture-foot,
+  .form-footer > span,
+  .live-label,
+  .shortcut {
+    display: none;
+  }
+  .capture,
+  .editor-panel {
+    padding: 10px 12px;
+  }
+  .capture-title {
+    margin-bottom: 8px;
+  }
+  .content-section {
+    margin-top: 12px;
+  }
+  .section-heading {
+    margin-bottom: 8px;
+  }
+  .timeline-row,
+  .plain-list li,
+  .jobs-list li {
+    min-height: 0;
+    padding-block: 9px;
+  }
+  .empty-state,
+  .empty-state.compact {
+    padding: 12px;
+  }
+  .empty-icon {
+    display: none;
+  }
+  .empty-state h3 {
+    margin-top: 0;
+  }
+  .draft-indicator {
+    margin: 0 0 8px;
+  }
+  .modal-head {
+    padding: 10px 14px;
+  }
+  .modal-form {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+}
+@media (max-width: 540px) {
+  .sidebar {
+    width: 54px;
+    flex-basis: 54px;
+  }
+  .topbar {
+    padding-inline: 10px;
+  }
+  .calendar-icon {
+    display: none;
+  }
+  .current-shift {
+    min-width: 0;
+  }
+  .current-shift strong {
+    max-width: 145px;
+  }
+  .main-content {
+    padding-inline: 12px;
+  }
+  .app-footer {
+    padding-inline: 12px;
+  }
+  .capture-form {
+    flex-wrap: wrap;
+  }
+  .capture-message {
+    flex-basis: 100%;
+  }
+  .template-fields {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-height: 400px) {
+  .brand {
+    padding-bottom: 5px;
+  }
+  .nav-item {
+    height: 34px;
+  }
+  .sidebar {
+    padding-block: 7px;
+  }
+  .theme-toggle {
+    height: 34px;
+  }
+  .capture-title {
+    display: none;
+  }
+  .capture-form input,
+  .capture-form .capture-submit {
+    min-height: 34px;
+    height: 34px;
+  }
+  .capture-time input {
+    height: 32px;
+  }
+  .form-footer {
+    margin-top: 7px;
+  }
+  .editor-panel textarea {
+    min-height: 48px;
+    height: 48px;
+    padding-block: 6px;
+  }
+}

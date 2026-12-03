@@ -55,6 +55,7 @@ export default function App() {
   const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
   const [dialogError, setDialogError] = useState("");
   const [about, setAbout] = useState(false);
+  const [shiftPickerOpen, setShiftPickerOpen] = useState(false);
   const [reportsVisited, setReportsVisited] = useState(false);
   const [historyVisited, setHistoryVisited] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -318,7 +319,7 @@ export default function App() {
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (edit || deleting || about) return;
+      if (edit || deleting || about || shiftPickerOpen) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         navigate("activity");
@@ -486,6 +487,13 @@ export default function App() {
             </button>
           </form>
           <button
+            type="button"
+            className="button small compact-shift-button"
+            onClick={() => setShiftPickerOpen(true)}
+          >
+            Change shift
+          </button>
+          <button
             className="icon-button about-button"
             aria-label="About FrontDesk"
             title="About FrontDesk"
@@ -584,12 +592,12 @@ export default function App() {
             />
           )}
           {reportsVisited && view && (
-            <div hidden={page !== "reports"}>
+            <div className="workspace-view" hidden={page !== "reports"}>
               <Reports shift={view.shift} />
             </div>
           )}
           {historyVisited && (
-            <div hidden={page !== "history"}>
+            <div className="workspace-view" hidden={page !== "history"}>
               <History />
             </div>
           )}
@@ -606,6 +614,53 @@ export default function App() {
           </span>
         </footer>
       </div>
+      {shiftPickerOpen && (
+        <Modal title="Change shift" onClose={() => setShiftPickerOpen(false)}>
+          <form
+            className="modal-form shift-dialog"
+            onSubmit={(event) => {
+              selectShift(event);
+              if (/^\d$/.test(code) && date) setShiftPickerOpen(false);
+            }}
+          >
+            <label className="field">
+              <span>Shift date</span>
+              <input
+                type="date"
+                value={date}
+                onChange={(event) => {
+                  invalidateProbe();
+                  setDate(event.target.value);
+                }}
+                disabled={busy || hasDraft}
+              />
+            </label>
+            <label className="field">
+              <span>Shift code</span>
+              <input
+                value={code}
+                onChange={(event) => {
+                  invalidateProbe();
+                  setCode(event.target.value);
+                }}
+                inputMode="numeric"
+                maxLength={1}
+                disabled={busy || hasDraft}
+              />
+            </label>
+            {hasDraft && <p>Save or clear your draft before changing shifts.</p>}
+            <div className="modal-actions">
+              <button type="button" className="button" disabled={busy || hasDraft}
+                onClick={() => { setShiftPickerOpen(false); void changeShift(api.followToday); }}>
+                Today
+              </button>
+              <button className="button primary" disabled={busy || hasDraft || !date}>
+                Open shift
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
       {edit && (
         <EditDialog
           target={edit}
