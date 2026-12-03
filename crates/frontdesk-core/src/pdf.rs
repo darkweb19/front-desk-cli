@@ -628,19 +628,14 @@ mod tests {
         }
         #[cfg(not(target_os = "linux"))]
         {
-            let output = Command::new("ps")
-                .args(["-o", "stat=", "-p", pid])
+            let probe = Command::new("kill")
+                .args(["-0", pid])
                 .stdin(Stdio::null())
+                .stdout(Stdio::null())
                 .stderr(Stdio::null())
-                .output()
+                .status()
                 .expect("could not inspect the timed-out converter child");
-            assert!(
-                output.status.success(),
-                "could not inspect the timed-out converter child"
-            );
-            let state = String::from_utf8_lossy(&output.stdout);
-            let state = state.trim();
-            !state.is_empty() && !state.starts_with('Z')
+            probe.success()
         }
     }
 
