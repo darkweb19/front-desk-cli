@@ -110,12 +110,16 @@ pub(super) fn open(path: &Path) -> io::Result<()> {
 #[cfg(not(windows))]
 pub(super) fn open(path: &Path) -> io::Result<()> {
     use std::process::{Command, Stdio};
-    let opener = if cfg!(target_os = "macos") {
-        "/usr/bin/open"
-    } else {
-        "/usr/bin/xdg-open"
+    #[cfg(target_os = "macos")]
+    let mut opener = Command::new("/usr/bin/open");
+    #[cfg(not(target_os = "macos"))]
+    let mut opener = {
+        // GIO hands the file to its registered desktop application and returns.
+        let mut gio = Command::new("/usr/bin/gio");
+        gio.arg("open");
+        gio
     };
-    let status = Command::new(opener)
+    let status = opener
         .arg(path)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

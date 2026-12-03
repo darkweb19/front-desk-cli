@@ -5,6 +5,7 @@ import {
   errorText,
   sameShift,
   type Activity,
+  type AppInfo,
   type MutationResult,
   type Note,
   type Shift,
@@ -33,10 +34,7 @@ const pages: Page[] = [
 ];
 
 export default function App() {
-  const [info, setInfo] = useState<{
-    version: string;
-    quickCapture: boolean;
-  } | null>(null);
+  const [info, setInfo] = useState<AppInfo | null>(null);
   const [page, setPage] = useState<Page>("activity");
   const [dark, setDark] = useState(
     () => window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false,
@@ -127,7 +125,7 @@ export default function App() {
       })
       .catch((err) => {
         if (active) {
-          setInfo({ version: "", quickCapture: false });
+          setInfo({ version: "", buildRevision: null, quickCapture: false });
           setError(errorText(err));
         }
       });
@@ -631,7 +629,12 @@ export default function App() {
         />
       )}
       {about && (
-        <About version={info.version} hasUnsavedWork={busy || hasDraft} onClose={() => setAbout(false)} />
+        <About
+          version={info.version}
+          revision={info.buildRevision}
+          hasUnsavedWork={busy || hasDraft}
+          onClose={() => setAbout(false)}
+        />
       )}
     </div>
   );

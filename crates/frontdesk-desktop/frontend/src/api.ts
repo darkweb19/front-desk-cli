@@ -68,6 +68,12 @@ export interface HistoryFilters {
 
 // This module only transports requests. All validation, persistence and report
 // generation remain in the native host and its shared Rust core.
+export interface AppInfo {
+  version: string;
+  buildRevision: string | null;
+  quickCapture: boolean;
+}
+
 export interface UpdateCheck {
   status: "available" | "current" | "pending";
   revision: string;
@@ -77,8 +83,7 @@ export const api = {
   checkUpdate: () => invoke<UpdateCheck>("check_desktop_update"),
   installUpdate: (revision: string) =>
     invoke<{ path: string; opened: boolean }>("install_desktop_update", { revision }),
-  info: () =>
-    invoke<{ version: string; quickCapture: boolean }>("get_app_info"),
+  info: () => invoke<AppInfo>("get_app_info"),
   openFullLog: () => invoke<void>("open_full_log"),
   loadShift: (shift?: Shift) =>
     invoke<ShiftView>("load_shift", {

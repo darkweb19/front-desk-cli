@@ -4,11 +4,12 @@ import { Modal } from "./Modal";
 
 interface AboutProps {
   version: string;
+  revision: string | null;
   hasUnsavedWork: boolean;
   onClose: () => void;
 }
 
-export function About({ version, hasUnsavedWork, onClose }: AboutProps) {
+export function About({ version, revision, hasUnsavedWork, onClose }: AboutProps) {
   const [check, setCheck] = useState<UpdateCheck | null>(null);
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState("");
@@ -62,9 +63,9 @@ export function About({ version, hasUnsavedWork, onClose }: AboutProps) {
   return (
     <Modal title="About FrontDesk" onClose={() => { if (!working) onClose(); }}>
       <div className="modal-form">
-        <p>FrontDesk {version}</p>
+        <p>FrontDesk {version}{revision && <> · build <code>{revision.slice(0, 8)}</code></>}</p>
         <p>Shift records are stored on this device.</p>
-        <p role="status">{message}</p>
+        <div role="status">{message}</div>
         {installerPath && <code style={{ overflowWrap: "anywhere", userSelect: "text" }}>{installerPath}</code>}
         {check?.status === "available" && hasUnsavedWork && <p>Save or clear your draft and finish any active operation before installing.</p>}
         <div className="modal-actions">
