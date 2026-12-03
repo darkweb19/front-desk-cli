@@ -1,38 +1,83 @@
 # AGENTS.md
 
-## Project overview
+## Repository map
 
-`tm` is a small Go CLI for recording timestamped front-desk shift activities and generating a Word shift report from an embedded DOCX template.
+- `crates/frontdesk-core` is the shared Rust authority for shifts, timestamps, SQLite storage, legacy-data import, reports, publication, and history.
+- `crates/frontdesk-cli` is the Rust command-line frontend.
+- `crates/frontdesk-desktop` is the Tauri 2 host. Rust IPC commands live in `crates/frontdesk-desktop/src/commands.rs`. The retained report session lives in `crates/frontdesk-desktop/src/reports_session.rs`. The React and TypeScript UI lives in `crates/frontdesk-desktop/frontend/`.
+- Root Go files and `internal/` implement the separate legacy `tm` CLI. Its JSON store and tag-based GitHub Releases are distinct from the Rust app and package workflow.
 
-## Required behavior
+## FrontDesk behavior and data invariants
 
-- Keep the existing CLI workflow unchanged:
-  - `tm "activity description"` appends an entry.
-  - `tm --generate` generates the report and clears saved entries only after success.
-- Keep entries in the OS user configuration directory at `tm/tasks.json`.
-- Preserve the persisted JSON field names (`Time` and `Message`) so existing task files remain compatible.
-- Keep timestamps and report dates in the `America/Toronto` timezone.
-- Keep reports in the current working directory with the `YYYYMMDD2.docx` filename format unless a task explicitly changes it.
-- Preserve the fixed content and formatting in `Templates.docx` when inserting activities.
+- Keep business rules and persistence in `frontdesk-core`. Treat the React UI as presentation and command transport. Do not access SQLite or duplicate report, import, publication, or history rules in TypeScript.
+- Every desktop activity, note, and template mutation carries the `ShiftKey` from the displayed view. Do not resolve the active shift again after an async UI boundary. A CLI selection change or date rollover must not move a pending edit or save to another shift.
+- A selected shift persists across restarts. `follow_today` clears that selection and uses the current America/Toronto date with default shift code 2. Keep date and code validation in the core.
+- Preserve user data on failures. Never retry a mutation that has already committed just because its follow-up view refresh failed. Return a committed result with a warning so the UI clears its saved draft and asks for a reload.
+- Report actions use the snapshot produced by the latest explicit refresh. A refresh failure must make an older snapshot unavailable for export or publication.
+- Keep SQLite and file I/O, LibreOffice conversion, report export, and publication on Rust blocking workers. Do not block the webview event loop with these operations.
+- Keep SQLite schema changes migratable. Desktop and Rust CLI share the same per-user database and publication queue. `FRONTDESK_DATA_DIR`, when set, must be an absolute directory and is intended for isolated runs.
+- Legacy Go JSON import is opt-in. Preview before importing, leave source files intact, and preserve the canonical-source idempotency check.
+- Do not replace published files. Preserve publication job stages and retry behavior so recovery resumes from the recorded stage.
+- Keep shift dates and user-entered clock times in `America/Toronto`. Require an explicit-offset RFC 3339 timestamp for overnight dates or ambiguous daylight-saving times. Reject nonexistent local times.
+- Preserve the Word template contract and its 24-activity limit. Validate the template and generated documents before installation, retain existing files on errors, and clean temporary output after failures.
+- The Rust report preview currently uses the template's “Weather unavailable” fallback. Keep live weather behavior scoped to the legacy Go CLI unless a task explicitly changes it.
+- Keep Tauri permissions local and minimal. The desktop uses native dialogs and the log plugin. Do not add shell, broad filesystem, or remote-access permissions without an explicit requirement.
+- Keep production Windows builds on the GUI subsystem with no console window. Preserve captured `--help` and `--version` output for package checks.
+- Do not log or fixture real personal, client, or site data. Keep user-facing errors actionable without logging activity, note, or template text.
 
-## Engineering rules
+## Rust and frontend toolchain
 
-- Use only the Go standard library unless the existing `github.com/beevik/etree` dependency is required for DOCX XML handling.
-- Do not add frameworks or new third-party packages without explicit approval.
-- Do not change `go.mod` or `go.sum` unless explicitly requested.
-- Prefer small, focused packages and functions with explicit error returns.
-- Keep `main` focused on argument handling and orchestration; separate persistence from DOCX generation and XML handling.
-- Keep user-facing CLI output concise and actionable.
-- Never print or inspect secrets or `.env` contents.
-- Preserve user data on failures. Do not clear `tasks.json` until report generation succeeds.
-- Treat `Templates.docx` as a runtime contract: table order, row indexes, and XML structure are fragile and must be validated before mutation.
-- Preserve every DOCX archive entry except the intentionally updated `word/document.xml`, and close file handles before replacement on Windows.
-- Validate entry counts and template structure before creating or replacing an output report. Clean up temporary files after failures.
-- Avoid embedding new personal, client, or site data in source code or fixtures.
+- Use the pinned Rust toolchain from `rust-toolchain.toml` (currently Rust 1.96.0 with rustfmt and Clippy), Node.js 22, and npm. The package script also requires Python 3.12 or newer.
+- From `crates/frontdesk-desktop/frontend`, install and build the UI before the Rust checks.
 
-## Verification
+  ```sh
+  npm ci
+  npm run build
+  ```
 
-Before committing code changes, run:
+- Do not commit `node_modules`, frontend build output, generated Tauri schemas, binaries, reports, or package archives. `target/dist` is the ignored destination for package artifacts created by `scripts/package-frontdesk.py`.
+- From the repository root, format, lint, test, and build the Rust workspace after the frontend build.
+
+  ```sh
+  cargo fmt --all --check
+  cargo clippy --locked --workspace --all-targets -- -D warnings
+  cargo test --locked --workspace
+  cargo build --locked --workspace
+  ```
+
+- Tauri development and native package builds run the configured frontend hooks from `crates/frontdesk-desktop/frontend`.
+- Cross-platform CI verifies Rust and frontend builds on Linux, macOS, and Windows. The package workflow builds Linux x86-64/ARM64, macOS Intel/Apple silicon, and Windows x86-64 on native runners. Do not treat a package run on one OS as verification for another OS.
+- For a local package check, use a supported native target and `python3 scripts/package-frontdesk.py --check-pdf` from the repository root. The package script expects the target to match the host. PDF and publication checks require LibreOffice. Linux and Windows also use Poppler `pdftotext`, while macOS uses Swift/PDFKit. Linux packaging needs Tauri's GTK/WebKitGTK 4.1 and related development libraries. Windows packaging needs MSVC tools. macOS packaging needs Xcode command-line tools.
+
+## Local data and test isolation
+
+- Rust unit and integration tests must use temporary directories. Tests must not read, replace, or clear the developer's normal FrontDesk or legacy `tm` data.
+- For manual CLI and desktop testing, set `FRONTDESK_DATA_DIR` to a fresh absolute temporary directory before starting either frontend. They share the SQLite database when they use the same directory. Do not run destructive commands such as `--clear` against the default profile.
+- Keep generated reports and test databases outside the repository. The packager writes package artifacts to the ignored `target/dist` directory. Keep other manual smoke-test output outside the checkout. Remove temporary directories after checks complete.
+
+## Legacy Go CLI rules
+
+Apply this section only when editing Go source, `go.mod`, `go.sum`, Go installers, or the legacy Go release workflow.
+
+### Required compatibility
+
+- Keep `tm "activity description"` appending an entry and `tm --generate` clearing saved activities only after a successful report generation.
+- Keep legacy activities in the OS user configuration directory at `tm/tasks.json`. Preserve persisted JSON field names `Time` and `Message`.
+- Keep legacy timestamps and report dates in `America/Toronto`. Write reports in the current working directory using `YYYYMMDD2.docx` unless a task explicitly changes it.
+- Preserve the fixed content and formatting in `Templates.docx` when inserting activities. Notes remain separate from activities according to the existing CLI behavior.
+
+### Go engineering rules
+
+- Use the Go standard library unless the existing `github.com/beevik/etree` dependency is needed for DOCX XML handling. Do not add frameworks or third-party packages without explicit approval.
+- Do not change `go.mod` or `go.sum` unless explicitly requested. Keep `main` focused on argument handling and orchestration. Separate persistence and DOCX generation.
+- Keep CLI output concise and actionable. Never print or inspect secrets or `.env` contents.
+- Preserve user data on failures. Do not clear `tasks.json` until report generation succeeds. Clean temporary output after errors.
+- Treat `Templates.docx` table order, row indexes, and XML structure as a runtime contract. Validate entry counts and template structure before replacing output. Preserve every DOCX archive entry except the intentionally updated `word/document.xml`. Close handles before replacement on Windows.
+- Avoid embedding personal, client, or site data in source code or fixtures.
+
+### Go verification
+
+Run the Go checks before committing Go changes.
 
 ```powershell
 gofmt -w (Get-ChildItem -Recurse -Filter *.go).FullName
@@ -41,17 +86,9 @@ go vet ./...
 go build ./...
 ```
 
-For report-generation changes, also run an isolated end-to-end check using a temporary user configuration directory. Verify that:
-
-- an activity is persisted;
-- the generated DOCX is valid and contains the activity;
-- the report date is updated;
-- saved activities are cleared only after successful generation;
-- no generated report or temporary file is left in the repository.
-- tests never read, overwrite, or clear the developer's real task file.
+For report-generation changes, also use an isolated temporary user configuration directory and verify persistence, report contents and date, success-only clearing, and cleanup. Tests must never read, overwrite, or clear a developer's real task file.
 
 ## Git hygiene
 
-- Preserve unrelated user changes in the worktree.
-- Use small conventional commits such as `docs:`, `refactor:`, `fix:`, and `test:`.
-- Do not commit generated reports, binaries, caches, temporary DOCX files, or secrets.
+- Preserve unrelated worktree changes and respect file ownership when other agents are editing the same checkout.
+- Use small conventional commits. Do not commit generated reports, binaries, caches, temporary DOCX files, build output, or secrets.

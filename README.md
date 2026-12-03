@@ -1,191 +1,133 @@
-# tm — Shift Report CLI
+# FrontDesk — Shift Log
 
-Record front-desk activities as they happen, then turn them into a Word report at the end of your shift.
+FrontDesk is a local desktop app for recording shift activities, handover notes, and reports. It is built with Tauri and uses the shared Rust core for storage and report operations. The repository also contains the older Go command-line app, `tm`, with its own releases and data files.
 
-## Installation
+## Download and install FrontDesk
 
-The installers download the latest published release and check its SHA-256 checksum. You don't need Go installed.
+The current verified CI build provides installers and portable packages as GitHub Actions artifacts. Sign in to GitHub, open the run, download the artifact for your operating system and processor, and extract the downloaded Actions artifact. Inside it, verify the checksum for the installer or portable archive before installing or unpacking it. [Open the verified FrontDesk packages workflow run](https://github.com/darkweb19/front-desk-cli/actions/runs/47105989692).
 
-### Windows
+| Operating system | Architecture | Actions artifact | Native installer | Portable archive |
+| --- | --- | --- | --- | --- |
+| Linux | x86-64 | `frontdesk-x86_64-unknown-linux-gnu` | `frontdesk-<version>-x86_64-unknown-linux-gnu.deb` | `frontdesk-<version>-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux | ARM64 | `frontdesk-aarch64-unknown-linux-gnu` | `frontdesk-<version>-aarch64-unknown-linux-gnu.deb` | `frontdesk-<version>-aarch64-unknown-linux-gnu.tar.gz` |
+| macOS | Intel | `frontdesk-x86_64-apple-darwin` | `frontdesk-<version>-x86_64-apple-darwin.dmg` | `frontdesk-<version>-x86_64-apple-darwin.zip` |
+| macOS | Apple silicon | `frontdesk-aarch64-apple-darwin` | `frontdesk-<version>-aarch64-apple-darwin.dmg` | `frontdesk-<version>-aarch64-apple-darwin.zip` |
+| Windows | x86-64 | `frontdesk-x86_64-pc-windows-msvc` | `frontdesk-<version>-x86_64-pc-windows-msvc-setup.exe` | `frontdesk-<version>-x86_64-pc-windows-msvc.zip` |
 
-Open PowerShell and run:
+The current package version is `0.1.0`. Each installer and portable archive has its own `.sha256` file. The table uses `<version>` to show the filename pattern for later builds.
+
+Run the checksum command from the folder containing the downloaded package and checksum file.
+
+```sh
+# Linux x86-64
+sha256sum -c frontdesk-0.1.0-x86_64-unknown-linux-gnu.deb.sha256
+
+# macOS Apple silicon
+shasum -a 256 -c frontdesk-0.1.0-aarch64-apple-darwin.dmg.sha256
+```
+
+For other architectures, replace the filename with the matching installer from the table. On Windows x86-64, compare the hash with the first value in the matching checksum file.
+
+```powershell
+$package = ".\frontdesk-0.1.0-x86_64-pc-windows-msvc-setup.exe"
+$expected = (Get-Content -LiteralPath "$package.sha256").Split()[0]
+$actual = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($actual -ne $expected) { throw "SHA-256 mismatch" }
+```
+
+Install and launch FrontDesk using the steps for your operating system.
+
+- **Debian-based Linux x86-64.** Run `sudo apt install ./frontdesk-0.1.0-x86_64-unknown-linux-gnu.deb`. The app is added to the application menu.
+- **macOS Apple silicon.** Open `frontdesk-0.1.0-aarch64-apple-darwin.dmg` and drag `FrontDesk.app` into Applications, then open it from there.
+- **Windows x86-64.** Run `.\frontdesk-0.1.0-x86_64-pc-windows-msvc-setup.exe` in PowerShell, then open FrontDesk from Start.
+
+Use the matching filenames from the table for Linux ARM64 and macOS Intel. The CI artifacts are unsigned. macOS builds have no notarization, so Gatekeeper may show a warning when launching the app. Public signing and notarization remain unconfigured. The [FrontDesk distribution guide](docs/frontdesk-distribution.md) covers upgrades and building an installer locally if the CI artifacts have expired.
+
+Portable packages contain the desktop app and the `frontdesk-cli` Rust command-line tool. Linux uses a `.tar.gz`. macOS and Windows use `.zip`. The macOS archive includes the actual `FrontDesk.app` bundle. Run `./frontdesk-cli --help` on Linux and macOS or `.\frontdesk-cli.exe --help` in PowerShell on Windows.
+
+LibreOffice is required for PDF export and publication. Word export uses the embedded template.
+
+## Use the desktop app
+
+FrontDesk follows today's date in the America/Toronto timezone with shift code `2` by default. Choose a report date and a one-digit shift code from `0` to `9` to open another shift. A manually selected shift persists across restarts and midnight. Choose **Today** to resume following the current Toronto date. A saved or edited activity remains bound to the shift shown when you started the action.
+
+Use the Activity Log to record, edit, and delete activities. Enter saves an activity. Use these shortcuts to capture entries and switch views.
+
+- **Ctrl+K** or **Command+K** focuses the activity entry.
+- **Ctrl+Enter** or **Command+Enter** saves from the Activity Log or quick-capture window.
+- **Alt+1–5** opens Activity Log, Handover, Templates, Reports, and History, in that order.
+
+Start quick capture from the portable package folder.
+
+```sh
+# Linux
+./frontdesk-desktop --quick-capture
+
+# macOS, from the folder containing FrontDesk.app
+./FrontDesk.app/Contents/MacOS/frontdesk-desktop --quick-capture
+```
+
+In PowerShell on Windows, run `.\frontdesk-desktop.exe --quick-capture` from the extracted folder. For an installed macOS app, use `open -a FrontDesk --args --quick-capture`. Choose **Open full log** in the capture window to expand to the complete workspace.
+
+The Handover page keeps separate notes for the selected shift. Templates store reusable activity text that you can fill into a new activity. History searches activity and note text by date range, shift code, and publication status. Selecting a result shows the shift's records and publication jobs.
+
+In Reports, **Refresh** reloads the selected shift so the preview includes recent changes. Export the preview as Word or PDF, publish an existing Word report, or choose **Generate & publish** to create and publish a report. The Jobs view shows publication progress and provides **Retry** for incomplete jobs. A report supports up to 24 activities.
+
+Word files use `YYYYMMDD<code>.docx`. A report for August 15, 2026, shift 2 is `202608152.docx`. PDF files use the same basename with a `.pdf` extension. Exports keep the selected shift and saved activities and notes. Word and PDF exports refuse to replace existing files. Publication places PDFs in year and month folders and archives a Word copy under `YYYYMM`, preserving existing files.
+
+## Rust command-line tool
+
+Native installers install the desktop app. Portable archives also include `frontdesk-cli`. Run the CLI with Cargo from a source checkout.
+
+```sh
+cargo run --locked -p frontdesk-cli -- --shift 2026-08-15 2
+cargo run --locked -p frontdesk-cli -- --add-at 18:30 "Checked the service entrance"
+cargo run --locked -p frontdesk-cli -- --note "Leave the spare keys at the desk"
+cargo run --locked -p frontdesk-cli -- --list
+cargo run --locked -p frontdesk-cli -- --report-preview
+cargo run --locked -p frontdesk-cli -- --generate /path/to/existing-reports
+```
+
+The desktop app and Rust CLI share the same local SQLite database and selected shift. Use `--follow-today` to follow the current Toronto date again. Activity times accept `HH:MM` on the report date or an RFC 3339 timestamp with an explicit offset for overnight entries and repeated daylight-saving times. Run `frontdesk-cli --help` for editing, templates, history, report, and publication commands.
+
+The Rust CLI can preview and import data from the legacy Go app's configuration directory. Replace the path with the folder containing `tasks.json`, `notes.json`, or both.
+
+```sh
+cargo run --locked -p frontdesk-cli -- --shift 2026-08-15 2
+cargo run --locked -p frontdesk-cli -- --preview-import /path/to/tm
+cargo run --locked -p frontdesk-cli -- --import /path/to/tm
+```
+
+Preview checks the source before import. Import leaves the original JSON files on disk and records the source path so repeating an import does not duplicate entries.
+
+FrontDesk stores its SQLite database and publication queue in the OS user's FrontDesk application-data folder. For isolated testing, set `FRONTDESK_DATA_DIR` to an absolute directory. The desktop app and Rust CLI use the database there when they inherit the same setting. Legacy `tm` records stay in their JSON files until imported.
+
+## Legacy `tm` Go CLI and GitHub Releases
+
+The `tm` CLI is the older Go application. Its tag-based binaries are published separately from the FrontDesk Actions artifacts, and its installers verify each release checksum. Installation requires no Go toolchain. See the [legacy `tm` GitHub Releases](https://github.com/darkweb19/front-desk-cli/releases).
+
+On Windows x64, install from PowerShell.
 
 ```powershell
 Invoke-WebRequest https://raw.githubusercontent.com/darkweb19/front-desk-cli/main/install.ps1 -OutFile "$env:TEMP\install-tm.ps1"
 & "$env:TEMP\install-tm.ps1"
 ```
 
-This installs `tm.exe` in `%LOCALAPPDATA%\Programs\tm` and adds it to your user PATH. Windows releases currently support x64.
-
-Open a new terminal and check that it works:
-
-```powershell
-tm --version
-tm --help
-```
-
-### macOS and Linux
-
-Run this in your terminal:
+On macOS or Linux, use the following commands on Intel/AMD x64 or ARM64.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/darkweb19/front-desk-cli/main/install.sh -o /tmp/install-tm.sh
 sh /tmp/install-tm.sh
 ```
 
-The installer supports Intel/AMD 64-bit and ARM64 machines. It puts `tm` in `~/.local/bin`.
+The Unix installer puts `tm` in `~/.local/bin`. Add that directory to `PATH` if needed. Open a new terminal, then check `tm --version` and `tm --help`. Update with `tm --upgrade`.
 
-If your terminal can't find `tm`, add that folder to your PATH:
+During a shift, `tm "Completed lobby patrol"` records an activity, `tm --list` shows entries, `tm --note "Leave the spare keys at the desk"` adds a separate handover note, and `tm --edit 14:30 "Corrected activity"` edits or adds an entry at a Toronto clock time. Use `tm --delete 14:30` to remove the last matching activity, `tm --undo` to remove the latest one, and `tm --clear` to clear activities while leaving notes in place.
 
-```sh
-export PATH="$HOME/.local/bin:$PATH"
-```
+Run `tm --generate` from the folder where you want the Word report. It uses the embedded template, writes `YYYYMMDD2.docx` for the current Toronto date, and clears saved activities and notes only after successful generation. The template supports up to 24 activities. The report requests Toronto observations from Environment and Climate Change Canada. If the lookup fails, times out, or is too old, it uses “Weather unavailable.” The data is covered by the [ECCC Data Services End-use Licence](https://eccc-msc.github.io/open-data/licence/readme_en/).
 
-Add the same line to your shell's startup file to keep it available in future sessions. Then check the installation:
+Legacy `tm` data remains in its OS configuration directory: `%APPDATA%\tm` on Windows, `~/Library/Application Support/tm` on macOS, and `~/.config/tm` or `$XDG_CONFIG_HOME/tm` on Linux. The Go CLI stores activities and handover notes in its own `tasks.json` and `notes.json` files. FrontDesk stores records in SQLite.
 
-```sh
-tm --version
-tm --help
-```
+## Development
 
-### Updating
-
-To install the latest published version:
-
-```sh
-tm --upgrade
-```
-
-Installers and upgrades use GitHub releases. Changes on `main` become available through these commands once a new release is published.
-
-## During your shift
-
-### Record an activity
-
-```sh
-tm "Completed lobby patrol"
-```
-
-Each activity is saved with a timestamp. You can close the terminal and come back later; your entries stay saved.
-
-### Check your entries
-
-```sh
-tm --list
-```
-
-Times are shown in 24-hour format using the Toronto timezone.
-
-### Fix or add an earlier entry
-
-```sh
-tm --edit 14:30 "Corrected activity description"
-```
-
-If an entry exists at that Toronto time, this updates the last matching entry without changing its timestamp. If there is no match, it adds an entry at that time on the current Toronto date, in clock-time order.
-
-### Delete an entry
-
-Delete the last matching entry at a particular time:
-
-```sh
-tm --delete 14:30
-```
-
-Or remove the last entry in your saved list:
-
-```sh
-tm --delete
-```
-
-`tm --undo` does the same thing as `tm --delete` without a time.
-
-### Leave a handover note
-
-```sh
-tm --note "Your handover message"
-```
-
-Each call adds another note. When you generate the report, the notes appear beneath the handover heading on page two, without timestamps.
-
-Notes are separate from activities. `--list`, `--edit`, `--delete`, `--undo`, and `--clear` only affect activities.
-
-## At the end of your shift
-
-Run this from the folder where you want to save the report:
-
-```sh
-tm --generate
-```
-
-The report uses the embedded Word template and is named `YYYYMMDD2.docx`. The header date and the date beneath the signature on page two use the current Toronto date. The signature date uses `YYYY-MM-DD`.
-
-At generation time, `tm` requests Toronto’s latest observed conditions from Environment and Climate Change Canada (ECCC). The report header shows the condition and temperature in °C. If the lookup fails, takes longer than three seconds, or returns an observation older than three hours, the report still saves and shows `Weather unavailable`. [ECCC Data Services End-use Licence](https://eccc-msc.github.io/open-data/licence/readme_en/)
-
-The template has room for up to 24 recorded activities. Their times and descriptions use 13-point text.
-
-After the report is saved successfully, activities and notes are cleared for the next shift. If generation fails, they stay saved. Generating again on the same Toronto date replaces the report with that filename.
-
-If you need to discard all saved activities yourself:
-
-```sh
-tm --clear
-```
-
-This leaves handover notes in place.
-
-## Where your data lives
-
-Activities are stored in `tasks.json` and handover notes in `notes.json`, inside the `tm` folder in your OS user configuration directory:
-
-| OS | Default folder |
-| --- | --- |
-| Windows | `%APPDATA%\tm` |
-| macOS | `~/Library/Application Support/tm` |
-| Linux | `~/.config/tm`, or `$XDG_CONFIG_HOME/tm` when set |
-
-You don't need a database or an account to record activities or generate reports.
-
-## Working on the code
-
-For FrontDesk desktop and Rust CLI development, native installers, and portable packages, see [FrontDesk development](docs/frontdesk-development.md) and [the distribution guide](docs/frontdesk-distribution.md).
-
-Clone the repo with Go installed:
-
-```sh
-git clone https://github.com/darkweb19/front-desk-cli.git
-cd front-desk-cli
-```
-
-Build on Windows:
-
-```powershell
-go build -o tm.exe .
-```
-
-Or on macOS and Linux:
-
-```sh
-go build -o tm .
-```
-
-The executable contains the Word template, so it can generate a report from any working directory. Keep `Templates.docx` in the source repo and rebuild the executable when the template changes.
-
-Before committing Go changes, format the files and run the checks. In PowerShell:
-
-```powershell
-gofmt -w (Get-ChildItem -Recurse -Filter *.go).FullName
-go test ./...
-go vet ./...
-go build ./...
-```
-
-Tests use temporary directories. Running the CLI yourself, including through `go run .`, uses your normal saved shift data.
-
-### Publishing a release
-
-Push the verified changes, create a new unused tag starting with `v`, then push that tag. The release workflow builds the supported binaries and publishes them with `SHA256SUMS`.
-
-Wait for the workflow to finish before installing or upgrading to that release.
-
-All activity descriptions, times, and handover messages shown here are examples.
+See the [FrontDesk development guide](docs/frontdesk-development.md) for the pinned Rust and Node toolchains, build and verification commands, data isolation, and migration workflow. The [distribution guide](docs/frontdesk-distribution.md) covers native and portable package details.
