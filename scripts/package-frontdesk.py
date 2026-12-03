@@ -65,6 +65,22 @@ def native_target(expected):
     return host[1]
 
 
+def validate_build_revision(revision):
+    if revision is None:
+        return
+    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise RuntimeError("FRONTDESK_BUILD_REVISION must be a full lowercase Git commit SHA.")
+    if capture(["git", "rev-parse", "HEAD"]) != revision:
+        raise RuntimeError("FRONTDESK_BUILD_REVISION does not match the checked-out commit.")
+    if capture(["git", "status", "--porcelain", "--untracked-files=all"]):
+        raise RuntimeError("A build with FRONTDESK_BUILD_REVISION requires a clean checkout.")
+
+
+def native_installer_name(target):
+    suffix = {"linux": ".deb", "macos": ".dmg", "windows": "-setup.exe"}[TARGETS[target]]
+    return f"frontdesk-{target}{suffix}"
+
+
 def package_version(metadata):
     versions = {
         package["name"]: package["version"] for package in metadata["packages"]
@@ -342,6 +358,7 @@ def stage_artifact(source, stage, name):
 
 
 def package(args):
+    validate_build_revision(os.environ.get("FRONTDESK_BUILD_REVISION"))
     target = native_target(args.target)
     platform = TARGETS[target]
     metadata = json.loads(capture(["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"]))
@@ -355,8 +372,7 @@ def package(args):
     suffix = ".tar.gz" if platform == "linux" else ".zip"
     archive_name = name + suffix
     native_source = native_artifact(target_dir / target / "release/bundle", platform)
-    native_suffix = {"linux": ".deb", "macos": ".dmg", "windows": "-setup.exe"}[platform]
-    native_name = name + native_suffix
+    native_name = native_installer_name(target)
     binaries = target_dir / target / "release"
     members, cli, desktop = bundle_members(binaries, platform, version, name)
 
