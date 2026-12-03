@@ -1,150 +1,21 @@
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
+use crate::dto::{
+    ActivityView, AppInfo, HistoryDetailView, HistoryPageView, HistoryRowView, MutationResult,
+    NoteView, PublicationJobView, ReportPreviewView, ShiftKey, ShiftView, TemplateView,
+};
+pub(crate) use crate::state::AppState;
+use crate::state::ReportSessionSlot;
 use frontdesk_core::history::{HistoryDetail, HistoryPage, HistoryQuery, PublicationFilter};
 use frontdesk_core::publication::{JobStatus, PublicationStage};
 use frontdesk_core::{Activity, Shift, ShiftLog};
-use serde::{Deserialize, Serialize};
 use tauri::{LogicalSize, State, WebviewWindow};
 
 use crate::reports_session::{ReportAction, ReportsSession};
 
 const HISTORY_PAGE_SIZE: usize = 6;
-
-pub(crate) struct AppState {
-    database_path: PathBuf,
-    report_session: Mutex<Option<ReportSessionSlot>>,
-    quick_capture: AtomicBool,
-}
-
-struct ReportSessionSlot {
-    key: String,
-    session: Arc<Mutex<ReportsSession>>,
-}
-
-impl AppState {
-    pub(crate) fn new(database_path: PathBuf, quick_capture: bool) -> Self {
-        Self {
-            database_path,
-            report_session: Mutex::new(None),
-            quick_capture: AtomicBool::new(quick_capture),
-        }
-    }
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct ShiftKey {
-    date: String,
-    code: u8,
-}
-
-impl ShiftKey {
-    fn parse(&self) -> Result<Shift, String> {
-        Shift::parse(&self.date, self.code).map_err(|error| error.to_string())
-    }
-}
-
-impl From<Shift> for ShiftKey {
-    fn from(shift: Shift) -> Self {
-        Self {
-            date: shift.date().to_string(),
-            code: shift.code(),
-        }
-    }
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct ActivityView {
-    id: i64,
-    time: String,
-    message: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct NoteView {
-    id: i64,
-    message: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct TemplateView {
-    id: i64,
-    name: String,
-    message: String,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct ShiftView {
-    shift: ShiftKey,
-    label: String,
-    activities: Vec<ActivityView>,
-    notes: Vec<NoteView>,
-    templates: Vec<TemplateView>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct MutationResult {
-    view: Option<ShiftView>,
-    warning: Option<String>,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct AppInfo {
-    version: String,
-    quick_capture: bool,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct ReportPreviewView {
-    shift: ShiftKey,
-    text: String,
-    can_generate: bool,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct PublicationJobView {
-    id: i64,
-    file_name: String,
-    stage: String,
-    can_retry: bool,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct HistoryRowView {
-    shift: ShiftKey,
-    activity_count: usize,
-    note_count: usize,
-    publication_count: usize,
-    published_count: usize,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct HistoryPageView {
-    rows: Vec<HistoryRowView>,
-    has_more: bool,
-    offset: usize,
-}
-
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct HistoryDetailView {
-    shift: ShiftKey,
-    activities: Vec<ActivityView>,
-    notes: Vec<NoteView>,
-    publications: Vec<PublicationJobView>,
-}
 
 #[tauri::command]
 pub(crate) fn get_app_info(state: State<'_, AppState>) -> AppInfo {

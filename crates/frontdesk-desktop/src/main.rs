@@ -4,7 +4,9 @@
 )]
 
 mod commands;
+mod dto;
 mod reports_session;
+mod state;
 mod updates;
 
 use commands::AppState;
