@@ -608,6 +608,54 @@ fn executable_variants(name: &OsStr) -> Vec<OsString> {
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
+    fn child_is_running(pid: &str) -> bool {
+        #[cfg(target_os = "linux")]
+        {
+            let stat = match fs::read_to_string(format!("/proc/{pid}/stat")) {
+                Ok(stat) => stat,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return false,
+                Err(error) => panic!("could not inspect the timed-out converter child: {error}"),
+            };
+            let (_, remainder) = stat
+                .rsplit_once(')')
+                .expect("the timed-out converter child has an invalid /proc stat entry");
+            let state = remainder
+                .split_whitespace()
+                .next()
+                .expect("the timed-out converter child has no /proc state");
+            state != "Z"
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let output = Command::new("ps")
+                .args(["-o", "stat=", "-p", pid])
+                .stdin(Stdio::null())
+                .stderr(Stdio::null())
+                .output()
+                .expect("could not inspect the timed-out converter child");
+            assert!(
+                output.status.success(),
+                "could not inspect the timed-out converter child"
+            );
+            let state = String::from_utf8_lossy(&output.stdout);
+            let state = state.trim();
+            !state.is_empty() && !state.starts_with('Z')
+        }
+    }
+
+    #[cfg(unix)]
+    fn assert_child_terminated(pid: &str) {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while child_is_running(pid) {
+            assert!(
+                Instant::now() < deadline,
+                "timed-out LibreOffice child is still running"
+            );
+            thread::sleep(Duration::from_millis(25));
+        }
+    }
+
     fn make_pdf(page_count: usize) -> Vec<u8> {
         let mut bytes = b"%PDF-1.4\n".to_vec();
         let mut offsets = vec![0usize];
@@ -757,32 +805,7 @@ mod tests {
 
         let child_pid = fs::read_to_string(pid_file).unwrap();
         let child_pid = child_pid.trim();
-        #[cfg(target_os = "linux")]
-        {
-            let stat = fs::read_to_string(format!("/proc/{child_pid}/stat")).ok();
-            let state = stat
-                .as_deref()
-                .and_then(|stat| stat.rsplit_once(')'))
-                .and_then(|(_, remainder)| remainder.split_whitespace().next());
-            assert!(
-                state.is_none() || state == Some("Z"),
-                "timed-out LibreOffice child is still running"
-            );
-        }
-        #[cfg(not(target_os = "linux"))]
-        {
-            let probe = Command::new("kill")
-                .args(["-0", child_pid])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
-                .unwrap();
-            assert!(
-                !probe.success(),
-                "timed-out LibreOffice child is still running"
-            );
-        }
+        assert_child_terminated(child_pid);
         assert_eq!(fs::read_dir(&output_dir).unwrap().count(), 0);
     }
 }
