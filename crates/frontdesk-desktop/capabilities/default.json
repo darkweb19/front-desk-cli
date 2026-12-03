@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "FrontDesk desktop window with local report dialogs and application logging.",
+  "windows": ["main"],
+  "permissions": ["core:default", "dialog:allow-open", "log:default"]
+}

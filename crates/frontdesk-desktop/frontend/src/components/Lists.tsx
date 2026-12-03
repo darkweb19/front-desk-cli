@@ -1,0 +1,232 @@
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import type { FormEvent } from "react";
+import type { Note, Template } from "../api";
+
+export function Handover({
+  notes,
+  draft,
+  setDraft,
+  busy,
+  ready,
+  onAdd,
+  onEdit,
+  onDelete,
+}: {
+  notes: Note[];
+  draft: string;
+  setDraft: (value: string) => void;
+  busy: boolean;
+  ready: boolean;
+  onAdd: () => void;
+  onEdit: (note: Note) => void;
+  onDelete: (note: Note) => void;
+}) {
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    onAdd();
+  }
+  return (
+    <>
+      <header className="page-heading">
+        <div>
+          <h1>Handover</h1>
+          <p>Leave the next shift the details they need.</p>
+        </div>
+      </header>
+      <form className="editor-panel" onSubmit={submit}>
+        <label className="field">
+          <span>New handover note</span>
+          <textarea
+            rows={3}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder="What should the next shift know?"
+            disabled={!ready || busy}
+          />
+        </label>
+        <div className="form-footer">
+          <span>Notes are saved with the selected shift.</span>
+          <button
+            className="button primary"
+            disabled={!ready || busy || !draft.trim()}
+          >
+            <Plus size={16} /> Add note
+          </button>
+        </div>
+      </form>
+      <section className="content-section">
+        <div className="section-heading">
+          <div>
+            <h2>Handover notes</h2>
+            <p>Saved notes for this shift.</p>
+          </div>
+          <span className="count-pill">
+            {notes.length} {notes.length === 1 ? "note" : "notes"}
+          </span>
+        </div>
+        {notes.length ? (
+          <ul className="plain-list">
+            {notes.map((note) => (
+              <li key={note.id}>
+                <p>{note.message}</p>
+                <div className="row-actions">
+                  <button
+                    className="icon-button"
+                    aria-label={`Edit note ${note.message}`}
+                    title="Edit note"
+                    onClick={() => onEdit(note)}
+                    disabled={busy}
+                  >
+                    <Pencil size={16} />
+                  </button>
+                  <button
+                    className="icon-button danger-icon"
+                    aria-label={`Delete note ${note.message}`}
+                    title="Delete note"
+                    onClick={() => onDelete(note)}
+                    disabled={busy}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="empty-state compact">
+            <h3>No handover notes</h3>
+            <p>Add a note when there is something to pass on.</p>
+          </div>
+        )}
+      </section>
+    </>
+  );
+}
+
+export function Templates({
+  templates,
+  name,
+  setName,
+  message,
+  setMessage,
+  busy,
+  ready,
+  onAdd,
+  onUse,
+  onEdit,
+  onDelete,
+}: {
+  templates: Template[];
+  name: string;
+  setName: (value: string) => void;
+  message: string;
+  setMessage: (value: string) => void;
+  busy: boolean;
+  ready: boolean;
+  onAdd: () => void;
+  onUse: (template: Template) => void;
+  onEdit: (template: Template) => void;
+  onDelete: (template: Template) => void;
+}) {
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    onAdd();
+  }
+  return (
+    <>
+      <header className="page-heading">
+        <div>
+          <h1>Templates</h1>
+          <p>Keep frequently used activity text close at hand.</p>
+        </div>
+      </header>
+      <form className="editor-panel" onSubmit={submit}>
+        <div className="template-fields">
+          <label className="field">
+            <span>Template name</span>
+            <input
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="e.g. Patrol"
+              disabled={!ready || busy}
+            />
+          </label>
+          <label className="field">
+            <span>Activity text</span>
+            <input
+              value={message}
+              onChange={(event) => setMessage(event.target.value)}
+              placeholder="Write the activity text"
+              disabled={!ready || busy}
+            />
+          </label>
+        </div>
+        <div className="form-footer">
+          <span>Using a template fills the activity field for review.</span>
+          <button
+            className="button primary"
+            disabled={!ready || busy || !name.trim() || !message.trim()}
+          >
+            <Plus size={16} /> Add template
+          </button>
+        </div>
+      </form>
+      <section className="content-section">
+        <div className="section-heading">
+          <div>
+            <h2>Saved templates</h2>
+            <p>Available across shifts.</p>
+          </div>
+          <span className="count-pill">
+            {templates.length}{" "}
+            {templates.length === 1 ? "template" : "templates"}
+          </span>
+        </div>
+        {templates.length ? (
+          <ul className="plain-list template-list">
+            {templates.map((template) => (
+              <li key={template.id}>
+                <div>
+                  <h3>{template.name}</h3>
+                  <p>{template.message}</p>
+                </div>
+                <div className="row-actions">
+                  <button
+                    className="button small"
+                    onClick={() => onUse(template)}
+                    disabled={!ready || busy}
+                  >
+                    Use
+                  </button>
+                  <button
+                    className="icon-button"
+                    aria-label={`Edit template ${template.name}`}
+                    title="Edit template"
+                    onClick={() => onEdit(template)}
+                    disabled={busy}
+                  >
+                    <Pencil size={16} />
+                  </button>
+                  <button
+                    className="icon-button danger-icon"
+                    aria-label={`Delete template ${template.name}`}
+                    title="Delete template"
+                    onClick={() => onDelete(template)}
+                    disabled={busy}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="empty-state compact">
+            <h3>No templates yet</h3>
+            <p>Save activity text you use often.</p>
+          </div>
+        )}
+      </section>
+    </>
+  );
+}

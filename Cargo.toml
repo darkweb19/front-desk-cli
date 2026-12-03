@@ -13,3 +13,9 @@ publish = false
 frontdesk-core = { path = "crates/frontdesk-core" }
 chrono = { version = "0.4.44", default-features = false, features = ["clock", "std"] }
 chrono-tz = "0.10.4"
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+tauri = "2"
+tauri-build = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-log = "2"

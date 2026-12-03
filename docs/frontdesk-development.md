@@ -2,7 +2,7 @@
 
 Use the existing checkout with `rustup`, Node.js 22, and npm installed. The pinned toolchain in `rust-toolchain.toml` supplies Rust, rustfmt, and Clippy. On Debian or Ubuntu, install Tauri's WebKitGTK 4.1, GTK, librsvg, Ayatana app indicator, and build dependencies. Starting the window also requires a graphical desktop session.
 
-Install and build the frontend before compiling the Rust workspace. Tauri runs its configured frontend hooks from `crates/frontdesk-desktop`, so the commands use `--prefix frontend` there.
+Install and build the frontend before compiling the Rust workspace. Tauri runs its configured frontend hooks from `crates/frontdesk-desktop/frontend`.
 
 ```sh
 cd crates/frontdesk-desktop/frontend

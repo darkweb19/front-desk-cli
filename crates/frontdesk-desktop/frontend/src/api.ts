@@ -1,0 +1,147 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export interface Shift {
+  date: string;
+  code: number;
+}
+export interface Activity {
+  id: number;
+  time: string;
+  message: string;
+}
+export interface Note {
+  id: number;
+  message: string;
+}
+export interface Template {
+  id: number;
+  name: string;
+  message: string;
+}
+export interface ShiftView {
+  shift: Shift;
+  label: string;
+  activities: Activity[];
+  notes: Note[];
+  templates: Template[];
+}
+export interface MutationResult {
+  view: ShiftView | null;
+  warning: string | null;
+}
+export interface ReportPreview {
+  shift: Shift;
+  text: string;
+  canGenerate: boolean;
+}
+export interface PublicationJob {
+  id: number;
+  fileName: string;
+  stage: string;
+  canRetry?: boolean;
+}
+export interface HistoryRow {
+  shift: Shift;
+  activityCount: number;
+  noteCount: number;
+  publicationCount: number;
+  publishedCount: number;
+}
+export interface HistoryPage {
+  rows: HistoryRow[];
+  hasMore: boolean;
+  offset: number;
+}
+export interface HistoryDetail {
+  shift: Shift;
+  activities: Activity[];
+  notes: Note[];
+  publications: PublicationJob[];
+}
+export interface HistoryFilters {
+  text: string;
+  from: string;
+  through: string;
+  code: string;
+  publication: string;
+}
+
+// This module only transports requests. All validation, persistence and report
+// generation remain in the native host and its shared Rust core.
+export const api = {
+  info: () =>
+    invoke<{ version: string; quickCapture: boolean }>("get_app_info"),
+  openFullLog: () => invoke<void>("open_full_log"),
+  loadShift: (shift?: Shift) =>
+    invoke<ShiftView>("load_shift", {
+      date: shift?.date ?? null,
+      code: shift?.code ?? null,
+    }),
+  selectShift: (date: string, code: number) =>
+    invoke<ShiftView>("select_shift", { date, code }),
+  followToday: () => invoke<ShiftView>("follow_today"),
+  probeShift: (shift: Shift) =>
+    invoke<ShiftView | null>("probe_active_shift", {
+      displayedDate: shift.date,
+      displayedCode: shift.code,
+    }),
+  record: (shift: Shift, message: string, time: string) =>
+    invoke<MutationResult>("record_activity", { shift, message, time }),
+  editActivity: (shift: Shift, id: number, message: string, time: string) =>
+    invoke<MutationResult>("edit_activity", { shift, id, message, time }),
+  deleteActivity: (shift: Shift, id: number) =>
+    invoke<MutationResult>("delete_activity", { shift, id }),
+  addNote: (shift: Shift, message: string) =>
+    invoke<MutationResult>("add_note", { shift, message }),
+  editNote: (shift: Shift, id: number, message: string) =>
+    invoke<MutationResult>("edit_note", { shift, id, message }),
+  deleteNote: (shift: Shift, id: number) =>
+    invoke<MutationResult>("delete_note", { shift, id }),
+  saveTemplate: (
+    shift: Shift,
+    id: number | null,
+    name: string,
+    message: string,
+  ) => invoke<MutationResult>("save_template", { shift, id, name, message }),
+  deleteTemplate: (shift: Shift, id: number) =>
+    invoke<MutationResult>("delete_template", { shift, id }),
+  refreshReport: (shift: Shift) =>
+    invoke<ReportPreview>("refresh_report", { shift }),
+  jobs: (shift: Shift) =>
+    invoke<PublicationJob[]>("list_publication_jobs", { shift }),
+  exportWord: (shift: Shift, directory: string) =>
+    invoke<string>("export_word_report", { shift, directory }),
+  exportPdf: (shift: Shift, directory: string) =>
+    invoke<string>("export_pdf_report", { shift, directory }),
+  generateAndPublish: (shift: Shift, reports: string, archive: string) =>
+    invoke<string>("generate_and_publish_report", { shift, reports, archive }),
+  publishWord: (
+    shift: Shift,
+    source: string,
+    reports: string,
+    archive: string,
+  ) =>
+    invoke<string>("publish_word_report", { shift, source, reports, archive }),
+  retryJob: (shift: Shift, id: number) =>
+    invoke<string>("retry_publication_job", { shift, id }),
+  searchHistory: (filters: HistoryFilters, offset: number) =>
+    invoke<HistoryPage>("search_history", { ...filters, offset }),
+  historyDetail: (shift: Shift) =>
+    invoke<HistoryDetail>("get_history_detail", { shift }),
+};
+
+export function errorText(error: unknown): string {
+  return typeof error === "string"
+    ? error
+    : error instanceof Error
+      ? error.message
+      : String(error);
+}
+
+export function shiftName(shift: Shift): string {
+  return `${shift.date} / Shift ${shift.code}`;
+}
+
+export function sameShift(a: Shift, b: Shift): boolean {
+  return a.date === b.date && a.code === b.code;
+}
