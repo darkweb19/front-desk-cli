@@ -47,6 +47,12 @@ Portable packages contain the desktop app and the `frontdesk-cli` Rust command-l
 
 LibreOffice is required for PDF export and publication. Word export uses the embedded template.
 
+## Update an installed copy
+
+Open **About FrontDesk → Check for updates**. FrontDesk compares its build revision with GitHub `main`, so it can find changes that share a version number. When the installer for that commit is ready, save your drafts, choose **Download and open installer**, and follow your operating system’s prompts. Reopen FrontDesk from the application menu after installation. Your shift records stay in the application-data folder.
+
+For an older installation that lacks this button, install the first update-enabled build manually. The package workflow publishes native installers under the prerelease tag `desktop-main-<commit>` after verification. Portable users can run the native installer to switch to an installed copy, or replace their portable package from the matching Actions run. [FrontDesk releases](https://github.com/darkweb19/front-desk-cli/releases)
+
 ## Use the desktop app
 
 FrontDesk follows today's date in the America/Toronto timezone with shift code `2` by default. Choose a report date and a one-digit shift code from `0` to `9` to open another shift. A manually selected shift persists across restarts and midnight. Choose **Today** to resume following the current Toronto date. A saved or edited activity remains bound to the shift shown when you started the action.
