@@ -1484,3 +1484,114 @@ dialog {
     padding-block: 6px;
   }
 }
+
+/* Report sections are separate workspaces so controls remain reachable in
+   short windows, while the preview and job list own their available space. */
+.report-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.preview-pane,
+.jobs-pane {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.preview-text,
+.jobs-list {
+  flex: 1;
+  min-height: 0;
+}
+.report-actions {
+  max-width: 620px;
+}
+.publish-steps {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.publish-steps button {
+  padding: 7px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+.publish-steps button[aria-selected="true"] {
+  color: var(--mint-dark);
+  background: var(--mint-soft);
+  border-color: var(--mint);
+}
+.publish-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+@media (max-height: 620px) {
+  .report-context {
+    margin-bottom: 5px;
+  }
+  .report-context span:last-child,
+  .subheading p,
+  .report-actions > p,
+  .publish-action p {
+    display: none;
+  }
+  .tabs {
+    gap: 18px;
+  }
+  .tabs button {
+    padding-block: 7px;
+  }
+  .report-body {
+    padding-top: 8px;
+  }
+  .subheading {
+    margin-bottom: 6px;
+  }
+  .preview-text {
+    padding: 10px;
+  }
+  .report-actions {
+    padding: 10px;
+  }
+  .report-actions h2 {
+    margin-bottom: 7px;
+  }
+  .button-stack {
+    margin-top: 8px;
+  }
+  .publish-steps {
+    margin-bottom: 8px;
+  }
+  .publish-fields {
+    gap: 8px;
+  }
+  .publish-action {
+    padding-top: 0;
+  }
+  .operation-status {
+    margin-top: 6px;
+    padding: 6px 9px;
+  }
+}
+@media (max-width: 540px) {
+  .tabs {
+    gap: 13px;
+  }
+  .tabs button {
+    font-size: 12px;
+  }
+  .publish-action {
+    flex-direction: row;
+    align-items: center;
+  }
+  .publish-action > div {
+    display: none;
+  }
+}

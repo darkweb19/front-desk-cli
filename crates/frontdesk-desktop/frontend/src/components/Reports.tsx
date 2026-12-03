@@ -11,10 +11,11 @@ import {
 } from "../api";
 import { PathField } from "./Fields";
 
-type ReportTab = "preview" | "publish" | "jobs";
+type ReportTab = "preview" | "export" | "publish" | "jobs";
 
 export function Reports({ shift }: { shift: Shift }) {
   const [tab, setTab] = useState<ReportTab>("preview");
+  const [publishStep, setPublishStep] = useState<"folders" | "actions">("folders");
   const [preview, setPreview] = useState<ReportPreview | null>(null);
   const [jobs, setJobs] = useState<PublicationJob[]>([]);
   const [jobFilter, setJobFilter] = useState("all");
@@ -126,7 +127,7 @@ export function Reports({ shift }: { shift: Shift }) {
         <span>Refresh to include recent changes.</span>
       </div>
       <div className="tabs" role="tablist" aria-label="Report sections">
-        {(["preview", "publish", "jobs"] as ReportTab[]).map((item) => (
+        {(["preview", "export", "publish", "jobs"] as ReportTab[]).map((item) => (
           <button
             key={item}
             role="tab"
@@ -134,168 +135,91 @@ export function Reports({ shift }: { shift: Shift }) {
             onClick={() => setTab(item)}
           >
             {item === "preview"
-              ? "Preview & export"
-              : item === "publish"
-                ? "Publish"
-                : "Jobs"}
+              ? "Preview"
+              : item === "export"
+                ? "Export"
+                : item === "publish"
+                  ? "Publish"
+                  : "Jobs"}
           </button>
         ))}
       </div>
       <div className="report-body">
         {tab === "preview" && (
-          <div className="report-layout">
-            <section>
-              <div className="subheading">
-                <div>
-                  <h2>Report preview</h2>
-                  <p>Based on saved activities and handover notes.</p>
-                </div>
+          <section className="preview-pane">
+            <div className="subheading">
+              <div>
+                <h2>Report preview</h2>
+                <p>Based on saved activities and handover notes.</p>
               </div>
-              <pre className="preview-text">
-                {preview?.text ||
-                  (busy ? "Loading preview…" : "Refresh to load a preview.")}
-              </pre>
-            </section>
-            <section className="report-actions">
-              <h2>Export report</h2>
-              <p>Choose an existing folder for the generated file.</p>
-              <PathField
-                label="Export folder"
-                value={exportFolder}
-                onChange={setExportFolder}
-              />
-              <div className="button-stack">
-                <button
-                  className="button"
-                  disabled={busy || !snapshotReady || !exportFolder.trim()}
-                  onClick={() =>
-                    void run("Exporting Word report…", (target) =>
-                      api.exportWord(target, exportFolder),
-                    )
-                  }
-                >
-                  <FileDown size={16} /> Export Word
-                </button>
-                <button
-                  className="button"
-                  disabled={busy || !snapshotReady || !exportFolder.trim()}
-                  onClick={() =>
-                    void run("Exporting PDF…", (target) =>
-                      api.exportPdf(target, exportFolder),
-                    )
-                  }
-                >
-                  <FileDown size={16} /> Export PDF
-                </button>
-              </div>
-              {preview && !preview.canGenerate && (
-                <p className="form-error">
-                  Correct the report before exporting.
-                </p>
-              )}
-            </section>
-          </div>
+            </div>
+            <pre className="preview-text" tabIndex={0}>
+              {preview?.text ||
+                (busy ? "Loading preview…" : "Refresh to load a preview.")}
+            </pre>
+          </section>
+        )}
+        {tab === "export" && (
+          <section className="report-actions">
+            <h2>Export report</h2>
+            <p>Choose an existing folder for the generated file.</p>
+            <PathField label="Export folder" value={exportFolder} onChange={setExportFolder} />
+            <div className="button-stack">
+              <button className="button" disabled={busy || !snapshotReady || !exportFolder.trim()}
+                onClick={() => void run("Exporting Word report…", (target) => api.exportWord(target, exportFolder))}>
+                <FileDown size={16} /> Export Word
+              </button>
+              <button className="button" disabled={busy || !snapshotReady || !exportFolder.trim()}
+                onClick={() => void run("Exporting PDF…", (target) => api.exportPdf(target, exportFolder))}>
+                <FileDown size={16} /> Export PDF
+              </button>
+            </div>
+            {preview && !preview.canGenerate && <p className="form-error">Correct the report before exporting.</p>}
+          </section>
         )}
         {tab === "publish" && (
           <section className="publish-form">
-            <div className="subheading">
-              <div>
-                <h2>Publish a report</h2>
-                <p>
-                  Choose where to publish the PDF and archive the Word report.
-                </p>
-              </div>
+            <div className="publish-steps" role="tablist" aria-label="Publish sections">
+              <button role="tab" aria-selected={publishStep === "folders"} onClick={() => setPublishStep("folders")}>Folders</button>
+              <button role="tab" aria-selected={publishStep === "actions"} onClick={() => setPublishStep("actions")}>Publish report</button>
             </div>
-            <PathField
-              label="Reports folder"
-              value={reportsFolder}
-              onChange={setReportsFolder}
-            />
-            <PathField
-              label="Archive folder"
-              value={archiveFolder}
-              onChange={setArchiveFolder}
-            />
-            <div className="publish-action">
-              <div>
-                <strong>Generate & publish</strong>
-                <p>
-                  Generate a report from the current preview and publish it.
-                </p>
+            {publishStep === "folders" ? (
+              <div className="publish-fields">
+                <PathField label="Reports folder" value={reportsFolder} onChange={setReportsFolder} />
+                <PathField label="Archive folder" value={archiveFolder} onChange={setArchiveFolder} />
               </div>
-              <button
-                className="button primary"
-                disabled={
-                  busy ||
-                  !snapshotReady ||
-                  !reportsFolder.trim() ||
-                  !archiveFolder.trim()
-                }
-                onClick={() =>
-                  void run("Generating and publishing…", (target) =>
-                    api.generateAndPublish(
-                      target,
-                      reportsFolder,
-                      archiveFolder,
-                    ),
-                  )
-                }
-              >
-                <Send size={16} /> Generate & publish
-              </button>
-            </div>
-            <div className="publish-divider" />
-            <PathField
-              label="Existing Word report"
-              value={source}
-              onChange={setSource}
-              directory={false}
-            />
-            <div className="publish-action">
-              <div>
-                <strong>Publish Word</strong>
-                <p>Publish an existing report and retain the original file.</p>
+            ) : (
+              <div className="publish-fields">
+                <div className="publish-action">
+                  <div>
+                    <strong>Generate & publish</strong>
+                    <p>Generate a report from the current preview and publish it.</p>
+                  </div>
+                  <button className="button primary" disabled={busy || !snapshotReady || !reportsFolder.trim() || !archiveFolder.trim()}
+                    onClick={() => void run("Generating and publishing…", (target) => api.generateAndPublish(target, reportsFolder, archiveFolder))}>
+                    <Send size={16} /> Generate & publish
+                  </button>
+                </div>
+                <PathField label="Existing Word report" value={source} onChange={setSource} directory={false} />
+                <div className="publish-action">
+                  <div><strong>Publish Word</strong><p>Publish an existing report and retain the original file.</p></div>
+                  <button className="button" disabled={busy || !source.trim() || !reportsFolder.trim() || !archiveFolder.trim()}
+                    onClick={() => void run("Publishing Word report…", (target) => api.publishWord(target, source, reportsFolder, archiveFolder))}>
+                    Publish Word
+                  </button>
+                </div>
               </div>
-              <button
-                className="button"
-                disabled={
-                  busy ||
-                  !source.trim() ||
-                  !reportsFolder.trim() ||
-                  !archiveFolder.trim()
-                }
-                onClick={() =>
-                  void run("Publishing Word report…", (target) =>
-                    api.publishWord(
-                      target,
-                      source,
-                      reportsFolder,
-                      archiveFolder,
-                    ),
-                  )
-                }
-              >
-                Publish Word
-              </button>
-            </div>
+            )}
           </section>
         )}
         {tab === "jobs" && (
-          <section>
+          <section className="jobs-pane">
             <div className="section-heading">
-              <div>
-                <h2>Publication jobs</h2>
-                <p>Review the progress of published reports.</p>
-              </div>
+              <div><h2>Publication jobs</h2><p>Review the progress of published reports.</p></div>
               <label className="filter-inline">
                 <span className="sr-only">Filter publication jobs</span>
-                <select
-                  value={jobFilter}
-                  onChange={(event) => setJobFilter(event.target.value)}
-                >
-                  <option value="all">All jobs</option>
-                  <option value="pending">Needs attention</option>
-                  <option value="complete">Complete</option>
+                <select value={jobFilter} onChange={(event) => setJobFilter(event.target.value)}>
+                  <option value="all">All jobs</option><option value="pending">Needs attention</option><option value="complete">Complete</option>
                 </select>
               </label>
             </div>
@@ -303,35 +227,15 @@ export function Reports({ shift }: { shift: Shift }) {
               <ul className="jobs-list">
                 {filteredJobs.map((job) => (
                   <li key={job.id}>
-                    <div>
-                      <strong>{job.fileName}</strong>
-                      <p>
-                        Job #{job.id}{" "}
-                        <span className="job-stage">{job.stage}</span>
-                      </p>
-                    </div>
-                    {job.canRetry && (
-                      <button
-                        className="button small"
-                        disabled={busy}
-                        onClick={() =>
-                          void run("Retrying publication…", (target) =>
-                            api.retryJob(target, job.id),
-                          )
-                        }
-                      >
-                        <RotateCw size={15} /> Retry
-                      </button>
-                    )}
+                    <div><strong>{job.fileName}</strong><p>Job #{job.id} <span className="job-stage">{job.stage}</span></p></div>
+                    {job.canRetry && <button className="button small" disabled={busy}
+                      onClick={() => void run("Retrying publication…", (target) => api.retryJob(target, job.id))}>
+                      <RotateCw size={15} /> Retry
+                    </button>}
                   </li>
                 ))}
               </ul>
-            ) : (
-              <div className="empty-state compact">
-                <h3>No publication jobs</h3>
-                <p>Jobs appear here when a report is published.</p>
-              </div>
-            )}
+            ) : <div className="empty-state compact"><h3>No publication jobs</h3><p>Jobs appear here when a report is published.</p></div>}
           </section>
         )}
       </div>
