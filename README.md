@@ -57,6 +57,8 @@ For an older installation that lacks this button, install the first update-enabl
 
 FrontDesk follows today's date in the America/Toronto timezone with shift code `2` by default. Choose a report date and a one-digit shift code from `0` to `9` to open another shift. A manually selected shift persists across restarts and midnight. Choose **Today** to resume following the current Toronto date. A saved or edited activity remains bound to the shift shown when you started the action.
 
+When the window is narrow, hover over a sidebar icon to see its name. In a short window, use **Add activity** and **Timeline** to switch between capture and saved records. **Previous** and **Next** page through records while the navigation stays in place.
+
 Use the Activity Log to record, edit, and delete activities. Enter saves an activity. Use these shortcuts to capture entries and switch views.
 
 - **Ctrl+K** or **Command+K** focuses the activity entry.
