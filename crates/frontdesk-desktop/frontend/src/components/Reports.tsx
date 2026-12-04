@@ -1,10 +1,12 @@
-import { FileDown, RefreshCw, RotateCw, Send } from "lucide-react";
+import { open } from "@tauri-apps/plugin-dialog";
+import { FileDown, FilePlus2, RefreshCw, RotateCw, Send, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   api,
   errorText,
   sameShift,
   shiftName,
+  type BatchPublicationResult,
   type PublicationJob,
   type ReportPreview,
   type Shift,
@@ -13,8 +15,24 @@ import { PathField } from "./Fields";
 import { PaginatedList } from "./PaginatedList";
 
 type ReportTab = "preview" | "export" | "publish" | "jobs";
+type BatchResult = BatchPublicationResult & {
+  state: "pending" | "published" | "failed";
+};
 
-export function Reports({ shift }: { shift: Shift }) {
+function fileName(path: string): string {
+  const parts = path.split(/[\\/]/).filter(Boolean);
+  return parts[parts.length - 1] ?? path;
+}
+
+export function Reports({
+  shift,
+  active = true,
+  revision = 0,
+}: {
+  shift: Shift;
+  active?: boolean;
+  revision?: number;
+}) {
   const [tab, setTab] = useState<ReportTab>("preview");
   const [publishStep, setPublishStep] = useState<"folders" | "generate" | "existing">("folders");
   const [preview, setPreview] = useState<ReportPreview | null>(null);
@@ -23,59 +41,131 @@ export function Reports({ shift }: { shift: Shift }) {
   const [exportFolder, setExportFolder] = useState("");
   const [reportsFolder, setReportsFolder] = useState("");
   const [archiveFolder, setArchiveFolder] = useState("");
-  const [source, setSource] = useState("");
+  const [destinationMessage, setDestinationMessage] = useState("");
+  const [destinationError, setDestinationError] = useState("");
+  const [defaultsLoading, setDefaultsLoading] = useState(true);
+  const [selectedSources, setSelectedSources] = useState<string[]>([]);
+  const [batchResults, setBatchResults] = useState<BatchResult[]>([]);
+  const [pickerError, setPickerError] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
-  const requestedShift = useRef("");
+  const refreshVersion = useRef(0);
+  const reportQueue = useRef<Promise<void>>(Promise.resolve());
+  const pendingWork = useRef(0);
   const currentShift = useRef(shift);
   currentShift.current = shift;
 
-  async function refresh(target: Shift) {
+  function beginWork() {
+    pendingWork.current += 1;
     setBusy(true);
+  }
+
+  function endWork() {
+    pendingWork.current = Math.max(0, pendingWork.current - 1);
+    setBusy(pendingWork.current > 0);
+  }
+
+  function enqueueReportOperation<T>(operation: () => Promise<T>): Promise<T> {
+    const queued = reportQueue.current.then(operation, operation);
+    reportQueue.current = queued.then(
+      () => undefined,
+      () => undefined,
+    );
+    return queued;
+  }
+
+  async function refresh(target: Shift): Promise<boolean> {
+    const request = ++refreshVersion.current;
+    beginWork();
     setError("");
     setStatus("Loading report…");
     setPreview(null);
+    let loaded = false;
     try {
-      const [report, publicationJobs] = await Promise.allSettled([
-        api.refreshReport(target),
-        api.jobs(target),
-      ]);
-      if (report.status === "rejected") throw report.reason;
-      setPreview(report.value);
-      setStatus("Report preview ready.");
-      if (publicationJobs.status === "fulfilled")
-        setJobs(publicationJobs.value);
-      else
-        setError(
-          `Report loaded, but jobs could not be refreshed: ${errorText(publicationJobs.reason)}`,
-        );
-    } catch (err) {
-      setError(errorText(err));
-      setStatus("Could not load the report.");
+      await enqueueReportOperation(async () => {
+        // Skip a queued refresh if a newer shift, mutation or page entry superseded it.
+        if (request !== refreshVersion.current) return;
+        try {
+          const [report, publicationJobs] = await Promise.allSettled([
+            api.refreshReport(target),
+            api.jobs(target),
+          ]);
+          if (request !== refreshVersion.current) return;
+          if (report.status === "rejected") throw report.reason;
+          setPreview(report.value);
+          setStatus("Report preview ready.");
+          loaded = true;
+          if (publicationJobs.status === "fulfilled") {
+            setJobs(publicationJobs.value);
+          } else {
+            setError(
+              `Report loaded, but jobs could not be refreshed: ${errorText(publicationJobs.reason)}`,
+            );
+          }
+        } catch (err) {
+          if (request === refreshVersion.current) {
+            setError(errorText(err));
+            setStatus("Could not load the report.");
+          }
+        }
+      });
     } finally {
-      setBusy(false);
+      endWork();
     }
+    return loaded;
   }
+
   useEffect(() => {
-    const key = `${shift.date}/${shift.code}`;
-    if (!busy && requestedShift.current !== key) {
-      requestedShift.current = key;
-      void refresh(shift);
-    }
-  }, [shift.date, shift.code, busy]);
+    if (active) void refresh(shift);
+  }, [active, shift.date, shift.code, revision]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setDefaultsLoading(true);
+    setDestinationError("");
+    void api
+      .publicationDefaults()
+      .then((defaults) => {
+        if (cancelled) return;
+        setReportsFolder(defaults.reportsFolder ?? "");
+        setArchiveFolder(defaults.archiveFolder);
+        if (defaults.reportsFolder) {
+          setDestinationMessage("Shared Dropbox destination found automatically.");
+        } else {
+          setDestinationMessage(
+            "No shared Dropbox destination was found. Choose the Reports folder below.",
+          );
+          setDestinationError(defaults.discoveryError ?? "Choose a Reports folder to continue.");
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setDestinationMessage("Choose the shared Reports folder to continue.");
+        setDestinationError(errorText(err));
+      })
+      .finally(() => {
+        if (!cancelled) setDefaultsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function run(
     label: string,
     operation: (target: Shift) => Promise<string>,
   ) {
-    // Use the snapshot's shift, even if the selected shift changes during work.
+    // A disabled button can still receive an event before React commits the
+    // latest busy state. Do not let such a click queue behind a newer refresh.
+    if (pendingWork.current > 0) return;
+    // Report generation always uses the shift captured by its visible preview.
     const target = preview?.shift ?? currentShift.current;
-    setBusy(true);
+    beginWork();
     setError("");
     setStatus(label);
     try {
-      const result = await operation(target);
+      const result = await enqueueReportOperation(() => operation(target));
       setStatus(result);
       try {
         setJobs(await api.jobs(target));
@@ -85,17 +175,147 @@ export function Reports({ shift }: { shift: Shift }) {
         );
       }
     } catch (err) {
-      setError(errorText(err));
-      setStatus("Report operation could not finish.");
-      try {
-        setJobs(await api.jobs(target));
-      } catch {
-        /* Preserve the operation error. */
+      const message = errorText(err);
+      if (message.startsWith("The saved activities or handover notes have changed since this preview.")) {
+        setTab("preview");
+        setError("");
+        setStatus("Refreshing the report preview…");
+        const refreshed = await refresh(currentShift.current);
+        if (refreshed) {
+          setError("");
+          setStatus("The preview was refreshed. Review it, then retry the report action.");
+        }
+      } else {
+        setError(message);
+        setStatus("Report operation could not finish.");
+        try {
+          setJobs(await api.jobs(target));
+        } catch {
+          /* Preserve the operation error. */
+        }
       }
     } finally {
-      setBusy(false);
+      endWork();
     }
   }
+
+  async function chooseSources() {
+    setPickerError("");
+    try {
+      const paths = await open({
+        multiple: true,
+        filters: [{ name: "Dated Word reports", extensions: ["docx"] }],
+      });
+      const chosen = typeof paths === "string" ? [paths] : paths ?? [];
+      if (chosen.length) {
+        setSelectedSources((current) => [...new Set([...current, ...chosen])]);
+      }
+    } catch (err) {
+      setPickerError(`Could not open the file picker: ${errorText(err)}`);
+    }
+  }
+
+  function removeSource(path: string) {
+    setSelectedSources((current) => current.filter((item) => item !== path));
+  }
+
+  async function publishSelected() {
+    if (!selectedSources.length) return;
+    const sources = [...selectedSources];
+    const reports = reportsFolder.trim();
+    const archive = archiveFolder.trim();
+    beginWork();
+    setError("");
+    setStatus(`Publishing ${sources.length} Word report${sources.length === 1 ? "" : "s"}…`);
+    setBatchResults(
+      sources.map((source) => ({
+        source,
+        fileName: fileName(source),
+        jobId: null,
+        success: false,
+        detail: "Waiting for the publication result…",
+        state: "pending",
+      })),
+    );
+    try {
+      const results = await api.publishWordBatch(sources, reports, archive);
+      setBatchResults(
+        results.map((result) => ({
+          ...result,
+          state: result.success ? "published" : "failed",
+        })),
+      );
+      const published = results.filter((result) => result.success).length;
+      setStatus(
+        `Finished publishing: ${published} of ${results.length} report${results.length === 1 ? "" : "s"} completed.`,
+      );
+      try {
+        setJobs(await api.jobs(currentShift.current));
+      } catch (err) {
+        setError(`Publication finished, but the job queue could not be refreshed: ${errorText(err)}`);
+      }
+    } catch (err) {
+      const message = errorText(err);
+      setBatchResults(
+        sources.map((source) => ({
+          source,
+          fileName: fileName(source),
+          jobId: null,
+          success: false,
+          detail: message,
+          state: "failed",
+        })),
+      );
+      setError(message);
+      setStatus("Could not publish the selected reports.");
+      try {
+        setJobs(await api.jobs(currentShift.current));
+      } catch {
+        /* Preserve the batch error. */
+      }
+    } finally {
+      endWork();
+    }
+  }
+
+  function updateBatchResult(index: number, update: Partial<BatchResult>) {
+    setBatchResults((current) =>
+      current.map((result, resultIndex) =>
+        resultIndex === index ? { ...result, ...update } : result,
+      ),
+    );
+  }
+
+  async function retryBatchResult(index: number) {
+    const result = batchResults[index];
+    if (result?.jobId == null) return;
+    beginWork();
+    updateBatchResult(index, { state: "pending", detail: "Retrying publication…" });
+    try {
+      const detail = await api.retryJob(currentShift.current, result.jobId);
+      updateBatchResult(index, { state: "published", success: true, detail });
+      setStatus(`${result.fileName} was published successfully.`);
+      setError("");
+      try {
+        setJobs(await api.jobs(currentShift.current));
+      } catch (err) {
+        setError(`Report was published, but jobs could not be refreshed: ${errorText(err)}`);
+      }
+    } catch (err) {
+      const message = errorText(err);
+      updateBatchResult(index, { state: "failed", success: false, detail: message });
+      setError(message);
+      setStatus(`Retry failed for ${result.fileName}.`);
+      try {
+        setJobs(await api.jobs(currentShift.current));
+      } catch {
+        /* Preserve the retry error. */
+      }
+    } finally {
+      endWork();
+    }
+  }
+
   const snapshotReady = Boolean(
     preview && sameShift(preview.shift, shift) && preview.canGenerate,
   );
@@ -104,6 +324,7 @@ export function Reports({ shift }: { shift: Shift }) {
       jobFilter === "all" ||
       (jobFilter === "complete" ? !job.canRetry : job.canRetry),
   );
+
   return (
     <>
       <header className="page-heading">
@@ -111,14 +332,7 @@ export function Reports({ shift }: { shift: Shift }) {
           <h1>Reports</h1>
           <p>Review, export and publish shift reports.</p>
         </div>
-        <button
-          className="button"
-          onClick={() => {
-            requestedShift.current = `${shift.date}/${shift.code}`;
-            void refresh(shift);
-          }}
-          disabled={busy}
-        >
+        <button className="button" onClick={() => void refresh(shift)} disabled={busy}>
           <RefreshCw size={16} /> Refresh
         </button>
       </header>
@@ -183,36 +397,95 @@ export function Reports({ shift }: { shift: Shift }) {
             <div className="publish-steps" role="tablist" aria-label="Publish sections">
               <button role="tab" aria-selected={publishStep === "folders"} onClick={() => setPublishStep("folders")}>Folders</button>
               <button role="tab" aria-selected={publishStep === "generate"} onClick={() => setPublishStep("generate")}>Generate</button>
-              <button role="tab" aria-selected={publishStep === "existing"} onClick={() => setPublishStep("existing")}>Existing Word</button>
+              <button role="tab" aria-selected={publishStep === "existing"} onClick={() => setPublishStep("existing")}>Bulk Word</button>
             </div>
             {publishStep === "folders" ? (
               <div className="publish-fields">
-                <PathField label="Reports folder" value={reportsFolder} onChange={setReportsFolder} />
-                <PathField label="Archive folder" value={archiveFolder} onChange={setArchiveFolder} />
+                {destinationMessage && <p className="destination-message">{destinationMessage}</p>}
+                {destinationError && <p className="form-error" role="status">{destinationError}</p>}
+                <PathField
+                  label="Shared Reports folder"
+                  value={reportsFolder}
+                  onChange={(value) => {
+                    setReportsFolder(value);
+                    if (value.trim()) {
+                      setDestinationError("");
+                      setDestinationMessage("Using the selected Reports folder.");
+                    }
+                  }}
+                />
+                <PathField label="Word archive folder" value={archiveFolder} onChange={setArchiveFolder} />
+                {defaultsLoading && <p className="muted-note">Loading publication folders…</p>}
+                <p className="muted-note">Word originals are archived locally by default. The Dropbox folder receives published PDFs.</p>
               </div>
             ) : publishStep === "generate" ? (
               <div className="publish-fields">
                 <div className="publish-action">
                   <div>
-                    <strong>Generate & publish</strong>
-                    <p>Generate a report from the current preview and publish it.</p>
+                    <strong>Generate &amp; publish</strong>
+                    <p>Generate a report from the refreshed preview and publish its PDF.</p>
                   </div>
                   <button className="button primary" disabled={busy || !snapshotReady || !reportsFolder.trim() || !archiveFolder.trim()}
                     onClick={() => void run("Generating and publishing…", (target) => api.generateAndPublish(target, reportsFolder, archiveFolder))}>
-                    <Send size={16} /> Generate & publish
+                    <Send size={16} /> Generate &amp; publish
                   </button>
                 </div>
+                {(!reportsFolder.trim() || !archiveFolder.trim()) && <p className="form-error">Choose both folders before publishing.</p>}
               </div>
             ) : (
-              <div className="publish-fields">
-                <PathField label="Existing Word report" value={source} onChange={setSource} directory={false} />
-                <div className="publish-action">
-                  <div><strong>Publish Word</strong><p>Publish an existing report and retain the original file.</p></div>
-                  <button className="button" disabled={busy || !source.trim() || !reportsFolder.trim() || !archiveFolder.trim()}
-                    onClick={() => void run("Publishing Word report…", (target) => api.publishWord(target, source, reportsFolder, archiveFolder))}>
-                    Publish Word
+              <div className="publish-fields bulk-publish">
+                <div className="bulk-pick-row">
+                  <div>
+                    <strong>Publish dated Word reports</strong>
+                    <p>Select one or more <code>YYYYMMDDn.docx</code> files. They publish in parallel; originals stay in place.</p>
+                  </div>
+                  <button type="button" className="button" onClick={() => void chooseSources()} disabled={busy}>
+                    <FilePlus2 size={16} /> Choose files
                   </button>
                 </div>
+                {pickerError && <p className="form-error" role="alert">{pickerError}</p>}
+                {selectedSources.length ? (
+                  <ul className="selected-reports" aria-label="Selected Word reports">
+                    {selectedSources.map((source) => (
+                      <li key={source}>
+                        <span title={source}>{fileName(source)}</span>
+                        <button type="button" className="icon-button" aria-label={`Remove ${fileName(source)}`} onClick={() => removeSource(source)} disabled={busy}>
+                          <X size={16} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="muted-note">No Word reports selected.</p>
+                )}
+                <div className="bulk-submit-row">
+                  <span>{selectedSources.length} selected</span>
+                  <button className="button primary" onClick={() => void publishSelected()} disabled={busy || !selectedSources.length || !reportsFolder.trim() || !archiveFolder.trim()}>
+                    <Send size={16} /> Publish selected
+                  </button>
+                </div>
+                {(!reportsFolder.trim() || !archiveFolder.trim()) && <p className="form-error">Choose both destination folders in the Folders section.</p>}
+                {batchResults.length > 0 && (
+                  <section className="batch-outcomes" aria-label="Per-file publication outcomes">
+                    <h3>Publication results</h3>
+                    <ul>
+                      {batchResults.map((result, index) => (
+                        <li key={`${result.source}/${result.jobId ?? index}`} className={`batch-outcome ${result.state}`}>
+                          <div>
+                            <strong title={result.source}>{result.fileName}</strong>
+                            <p>{result.detail}</p>
+                            {result.jobId !== null && <small>Queue job #{result.jobId}</small>}
+                          </div>
+                          {!result.success && result.jobId !== null && (
+                            <button type="button" className="button small" onClick={() => void retryBatchResult(index)} disabled={busy}>
+                              <RotateCw size={15} /> Retry
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
               </div>
             )}
           </section>

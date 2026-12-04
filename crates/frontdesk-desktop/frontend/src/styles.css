@@ -1532,6 +1532,120 @@ dialog {
   flex-direction: column;
   gap: 15px;
 }
+.destination-message,
+.muted-note {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.bulk-publish {
+  gap: 12px;
+}
+.bulk-pick-row,
+.bulk-submit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.bulk-pick-row strong,
+.batch-outcomes h3 {
+  font-size: 13px;
+}
+.bulk-pick-row p {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.bulk-submit-row {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.bulk-submit-row > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.selected-reports,
+.batch-outcomes ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+}
+.selected-reports {
+  max-height: 136px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.selected-reports li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 38px;
+  padding: 2px 7px 2px 11px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.selected-reports li:last-child {
+  border-bottom: 0;
+}
+.selected-reports li span,
+.batch-outcome strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.selected-reports .icon-button {
+  width: 28px;
+  height: 28px;
+}
+.batch-outcomes {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.batch-outcomes h3 {
+  margin-bottom: 7px;
+}
+.batch-outcomes ul {
+  max-height: 230px;
+  border-top: 1px solid var(--line);
+}
+.batch-outcome {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 3px;
+  border-bottom: 1px solid var(--line);
+}
+.batch-outcome > div {
+  min-width: 0;
+}
+.batch-outcome strong {
+  display: block;
+  font-size: 12px;
+}
+.batch-outcome p {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.batch-outcome small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.batch-outcome.failed p {
+  color: var(--danger);
+}
 @media (max-height: 620px) {
   .report-context {
     margin-bottom: 5px;
@@ -1572,6 +1686,12 @@ dialog {
   .publish-fields {
     gap: 8px;
   }
+  .selected-reports {
+    max-height: 92px;
+  }
+  .batch-outcomes ul {
+    max-height: 145px;
+  }
   .publish-action {
     padding-top: 0;
   }
@@ -1593,6 +1713,12 @@ dialog {
   }
   .publish-action > div {
     display: none;
+  }
+  .bulk-pick-row {
+    align-items: flex-start;
+  }
+  .bulk-pick-row > div {
+    min-width: 0;
   }
 }
 

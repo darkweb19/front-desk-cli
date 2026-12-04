@@ -50,10 +50,12 @@ pub(crate) fn run(quick_capture: bool) -> Result<(), Box<dyn Error>> {
             crate::commands::mutations::delete_template,
             crate::commands::reports::refresh_report,
             crate::commands::reports::list_publication_jobs,
+            crate::commands::reports::get_publication_defaults,
             crate::commands::reports::export_word_report,
             crate::commands::reports::export_pdf_report,
             crate::commands::reports::generate_and_publish_report,
             crate::commands::reports::publish_word_report,
+            crate::commands::reports::publish_word_batch,
             crate::commands::reports::retry_publication_job,
             crate::commands::history::search_history,
             crate::commands::history::get_history_detail

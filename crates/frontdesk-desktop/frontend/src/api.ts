@@ -40,6 +40,18 @@ export interface PublicationJob {
   stage: string;
   canRetry?: boolean;
 }
+export interface PublicationDefaults {
+  reportsFolder: string | null;
+  archiveFolder: string;
+  discoveryError: string | null;
+}
+export interface BatchPublicationResult {
+  source: string;
+  fileName: string;
+  jobId: number | null;
+  success: boolean;
+  detail: string;
+}
 export interface HistoryRow {
   shift: Shift;
   activityCount: number;
@@ -122,6 +134,8 @@ export const api = {
     invoke<ReportPreview>("refresh_report", { shift }),
   jobs: (shift: Shift) =>
     invoke<PublicationJob[]>("list_publication_jobs", { shift }),
+  publicationDefaults: () =>
+    invoke<PublicationDefaults>("get_publication_defaults"),
   exportWord: (shift: Shift, directory: string) =>
     invoke<string>("export_word_report", { shift, directory }),
   exportPdf: (shift: Shift, directory: string) =>
@@ -135,6 +149,12 @@ export const api = {
     archive: string,
   ) =>
     invoke<string>("publish_word_report", { shift, source, reports, archive }),
+  publishWordBatch: (sources: string[], reports: string, archive: string) =>
+    invoke<BatchPublicationResult[]>("publish_word_batch", {
+      sources,
+      reports,
+      archive,
+    }),
   retryJob: (shift: Shift, id: number) =>
     invoke<string>("retry_publication_job", { shift, id }),
   searchHistory: (filters: HistoryFilters, offset: number) =>
