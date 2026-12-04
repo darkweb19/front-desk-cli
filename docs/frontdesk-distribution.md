@@ -1,6 +1,6 @@
 # FrontDesk packages
 
-Follow the [FrontDesk download link in the README](../README.md#download-and-install-frontdesk) and choose the package for your operating system and CPU. Every package has a matching SHA-256 file.
+Follow the [FrontDesk download link in the README](https://github.com/darkweb19/front-desk-cli#download-and-install-frontdesk) and choose the package for your operating system and CPU. Every package has a matching SHA-256 file.
 
 | Platform | Native installer | Portable package |
 | --- | --- | --- |
