@@ -1,6 +1,6 @@
 # Generated reports (the embedded source template remains tracked)
 *.docx
-!/legacy/tm/Templates.docx
+!/legacy/tm/internal/template/Templates.docx
 
 # Local build and temporary files
 /tm

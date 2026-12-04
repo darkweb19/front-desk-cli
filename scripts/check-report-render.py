@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 
-TEMPLATE = Path(__file__).resolve().parents[1] / "legacy" / "tm" / "Templates.docx"
+TEMPLATE = Path(__file__).resolve().parents[1] / "legacy" / "tm" / "internal" / "template" / "Templates.docx"
 
 
 def run(args, *, env=None):

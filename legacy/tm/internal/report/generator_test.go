@@ -278,7 +278,7 @@ func TestGenerateReplacesExistingReportWithoutTemporaryArtifacts(t *testing.T) {
 
 func readProjectTemplate(t *testing.T) []byte {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "..", "Templates.docx"))
+	data, err := os.ReadFile(filepath.Join("..", "template", "Templates.docx"))
 	if err != nil {
 		t.Fatalf("read template: %v", err)
 	}
