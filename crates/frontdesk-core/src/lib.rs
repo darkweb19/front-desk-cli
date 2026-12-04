@@ -1,3 +1,5 @@
+pub mod bulk;
+mod dropbox;
 pub mod file_install;
 pub mod history;
 mod legacy;
