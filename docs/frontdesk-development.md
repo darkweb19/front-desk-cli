@@ -81,7 +81,7 @@ cargo run --locked -p frontdesk-cli -- --generate /path/to/exports
 cargo run --locked -p frontdesk-cli -- --generate-pdf /path/to/exports
 ```
 
-Word export uses the tracked template and allows at most 24 activities. Generation retains the saved shift. The preview shows the report's data, and this slice uses the template's weather fallback. PDF export and publication require LibreOffice. Set `FRONTDESK_SOFFICE` to the executable path to override discovery.
+Word export uses the tracked template and allows at most 24 activities. Generation retains the saved shift. The preview includes saved activities, handover notes and the current Toronto observation when available. The same observation is used for the generated document. PDF export and publication require LibreOffice. Set `FRONTDESK_SOFFICE` to the executable path to override discovery.
 
 Use an existing daily reports root and an archive path. The publisher creates the year and month folders under the reports root. It publishes validated PDFs and archives Word copies without replacing existing files.
 
@@ -97,7 +97,7 @@ cargo run --locked -p frontdesk-cli -- --publication-jobs
 cargo run --locked -p frontdesk-cli -- --retry-publication 1
 ```
 
-A published job with a pending archive retries only the archive. An existing destination blocks duplicate publication. The initial queue runs one job at a time and retains staged copies in its local publication directory. Validate hard-link support on the actual destination filesystems before use. Batch intake, directory monitoring, file pickers, and live weather lookup remain follow-up work.
+A published job with a pending archive retries only the archive. An existing destination blocks duplicate publication. Bulk publication stages Word inputs in the local queue and uses bounded parallel workers with separate LibreOffice profiles. Each file has an independent result and retry state.
 
 ## Search shift history
 
@@ -144,7 +144,7 @@ Use `--soffice` to supply the executable if it is outside PATH. The blank templa
 
 ## Publishing filesystem proof
 
-The Rust tests exercise legacy folder creation, a missing configured root, and simultaneous attempts to install the same destination name. The proof installs a fully written file using a same-directory hard link. The destination filesystem must support that operation. Test real destination filesystems before deployment. The publication queue validates PDFs and snapshots the Word original before conversion. Its archive copy can use a different volume.
+The Rust tests exercise legacy folder creation, a missing configured root, and simultaneous attempts to install the same destination name. The installer stages a complete file on the destination volume and persists it without replacing an existing name. Test real destination filesystems before deployment. The publication queue validates PDFs and snapshots the Word original before conversion. Its archive copy can use a different volume.
 
 To build native installers and verified portable packages, see the [distribution guide](frontdesk-distribution.md).
 

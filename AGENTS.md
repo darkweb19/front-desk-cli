@@ -13,14 +13,14 @@
 - Every desktop activity, note, and template mutation carries the `ShiftKey` from the displayed view. Do not resolve the active shift again after an async UI boundary. A CLI selection change or date rollover must not move a pending edit or save to another shift.
 - A selected shift persists across restarts. `follow_today` clears that selection and uses the current America/Toronto date with default shift code 2. Keep date and code validation in the core.
 - Preserve user data on failures. Never retry a mutation that has already committed just because its follow-up view refresh failed. Return a committed result with a warning so the UI clears its saved draft and asks for a reload.
-- Report actions use the snapshot produced by the latest explicit refresh. A refresh failure must make an older snapshot unavailable for export or publication.
+- Report actions use the snapshot produced by the latest successful preview refresh. A refresh failure must make an older snapshot unavailable for export or publication.
 - Keep SQLite and file I/O, LibreOffice conversion, report export, and publication on Rust blocking workers. Do not block the webview event loop with these operations.
 - Keep SQLite schema changes migratable. Desktop and Rust CLI share the same per-user database and publication queue. `FRONTDESK_DATA_DIR`, when set, must be an absolute directory and is intended for isolated runs.
 - Legacy Go JSON import is opt-in. Preview before importing, leave source files intact, and preserve the canonical-source idempotency check.
 - Do not replace published files. Preserve publication job stages and retry behavior so recovery resumes from the recorded stage.
 - Keep shift dates and user-entered clock times in `America/Toronto`. Require an explicit-offset RFC 3339 timestamp for overnight dates or ambiguous daylight-saving times. Reject nonexistent local times.
 - Preserve the Word template contract and its 24-activity limit. Validate the template and generated documents before installation, retain existing files on errors, and clean temporary output after failures.
-- The Rust report preview currently uses the template's “Weather unavailable” fallback. Keep live weather behavior scoped to the legacy Go CLI unless a task explicitly changes it.
+- Use current Toronto weather in generated reports. Keep preview and exported observations consistent and preserve offline export with the “Weather unavailable” fallback.
 - Keep Tauri permissions local and minimal. The desktop uses native dialogs and the log plugin. Do not add shell, broad filesystem, or remote-access permissions without an explicit requirement.
 - Keep production Windows builds on the GUI subsystem with no console window. Preserve captured `--help` and `--version` output for package checks.
 - Do not log or fixture real personal, client, or site data. Keep user-facing errors actionable without logging activity, note, or template text.
