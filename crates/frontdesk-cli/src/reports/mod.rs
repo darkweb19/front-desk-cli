@@ -1,31 +1,38 @@
-use std::error::Error;
+use crate::Result;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use frontdesk_core::publication::PublicationQueue;
-use frontdesk_core::reporting::{ReportSnapshot, WEATHER_UNAVAILABLE};
+use frontdesk_core::reporting::ReportSnapshot;
 use frontdesk_core::{ShiftLog, default_database_path};
 
-use crate::path_args::Phase3Command;
+mod args;
+mod batch;
 
-type Result<T = ()> = std::result::Result<T, Box<dyn Error>>;
+use args::ReportCommand;
+pub(crate) use args::parse;
 
-pub(crate) fn run(command: Phase3Command, output: &mut dyn Write) -> Result {
+pub(crate) fn run(command: ReportCommand, output: &mut dyn Write) -> Result {
     match command {
-        Phase3Command::ReportPreview => preview(output),
-        Phase3Command::Generate(directory) => generate(directory, false, output),
-        Phase3Command::GeneratePdf(directory) => generate(directory, true, output),
-        Phase3Command::PublishWord {
+        ReportCommand::ReportPreview => preview(output),
+        ReportCommand::Generate(directory) => generate(directory, false, output),
+        ReportCommand::GeneratePdf(directory) => generate(directory, true, output),
+        ReportCommand::PublishBatch {
+            report_root,
+            archive_root,
+            sources,
+        } => batch::publish(&report_root, &archive_root, &sources, output),
+        ReportCommand::PublishWord {
             source,
             report_root,
             archive_root,
         } => publish_word(&source, &report_root, &archive_root, output),
-        Phase3Command::GenerateAndPublish {
+        ReportCommand::GenerateAndPublish {
             report_root,
             archive_root,
         } => generate_and_publish(&report_root, &archive_root, output),
-        Phase3Command::RetryPublication(id) => retry_publication(&id, output),
-        Phase3Command::PublicationJobs => publication_jobs(output),
+        ReportCommand::RetryPublication(id) => retry_publication(&id, output),
+        ReportCommand::PublicationJobs => publication_jobs(output),
     }
 }
 
@@ -57,7 +64,7 @@ fn preview(output: &mut dyn Write) -> Result {
             writeln!(output, "  {}", note.message)?;
         }
     }
-    writeln!(output, "Weather: {WEATHER_UNAVAILABLE}")?;
+    writeln!(output, "Weather: {}", snapshot.weather)?;
     Ok(())
 }
 

@@ -19,20 +19,22 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
-          cache-dependency-path: go.sum
+          go-version-file: legacy/tm/go.mod
+          cache-dependency-path: legacy/tm/go.sum
 
       - name: Verify
+        working-directory: legacy/tm
         run: |
           go test ./...
           go vet ./...
 
       - name: Build release binaries
+        working-directory: legacy/tm
         env:
           VERSION: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          mkdir -p dist
+          mkdir -p ../../dist
 
           for target in \
             windows/amd64 \
@@ -43,13 +45,13 @@ jobs:
           do
             goos="${target%/*}"
             goarch="${target#*/}"
-            output="dist/tm_${goos}_${goarch}"
+            output="../../dist/tm_${goos}_${goarch}"
             if [ "$goos" = "windows" ]; then
               output="${output}.exe"
             fi
 
             CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
-              go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o "$output" .
+              go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o "$output" ./cmd/tm
           done
 
       - name: Create checksums

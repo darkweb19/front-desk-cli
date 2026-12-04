@@ -588,12 +588,12 @@ mod tests {
     }
 
     #[test]
-    fn v3_database_is_read_without_schema_changes() {
+    fn current_database_schema_version_is_readable() {
         let (_directory, log) = log();
         let version: i64 = log
             .connection
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 3);
+        assert_eq!(version, 4);
     }
 }

@@ -2,7 +2,7 @@ use rusqlite::{Connection, TransactionBehavior};
 
 use crate::Error;
 
-const CURRENT_VERSION: i64 = 3;
+const CURRENT_VERSION: i64 = 4;
 
 pub(super) fn migrate(connection: &mut Connection) -> Result<(), Error> {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -24,10 +24,16 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<(), Error> {
                 )?;
             }
             transaction.execute_batch(PUBLICATION_SCHEMA)?;
+            transaction.execute_batch(PUBLICATION_CLAIMS_SCHEMA)?;
             transaction.pragma_update(None, "user_version", CURRENT_VERSION)?;
         }
         2 => {
             transaction.execute_batch(PUBLICATION_SCHEMA)?;
+            transaction.execute_batch(PUBLICATION_CLAIMS_SCHEMA)?;
+            transaction.pragma_update(None, "user_version", CURRENT_VERSION)?;
+        }
+        3 => {
+            transaction.execute_batch(PUBLICATION_CLAIMS_SCHEMA)?;
             transaction.pragma_update(None, "user_version", CURRENT_VERSION)?;
         }
         CURRENT_VERSION => {}
@@ -82,5 +88,16 @@ CREATE TABLE publication_job (
     archive_root BLOB NOT NULL,
     stage INTEGER NOT NULL CHECK (stage BETWEEN 0 AND 3),
     archive_name TEXT
+) STRICT;
+";
+
+// Claims tie an in-progress installation to one job across retries. Distinct
+// roots are stored in native path units just like the publication journal.
+const PUBLICATION_CLAIMS_SCHEMA: &str = "
+CREATE TABLE publication_claim (
+    kind INTEGER NOT NULL CHECK (kind IN (0, 1)),
+    path BLOB NOT NULL,
+    job_id INTEGER NOT NULL REFERENCES publication_job(id),
+    PRIMARY KEY (kind, path)
 ) STRICT;
 ";

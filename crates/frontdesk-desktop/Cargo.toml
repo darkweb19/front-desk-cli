@@ -12,6 +12,9 @@ custom-protocol = ["tauri/custom-protocol"]
 frontdesk-core.workspace = true
 log.workspace = true
 serde.workspace = true
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true
 tauri-plugin-log.workspace = true
@@ -20,4 +23,4 @@ tauri-plugin-log.workspace = true
 tauri-build.workspace = true
 
 [dev-dependencies]
-tempfile = "3"
+zip = { version = "2.4.2", default-features = false, features = ["deflate"] }

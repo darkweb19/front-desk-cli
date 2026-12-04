@@ -5,11 +5,12 @@ interface ModalProps {
   title: string;
   children: ReactNode;
   onClose: () => void;
+  className?: string;
 }
 
 // The native dialog contains focus. Restore the opener explicitly after React
 // removes the dialog, since removal does not consistently restore it itself.
-export function Modal({ title, children, onClose }: ModalProps) {
+export function Modal({ title, children, onClose, className }: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -25,6 +26,7 @@ export function Modal({ title, children, onClose }: ModalProps) {
   return (
     <dialog
       ref={ref}
+      className={className}
       aria-labelledby="dialog-title"
       onCancel={(event) => {
         event.preventDefault();

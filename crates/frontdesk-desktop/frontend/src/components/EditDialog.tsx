@@ -34,58 +34,61 @@ export function EditDialog({
     <Modal
       title={`Edit ${target.kind === "note" ? "handover note" : target.kind}`}
       onClose={onClose}
+      className="fixed-actions-dialog"
     >
-      <form className="modal-form" onSubmit={submit}>
-        {target.kind === "template" && (
+      <form className="modal-form fixed-actions-form" onSubmit={submit}>
+        <div className="modal-fields">
+          {target.kind === "template" && (
+            <label className="field">
+              <span>Template name</span>
+              <input
+                autoFocus
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </label>
+          )}
           <label className="field">
-            <span>Template name</span>
-            <input
-              autoFocus
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-            />
-          </label>
-        )}
-        <label className="field">
-          <span>
-            {target.kind === "template"
-              ? "Activity text"
-              : target.kind === "note"
-                ? "Handover note"
-                : "Activity"}
-          </span>
-          <textarea
-            aria-label={
-              target.kind === "template"
+            <span>
+              {target.kind === "template"
                 ? "Activity text"
                 : target.kind === "note"
                   ? "Handover note"
-                  : "Activity"
-            }
-            autoFocus={target.kind !== "template"}
-            rows={3}
-            value={message}
-            onChange={(event) => setMessage(event.target.value)}
-          />
-        </label>
-        {target.kind === "activity" && (
-          <label className="field">
-            <span>
-              Change time <span className="field-hint">(optional)</span>
+                  : "Activity"}
             </span>
-            <input
-              value={time}
-              onChange={(event) => setTime(event.target.value)}
-              placeholder="Leave blank to keep the current time"
+            <textarea
+              aria-label={
+                target.kind === "template"
+                  ? "Activity text"
+                  : target.kind === "note"
+                    ? "Handover note"
+                    : "Activity"
+              }
+              autoFocus={target.kind !== "template"}
+              rows={3}
+              value={message}
+              onChange={(event) => setMessage(event.target.value)}
             />
-            <small>Use HH:MM or a date and time with an offset.</small>
           </label>
-        )}
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
+          {target.kind === "activity" && (
+            <label className="field">
+              <span>
+                Change time <span className="field-hint">(optional)</span>
+              </span>
+              <input
+                value={time}
+                onChange={(event) => setTime(event.target.value)}
+                placeholder="Leave blank to keep the current time"
+              />
+              <small>Use HH:MM or a date and time with an offset.</small>
+            </label>
+          )}
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
         <div className="modal-actions">
           <button
             type="button"
@@ -130,15 +133,18 @@ export function DeleteDialog({
     <Modal
       title={`Delete ${target.kind === "note" ? "handover note" : target.kind}?`}
       onClose={onClose}
+      className="fixed-actions-dialog"
     >
-      <div className="modal-form">
-        <p>This will permanently delete:</p>
-        <blockquote>{label}</blockquote>
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
+      <div className="modal-form fixed-actions-form">
+        <div className="modal-fields">
+          <p>This will permanently delete:</p>
+          <blockquote>{label}</blockquote>
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
         <div className="modal-actions">
           <button
             className="button"

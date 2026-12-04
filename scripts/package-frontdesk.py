@@ -65,6 +65,22 @@ def native_target(expected):
     return host[1]
 
 
+def validate_build_revision(revision):
+    if revision is None:
+        return
+    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise RuntimeError("FRONTDESK_BUILD_REVISION must be a full lowercase Git commit SHA.")
+    if capture(["git", "rev-parse", "HEAD"]) != revision:
+        raise RuntimeError("FRONTDESK_BUILD_REVISION does not match the checked-out commit.")
+    if capture(["git", "status", "--porcelain", "--untracked-files=all"]):
+        raise RuntimeError("A build with FRONTDESK_BUILD_REVISION requires a clean checkout.")
+
+
+def native_installer_name(target):
+    suffix = {"linux": ".deb", "macos": ".dmg", "windows": "-setup.exe"}[TARGETS[target]]
+    return f"frontdesk-{target}{suffix}"
+
+
 def package_version(metadata):
     versions = {
         package["name"]: package["version"] for package in metadata["packages"]
@@ -213,7 +229,13 @@ def unpack_archive(path, output, members, platform):
                         destination.chmod(mode)
 
 
-def verify_package(package, cli_path, desktop_path, version, work, check_pdf):
+def verify_desktop_revision(desktop, work, env, revision):
+    expected = revision if revision is not None else "unknown"
+    if capture([desktop, "--build-revision"], cwd=work, env=env) != expected:
+        raise RuntimeError(f"The packaged desktop does not report build revision {expected}.")
+
+
+def verify_package(package, cli_path, desktop_path, version, work, check_pdf, revision):
     data = work / "data"
     report_dir = work / "reports"
     report_dir.mkdir()
@@ -230,6 +252,7 @@ def verify_package(package, cli_path, desktop_path, version, work, check_pdf):
             os.name == "nt" and name == DESKTOP and not reported_version
         ):
             raise RuntimeError(f"The packaged {name} does not match version {version}.")
+    verify_desktop_revision(desktop, work, env, revision)
 
     capture([cli, "--shift", "2026-08-15", "2"], cwd=work, env=env)
     capture([cli, "--add-at", "18:30", SAMPLE_ACTIVITY], cwd=work, env=env)
@@ -256,7 +279,16 @@ def verify_publication(cli, report, work, env):
     archive = work / "archive"
     reports.mkdir()
     original = report.read_bytes()
-    capture([cli, "--publish-word", report, reports, archive], cwd=work, env=env)
+    capture([cli, "--shift", "2027-01-01", "1"], cwd=work, env=env)
+    capture([cli, "--add-at", "08:00", "Opened January shift"], cwd=work, env=env)
+    capture([cli, "--note", "January handoff"], cwd=work, env=env)
+    capture([cli, "--generate", report.parent], cwd=work, env=env)
+    january = report.parent / "202701011.docx"
+    capture([cli, "--publish-batch", reports, archive, report, january], cwd=work, env=env)
+    january_pdf = reports / "2027 Shift Reports" / "SHIFT REPORT - JANUARY 2027" / "202701011.pdf"
+    require_text(pdf_text(january_pdf, work, env), "January PDF", "Opened January shift", "January handoff")
+    if (archive / "202701" / january.name).read_bytes() != january.read_bytes():
+        raise RuntimeError("The January archive differs from its source.")
     published = reports / "2026 Shift Reports" / "SHIFT REPORT - AUGUST 2026" / f"{SAMPLE_REPORT}.pdf"
     require_text(pdf_text(published, work, env), "published PDF", SAMPLE_ACTIVITY, SAMPLE_NOTE)
     archived = archive / "202608" / report.name
@@ -342,6 +374,8 @@ def stage_artifact(source, stage, name):
 
 
 def package(args):
+    revision = os.environ.get("FRONTDESK_BUILD_REVISION")
+    validate_build_revision(revision)
     target = native_target(args.target)
     platform = TARGETS[target]
     metadata = json.loads(capture(["cargo", "metadata", "--locked", "--no-deps", "--format-version", "1"]))
@@ -355,8 +389,7 @@ def package(args):
     suffix = ".tar.gz" if platform == "linux" else ".zip"
     archive_name = name + suffix
     native_source = native_artifact(target_dir / target / "release/bundle", platform)
-    native_suffix = {"linux": ".deb", "macos": ".dmg", "windows": "-setup.exe"}[platform]
-    native_name = name + native_suffix
+    native_name = native_installer_name(target)
     binaries = target_dir / target / "release"
     members, cli, desktop = bundle_members(binaries, platform, version, name)
 
@@ -366,7 +399,7 @@ def package(args):
         write_archive(archive, members, platform)
         extracted = stage / "unpacked"
         unpack_archive(archive, extracted, members, platform)
-        verify_package(extracted / name, cli, desktop, version, stage, args.check_pdf)
+        verify_package(extracted / name, cli, desktop, version, stage, args.check_pdf, revision)
         portable_digest = digest_file(archive)
         checksum = stage / f"{archive_name}.sha256"
         checksum.write_bytes(f"{portable_digest}  {archive_name}\n".encode("ascii"))

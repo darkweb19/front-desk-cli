@@ -5,6 +5,7 @@ import {
   errorText,
   sameShift,
   type Activity,
+  type AppInfo,
   type MutationResult,
   type Note,
   type Shift,
@@ -23,6 +24,7 @@ import { History } from "./components/History";
 import { Reports } from "./components/Reports";
 import { Sidebar, type Page } from "./components/Sidebar";
 import { Modal } from "./components/Modal";
+import { About } from "./components/About";
 
 const pages: Page[] = [
   "activity",
@@ -33,11 +35,9 @@ const pages: Page[] = [
 ];
 
 export default function App() {
-  const [info, setInfo] = useState<{
-    version: string;
-    quickCapture: boolean;
-  } | null>(null);
+  const [info, setInfo] = useState<AppInfo | null>(null);
   const [page, setPage] = useState<Page>("activity");
+  const [activityPane, setActivityPane] = useState<"compose" | "saved">("compose");
   const [dark, setDark] = useState(
     () => window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false,
   );
@@ -57,7 +57,9 @@ export default function App() {
   const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
   const [dialogError, setDialogError] = useState("");
   const [about, setAbout] = useState(false);
+  const [shiftPickerOpen, setShiftPickerOpen] = useState(false);
   const [reportsVisited, setReportsVisited] = useState(false);
+  const [reportRevision, setReportRevision] = useState(0);
   const [historyVisited, setHistoryVisited] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
@@ -127,7 +129,7 @@ export default function App() {
       })
       .catch((err) => {
         if (active) {
-          setInfo({ version: "", quickCapture: false });
+          setInfo({ version: "", buildRevision: null, quickCapture: false });
           setError(errorText(err));
         }
       });
@@ -216,6 +218,7 @@ export default function App() {
     try {
       const result = await operation(target);
       // A committed mutation is never retried just because refreshing failed.
+      setReportRevision((revision) => revision + 1);
       onSaved();
       if (result.view) {
         applyView(result.view);
@@ -303,6 +306,7 @@ export default function App() {
     }
     invalidateProbe();
     setDraft(template.message);
+    setActivityPane("compose");
     setError("");
     navigate("activity");
     window.setTimeout(() => inputRef.current?.focus(), 0);
@@ -320,9 +324,10 @@ export default function App() {
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (edit || deleting || about) return;
+      if (document.querySelector("dialog[open]")) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
+        setActivityPane("compose");
         navigate("activity");
         window.setTimeout(() => inputRef.current?.focus(), 0);
       } else if (
@@ -488,6 +493,13 @@ export default function App() {
             </button>
           </form>
           <button
+            type="button"
+            className="button small compact-shift-button"
+            onClick={() => setShiftPickerOpen(true)}
+          >
+            Change shift
+          </button>
+          <button
             className="icon-button about-button"
             aria-label="About FrontDesk"
             title="About FrontDesk"
@@ -500,8 +512,9 @@ export default function App() {
           {banner}
           {hasDraft && (
             <div className="draft-indicator">
-              <span /> Draft stays with {view?.label || "the selected shift"}.
-              Save or clear it to change shifts.
+              <span className="draft-dot" />
+              <span className="draft-full">Draft stays with {view?.label || "the selected shift"}. Save or clear it to change shifts.</span>
+              <span className="draft-compact">Unsaved draft · shift selection locked.</span>
             </div>
           )}
           {page === "activity" && (
@@ -515,8 +528,13 @@ export default function App() {
                   <span /> Shift log
                 </span>
               </header>
-              {capture}
+              <div className="compact-pane-tabs" aria-label="Activity views">
+                <button type="button" aria-pressed={activityPane === "compose"} onClick={() => setActivityPane("compose")}>Add activity</button>
+                <button type="button" aria-pressed={activityPane === "saved"} onClick={() => setActivityPane("saved")}>Timeline ({view?.activities.length ?? 0})</button>
+              </div>
+              <div className={activityPane !== "compose" ? "compact-pane-hidden" : ""}>{capture}</div>
               <ActivityTimeline
+                className={activityPane !== "saved" ? "compact-pane-hidden" : ""}
                 activities={view?.activities ?? []}
                 busy={busy || !ready}
                 onEdit={(row: Activity) => openEdit({ kind: "activity", row })}
@@ -586,12 +604,16 @@ export default function App() {
             />
           )}
           {reportsVisited && view && (
-            <div hidden={page !== "reports"}>
-              <Reports shift={view.shift} />
+            <div className="workspace-view" hidden={page !== "reports"}>
+              <Reports
+                shift={view.shift}
+                active={page === "reports"}
+                revision={reportRevision}
+              />
             </div>
           )}
           {historyVisited && (
-            <div hidden={page !== "history"}>
+            <div className="workspace-view" hidden={page !== "history"}>
               <History />
             </div>
           )}
@@ -608,6 +630,53 @@ export default function App() {
           </span>
         </footer>
       </div>
+      {shiftPickerOpen && (
+        <Modal title="Change shift" onClose={() => setShiftPickerOpen(false)}>
+          <form
+            className="modal-form shift-dialog"
+            onSubmit={(event) => {
+              selectShift(event);
+              if (/^\d$/.test(code) && date) setShiftPickerOpen(false);
+            }}
+          >
+            <label className="field">
+              <span>Shift date</span>
+              <input
+                type="date"
+                value={date}
+                onChange={(event) => {
+                  invalidateProbe();
+                  setDate(event.target.value);
+                }}
+                disabled={busy || hasDraft}
+              />
+            </label>
+            <label className="field">
+              <span>Shift code</span>
+              <input
+                value={code}
+                onChange={(event) => {
+                  invalidateProbe();
+                  setCode(event.target.value);
+                }}
+                inputMode="numeric"
+                maxLength={1}
+                disabled={busy || hasDraft}
+              />
+            </label>
+            {hasDraft && <p>Save or clear your draft before changing shifts.</p>}
+            <div className="modal-actions">
+              <button type="button" className="button" disabled={busy || hasDraft}
+                onClick={() => { setShiftPickerOpen(false); void changeShift(api.followToday); }}>
+                Today
+              </button>
+              <button className="button primary" disabled={busy || hasDraft || !date}>
+                Open shift
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
       {edit && (
         <EditDialog
           target={edit}
@@ -631,21 +700,12 @@ export default function App() {
         />
       )}
       {about && (
-        <Modal title="About FrontDesk" onClose={() => setAbout(false)}>
-          <div className="modal-form">
-            <p>FrontDesk {info.version}</p>
-            <p>Shift records are stored on this device.</p>
-            <div className="modal-actions">
-              <button
-                className="button"
-                autoFocus
-                onClick={() => setAbout(false)}
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </Modal>
+        <About
+          version={info.version}
+          revision={info.buildRevision}
+          hasUnsavedWork={busy || hasDraft}
+          onClose={() => setAbout(false)}
+        />
       )}
     </div>
   );

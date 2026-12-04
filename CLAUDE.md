@@ -2,16 +2,15 @@
 
 ## Project overview
 
-`tm` is a small Go CLI that records timestamped front-desk shift activities and generates a Word shift report from an embedded DOCX template.
+`tm` is a small Go CLI in the standalone `legacy/tm` module. It records timestamped front-desk shift activities and generates a Word shift report from the shared DOCX template.
 
 ## Folder structure and key files
 
-- `main.go`: executable entry point.
-- `app.go`: CLI argument handling and application orchestration.
-- `internal/entries/`: persisted activity model and JSON storage.
-- `internal/report/`: DOCX archive and XML report generation.
-- `internal/updater/`: CLI update support.
-- `Templates.docx`: embedded runtime report template.
+- `legacy/tm/cmd/tm/`: executable entry point, CLI argument handling and application orchestration.
+- `legacy/tm/internal/entries/`: persisted activity model and JSON storage.
+- `legacy/tm/internal/report/`: DOCX archive and XML report generation.
+- `legacy/tm/internal/template/Templates.docx`: shared runtime report template, also embedded by Rust.
+- `legacy/tm/internal/updater/`: CLI update support.
 - `install.sh` and `install.ps1`: installation scripts.
 - `*_test.go`: unit and integration-style tests.
 
@@ -26,8 +25,7 @@
 
 ## Build and deployment
 
-- Format: `gofmt -w (Get-ChildItem -Recurse -Filter *.go).FullName` on PowerShell, or the equivalent `gofmt` invocation on Unix.
-- Verify: `go test ./...`, `go vet ./...`, and `go build ./...`.
+- Run formatting and verification commands from `legacy/tm`: `gofmt -w (Get-ChildItem -Recurse -Filter *.go).FullName`, `go test ./...`, `go vet ./...`, and `go build ./...`.
 - Install locally with `install.sh` on Unix-like systems or `install.ps1` on Windows.
 - Reports are written to the current working directory as `YYYYMMDD2.docx`.
 

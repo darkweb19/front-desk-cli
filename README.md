@@ -6,30 +6,34 @@ FrontDesk is a local desktop app for recording shift activities, handover notes,
 
 ## Download and install FrontDesk
 
-Download the native installer or portable archive for your operating system and processor from [FrontDesk 0.1.1 on GitHub Releases](https://github.com/darkweb19/front-desk-cli/releases/tag/frontdesk-v0.1.1). Each download has a matching `.sha256` file.
+For the current stable build, download [FrontDesk 0.1.1](https://github.com/darkweb19/front-desk-cli/releases/tag/frontdesk-v0.1.1). It includes native installers and portable archives.
 
-| Operating system | Architecture | Native installer | Portable archive |
-| --- | --- | --- | --- |
-| Linux | x86-64 | `frontdesk-0.1.1-x86_64-unknown-linux-gnu.deb` | `frontdesk-0.1.1-x86_64-unknown-linux-gnu.tar.gz` |
-| Linux | ARM64 | `frontdesk-0.1.1-aarch64-unknown-linux-gnu.deb` | `frontdesk-0.1.1-aarch64-unknown-linux-gnu.tar.gz` |
-| macOS | Intel | `frontdesk-0.1.1-x86_64-apple-darwin.dmg` | `frontdesk-0.1.1-x86_64-apple-darwin.zip` |
-| macOS | Apple silicon | `frontdesk-0.1.1-aarch64-apple-darwin.dmg` | `frontdesk-0.1.1-aarch64-apple-darwin.zip` |
-| Windows | x86-64 | `frontdesk-0.1.1-x86_64-pc-windows-msvc-setup.exe` | `frontdesk-0.1.1-x86_64-pc-windows-msvc.zip` |
+For a commit-specific build, find the main commit you want to install and open its `desktop-main-<commit>` prerelease. Download the installer for your operating system and processor and its matching checksum. For a portable copy, open the successful **FrontDesk packages** Actions run for that commit, download the matching artifact, and extract it. [Desktop releases](https://github.com/darkweb19/front-desk-cli/releases) · [Package builds](https://github.com/darkweb19/front-desk-cli/actions/workflows/frontdesk-packages.yml)
+
+| Operating system | Architecture | Actions artifact | Native installer | Portable archive |
+| --- | --- | --- | --- | --- |
+| Linux | x86-64 | `frontdesk-x86_64-unknown-linux-gnu` | `frontdesk-x86_64-unknown-linux-gnu.deb` | `frontdesk-<version>-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux | ARM64 | `frontdesk-aarch64-unknown-linux-gnu` | `frontdesk-aarch64-unknown-linux-gnu.deb` | `frontdesk-<version>-aarch64-unknown-linux-gnu.tar.gz` |
+| macOS | Intel | `frontdesk-x86_64-apple-darwin` | `frontdesk-x86_64-apple-darwin.dmg` | `frontdesk-<version>-x86_64-apple-darwin.zip` |
+| macOS | Apple silicon | `frontdesk-aarch64-apple-darwin` | `frontdesk-aarch64-apple-darwin.dmg` | `frontdesk-<version>-aarch64-apple-darwin.zip` |
+| Windows | x86-64 | `frontdesk-x86_64-pc-windows-msvc` | `frontdesk-x86_64-pc-windows-msvc-setup.exe` | `frontdesk-<version>-x86_64-pc-windows-msvc.zip` |
+
+Each installer and portable archive has its own `.sha256` file. Portable archives include the package version in their names.
 
 Run the checksum command from the folder containing the downloaded package and checksum file.
 
 ```sh
 # Linux x86-64
-sha256sum -c frontdesk-0.1.1-x86_64-unknown-linux-gnu.deb.sha256
+sha256sum -c frontdesk-x86_64-unknown-linux-gnu.deb.sha256
 
 # macOS Apple silicon
-shasum -a 256 -c frontdesk-0.1.1-aarch64-apple-darwin.dmg.sha256
+shasum -a 256 -c frontdesk-aarch64-apple-darwin.dmg.sha256
 ```
 
 For other architectures, replace the filename with the matching installer from the table. On Windows x86-64, compare the hash with the first value in the matching checksum file.
 
 ```powershell
-$package = ".\frontdesk-0.1.1-x86_64-pc-windows-msvc-setup.exe"
+$package = ".\frontdesk-x86_64-pc-windows-msvc-setup.exe"
 $expected = (Get-Content -LiteralPath "$package.sha256").Split()[0]
 $actual = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($actual -ne $expected) { throw "SHA-256 mismatch" }
@@ -37,19 +41,27 @@ if ($actual -ne $expected) { throw "SHA-256 mismatch" }
 
 Install and launch FrontDesk using the steps for your operating system.
 
-- **Debian-based Linux x86-64.** Run `sudo apt install ./frontdesk-0.1.1-x86_64-unknown-linux-gnu.deb`. The app is added to the application menu.
-- **macOS Apple silicon.** Open `frontdesk-0.1.1-aarch64-apple-darwin.dmg` and drag `FrontDesk.app` into Applications, then open it from there.
-- **Windows x86-64.** Run `.\frontdesk-0.1.1-x86_64-pc-windows-msvc-setup.exe` in PowerShell, then open FrontDesk from Start.
+- **Debian-based Linux x86-64.** Run `sudo apt install ./frontdesk-x86_64-unknown-linux-gnu.deb`. The app is added to the application menu.
+- **macOS Apple silicon.** Open `frontdesk-aarch64-apple-darwin.dmg` and drag `FrontDesk.app` into Applications, then open it from there.
+- **Windows x86-64.** Run `.\frontdesk-x86_64-pc-windows-msvc-setup.exe` in PowerShell, then open FrontDesk from Start.
 
-Use the matching filenames from the table for Linux ARM64 and macOS Intel. Release builds are unsigned, and macOS builds are unnotarized. Gatekeeper may warn when launching the app. The [FrontDesk distribution guide](docs/frontdesk-distribution.md) covers upgrades and building an installer locally.
+Use the matching filenames from the table for Linux ARM64 and macOS Intel. The CI installers are unsigned. macOS builds have no notarization, so Gatekeeper may show a warning when launching the app. Public signing and notarization remain unconfigured. The [FrontDesk distribution guide](docs/frontdesk-distribution.md) covers upgrades and building an installer locally if the CI artifacts have expired.
 
 Portable packages contain the desktop app and the `frontdesk-cli` Rust command-line tool. Linux uses a `.tar.gz`. macOS and Windows use `.zip`. The macOS archive includes the actual `FrontDesk.app` bundle. Run `./frontdesk-cli --help` on Linux and macOS or `.\frontdesk-cli.exe --help` in PowerShell on Windows.
 
 LibreOffice is required for PDF export and publication. Word export uses the embedded template.
 
+## Update an installed copy
+
+Open **About FrontDesk → Check for updates**. FrontDesk compares its build revision with GitHub `main`, so it can find changes that share a version number. When the installer for that commit is ready, save your drafts, choose **Download and open installer**, and follow your operating system’s prompts. Reopen FrontDesk from the application menu after installation. Your shift records stay in the application-data folder.
+
+For an older installation that lacks this button, install the first update-enabled build manually. The package workflow publishes native installers under the prerelease tag `desktop-main-<commit>` after verification. Portable users can run the native installer to switch to an installed copy, or replace their portable package from the matching Actions run. [FrontDesk releases](https://github.com/darkweb19/front-desk-cli/releases)
+
 ## Use the desktop app
 
 FrontDesk follows today's date in the America/Toronto timezone with shift code `2` by default. Choose a report date and a one-digit shift code from `0` to `9` to open another shift. A manually selected shift persists across restarts and midnight. Choose **Today** to resume following the current Toronto date. A saved or edited activity remains bound to the shift shown when you started the action.
+
+When the window is narrow, hover over a sidebar icon to see its name. In a short window, use **Add activity** and **Timeline** to switch between capture and saved records.
 
 Use the Activity Log to record, edit, and delete activities. Enter saves an activity. Scroll within the Activity timeline to see more entries while keeping its heading in place. Tab to the timeline to scroll using the keyboard. Use these shortcuts to capture entries and switch views.
 
@@ -71,7 +83,9 @@ In PowerShell on Windows, run `.\frontdesk-desktop.exe --quick-capture` from the
 
 The Handover page keeps separate notes for the selected shift. Templates store reusable activity text that you can fill into a new activity. History searches activity and note text by date range, shift code, and publication status. Selecting a result shows the shift's records and publication jobs.
 
-In Reports, **Refresh** reloads the selected shift so the preview includes recent changes. Export the preview as Word or PDF, publish an existing Word report, or choose **Generate & publish** to create and publish a report. The Jobs view shows publication progress and provides **Retry** for incomplete jobs. A report supports up to 24 activities.
+Open **Reports** to preview the selected shift’s saved activity text, handoff notes, and Toronto weather. Save drafts before exporting. If records change after preview, review the refreshed preview before exporting Word or PDF. Each report supports up to 24 activities. If the weather service is unavailable, the report uses “Weather unavailable.”
+
+Publishing looks for the synced Dropbox folder `Family Room/Security Reports/Daily Reports`. For a December 2026 report it creates or reuses `2026 Shift Reports/SHIFT REPORT - DECEMBER 2026`. Choose the Daily Reports folder manually if discovery cannot identify it. To publish several saved Word reports, select the files together. Each PDF is routed by its report filename, and Word originals are preserved. A failed file can be retried independently. PDF export and publication require LibreOffice.
 
 Word files use `YYYYMMDD<code>.docx`. A report for August 15, 2026, shift 2 is `202608152.docx`. PDF files use the same basename with a `.pdf` extension. Exports keep the selected shift and saved activities and notes. Word and PDF exports refuse to replace existing files. Publication places PDFs in year and month folders and archives a Word copy under `YYYYMM`, preserving existing files.
 
@@ -130,4 +144,4 @@ Legacy `tm` data remains in its OS configuration directory: `%APPDATA%\tm` on Wi
 
 ## Development
 
-See the [FrontDesk development guide](docs/frontdesk-development.md) for the pinned Rust and Node toolchains, build and verification commands, data isolation, and migration workflow. The [distribution guide](docs/frontdesk-distribution.md) covers native and portable package details.
+The legacy `tm` CLI is a standalone Go module in `legacy/tm`; the FrontDesk app and Rust CLI use the Rust workspace. See the [FrontDesk development guide](docs/frontdesk-development.md) for toolchains, build and verification commands, data isolation, and migration workflow. The [distribution guide](docs/frontdesk-distribution.md) covers native and portable package details.

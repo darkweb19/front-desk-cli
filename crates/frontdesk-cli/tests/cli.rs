@@ -154,7 +154,7 @@ fn previews_and_imports_a_legacy_directory_once() {
 }
 
 #[test]
-fn report_preview_prints_shift_activities_notes_and_weather_fallback() {
+fn report_preview_prints_shift_activities_notes_and_weather() {
     let data = tempfile::tempdir().unwrap();
     command(&data, &["--shift", "2026-08-15", "2"]);
     command(&data, &["--add-at", "11:20", "Checked the north entrance"]);
@@ -164,7 +164,10 @@ fn report_preview_prints_shift_activities_notes_and_weather_fallback() {
     assert!(preview.contains("Shift: 2026-08-15 / Shift 2"));
     assert!(preview.contains("11:20  Checked the north entrance"));
     assert!(preview.contains("Parcel expected for the next shift"));
-    assert!(preview.contains("Weather: Weather unavailable"));
+    assert!(preview.lines().any(|line| {
+        line.strip_prefix("Weather: ")
+            .is_some_and(|value| !value.trim().is_empty())
+    }));
 }
 
 #[test]

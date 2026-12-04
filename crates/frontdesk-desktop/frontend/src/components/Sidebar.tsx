@@ -42,6 +42,7 @@ export function Sidebar({
         key={id}
         className={`nav-item ${page === id ? "active" : ""}`}
         aria-label={label}
+        title={label}
         aria-current={page === id ? "page" : undefined}
         onClick={() => setPage(id)}
       >
@@ -78,6 +79,7 @@ export function Sidebar({
           aria-label={
             dark ? "Switch to light appearance" : "Switch to dark appearance"
           }
+          title={dark ? "Switch to light appearance" : "Switch to dark appearance"}
           onClick={toggleTheme}
         >
           {dark ? <Sun size={17} /> : <Moon size={17} />}{" "}

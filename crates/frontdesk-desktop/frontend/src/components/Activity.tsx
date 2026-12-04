@@ -98,14 +98,16 @@ export function ActivityTimeline({
   busy,
   onEdit,
   onDelete,
+  className = "",
 }: {
+  className?: string;
   activities: ActivityRow[];
   busy: boolean;
   onEdit: (activity: ActivityRow) => void;
   onDelete: (activity: ActivityRow) => void;
 }) {
   return (
-    <section className="content-section" aria-labelledby="timeline-heading">
+    <section className={`content-section ${className}`} aria-labelledby="timeline-heading">
       <div className="section-heading">
         <div>
           <h2 id="timeline-heading">Activity timeline</h2>
@@ -123,7 +125,7 @@ export function ActivityTimeline({
               <div className="timeline-marker" aria-hidden="true">
                 <span />
               </div>
-              <p>{activity.message}</p>
+              <p title={activity.message}>{activity.message}</p>
               <div className="row-actions">
                 <button
                   className="icon-button"

@@ -1,0 +1,7 @@
+pub(crate) mod app;
+pub(crate) mod history;
+pub(crate) mod mutations;
+pub(crate) mod reports;
+pub(crate) mod shifts;
+
+const HISTORY_PAGE_SIZE: usize = 6;

@@ -241,7 +241,7 @@ p {
 .local-indicator span,
 .status-dot,
 .live-label span,
-.draft-indicator span {
+.draft-indicator .draft-dot {
   width: 7px;
   height: 7px;
   flex: 0 0 7px;
@@ -1219,5 +1219,785 @@ dialog::backdrop {
   *::before,
   *::after {
     scroll-behavior: auto !important;
+  }
+}
+
+/* The application frame stays inside the native window. Long records are
+   contained in their own panes rather than making the entire window scroll. */
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+body {
+  min-width: 0;
+}
+.app-shell {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+.sidebar {
+  height: 100%;
+  min-height: 0;
+  flex-shrink: 0;
+}
+.sidebar nav {
+  flex: 0 0 auto;
+}
+.main-shell {
+  height: 100%;
+  min-height: 0;
+}
+.topbar,
+.app-footer {
+  flex: 0 0 auto;
+}
+.topbar {
+  flex-wrap: nowrap;
+}
+.current-shift {
+  min-width: 0;
+}
+.current-shift > div:last-child {
+  min-width: 0;
+}
+.current-shift strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.compact-shift-button {
+  display: none;
+}
+.main-content,
+.workspace-view {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.main-content {
+  overflow: hidden;
+}
+.workspace-view {
+  flex: 1;
+}
+.main-content > .content-section {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.timeline,
+.plain-list,
+.jobs-list {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.alert,
+.operation-status {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 22vh;
+  overflow: auto;
+}
+.quick-window {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+dialog {
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+}
+@media (max-width: 1100px) {
+  .shift-picker {
+    display: none;
+  }
+  .compact-shift-button {
+    display: inline-flex;
+  }
+  .topbar {
+    flex-wrap: nowrap;
+  }
+}
+@media (max-height: 620px) {
+  .sidebar {
+    width: 66px;
+    flex-basis: 66px;
+    align-items: center;
+    padding: 12px 8px;
+  }
+  .brand {
+    padding: 0 0 12px;
+  }
+  .brand > div:last-child,
+  .nav-label,
+  .nav-item span,
+  .local-indicator,
+  .theme-toggle span {
+    display: none;
+  }
+  .nav-item {
+    width: 44px;
+    height: 38px;
+    justify-content: center;
+    padding: 0;
+  }
+  .sidebar-bottom {
+    padding: 4px 0 0;
+  }
+  .theme-toggle {
+    justify-content: center;
+    width: 40px;
+    height: 38px;
+    margin: 0;
+  }
+  .topbar {
+    min-height: 50px;
+    padding-block: 6px;
+  }
+  .app-footer {
+    min-height: 27px;
+  }
+  .main-content {
+    padding-block: 12px;
+  }
+  .page-heading {
+    margin-bottom: 10px;
+  }
+  .page-heading h1 {
+    font-size: 21px;
+  }
+  .page-heading p,
+  .section-heading p,
+  .capture-title p,
+  .capture-foot,
+  .form-footer > span,
+  .live-label,
+  .shortcut {
+    display: none;
+  }
+  .capture,
+  .editor-panel {
+    padding: 10px 12px;
+  }
+  .capture-title {
+    margin-bottom: 8px;
+  }
+  .content-section {
+    margin-top: 12px;
+  }
+  .section-heading {
+    margin-bottom: 8px;
+  }
+  .timeline-row,
+  .plain-list li,
+  .jobs-list li {
+    min-height: 0;
+    padding-block: 9px;
+  }
+  .empty-state,
+  .empty-state.compact {
+    padding: 12px;
+  }
+  .empty-icon {
+    display: none;
+  }
+  .empty-state h3 {
+    margin-top: 0;
+  }
+  .draft-indicator {
+    margin: 0 0 8px;
+  }
+  .modal-head {
+    padding: 10px 14px;
+  }
+  .modal-form {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+}
+@media (max-width: 540px) {
+  .sidebar {
+    width: 54px;
+    flex-basis: 54px;
+  }
+  .topbar {
+    padding-inline: 10px;
+  }
+  .calendar-icon {
+    display: none;
+  }
+  .current-shift {
+    min-width: 0;
+  }
+  .current-shift strong {
+    max-width: 145px;
+  }
+  .main-content {
+    padding-inline: 12px;
+  }
+  .app-footer {
+    padding-inline: 12px;
+  }
+  .capture-form {
+    flex-wrap: wrap;
+  }
+  .capture-message {
+    flex-basis: 100%;
+  }
+  .template-fields {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-height: 400px) {
+  .brand {
+    padding-bottom: 5px;
+  }
+  .nav-item {
+    height: 34px;
+  }
+  .sidebar {
+    padding-block: 7px;
+  }
+  .theme-toggle {
+    height: 34px;
+  }
+  .capture-title {
+    display: none;
+  }
+  .capture-form input,
+  .capture-form .capture-submit {
+    min-height: 34px;
+    height: 34px;
+  }
+  .capture-time input {
+    height: 32px;
+  }
+  .form-footer {
+    margin-top: 7px;
+  }
+  .editor-panel textarea {
+    min-height: 48px;
+    height: 48px;
+    padding-block: 6px;
+  }
+}
+
+/* Report sections are separate workspaces so controls remain reachable in
+   short windows, while the preview and job list own their available space. */
+.report-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.preview-pane,
+.jobs-pane {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.preview-text,
+.jobs-list {
+  flex: 1;
+  min-height: 0;
+}
+.report-actions {
+  max-width: 620px;
+}
+.publish-steps {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.publish-steps button {
+  padding: 7px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+.publish-steps button[aria-selected="true"] {
+  color: var(--mint-dark);
+  background: var(--mint-soft);
+  border-color: var(--mint);
+}
+.publish-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+.destination-message,
+.muted-note {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.bulk-publish {
+  gap: 12px;
+}
+.bulk-pick-row,
+.bulk-submit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.bulk-pick-row strong,
+.batch-outcomes h3 {
+  font-size: 13px;
+}
+.bulk-pick-row p {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.bulk-submit-row {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.bulk-submit-row > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.selected-reports,
+.batch-outcomes ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+}
+.selected-reports {
+  max-height: 136px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.selected-reports li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 38px;
+  padding: 2px 7px 2px 11px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.selected-reports li:last-child {
+  border-bottom: 0;
+}
+.selected-reports li span,
+.batch-outcome strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.selected-reports .icon-button {
+  width: 28px;
+  height: 28px;
+}
+.batch-outcomes {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.batch-outcomes h3 {
+  margin-bottom: 7px;
+}
+.batch-outcomes ul {
+  max-height: 230px;
+  border-top: 1px solid var(--line);
+}
+.batch-outcome {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 3px;
+  border-bottom: 1px solid var(--line);
+}
+.batch-outcome > div {
+  min-width: 0;
+}
+.batch-outcome strong {
+  display: block;
+  font-size: 12px;
+}
+.batch-outcome p {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.batch-outcome small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.batch-outcome.failed p {
+  color: var(--danger);
+}
+@media (max-height: 620px) {
+  .report-context {
+    margin-bottom: 5px;
+  }
+  .report-context span:last-child,
+  .subheading p,
+  .report-actions > p,
+  .publish-action p {
+    display: none;
+  }
+  .tabs {
+    gap: 18px;
+  }
+  .tabs button {
+    padding-block: 7px;
+  }
+  .report-body {
+    padding-top: 8px;
+  }
+  .subheading {
+    margin-bottom: 6px;
+  }
+  .preview-text {
+    padding: 10px;
+  }
+  .report-actions {
+    padding: 10px;
+  }
+  .report-actions h2 {
+    margin-bottom: 7px;
+  }
+  .button-stack {
+    margin-top: 8px;
+  }
+  .publish-steps {
+    margin-bottom: 8px;
+  }
+  .publish-fields {
+    gap: 8px;
+  }
+  .selected-reports {
+    max-height: 92px;
+  }
+  .batch-outcomes ul {
+    max-height: 145px;
+  }
+  .publish-action {
+    padding-top: 0;
+  }
+  .operation-status {
+    margin-top: 6px;
+    padding: 6px 9px;
+  }
+}
+@media (max-width: 540px) {
+  .tabs {
+    gap: 13px;
+  }
+  .tabs button {
+    font-size: 12px;
+  }
+  .publish-action {
+    flex-direction: row;
+    align-items: center;
+  }
+  .publish-action > div {
+    display: none;
+  }
+  .bulk-pick-row {
+    align-items: flex-start;
+  }
+  .bulk-pick-row > div {
+    min-width: 0;
+  }
+}
+
+/* History keeps search controls in a dialog, leaving the results and selected
+   record in bounded panes. Narrow windows show one pane at a time. */
+.history-filters.modal-form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 10px;
+  border: 0;
+  background: transparent;
+}
+.history-filters .history-search,
+.history-filter-actions {
+  grid-column: 1 / -1;
+}
+.history-layout {
+  flex: 1;
+  min-height: 0;
+}
+.history-results {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.history-results ul,
+.history-detail {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.history-results ul {
+  flex: 1;
+}
+.history-results .pagination {
+  flex: 0 0 auto;
+}
+.history-back {
+  display: none;
+}
+@media (max-height: 620px) {
+  .history-layout {
+    margin-top: 2px;
+  }
+  .history-detail h3 {
+    margin: 10px 0 5px;
+  }
+  .history-row {
+    padding-block: 8px;
+  }
+  .pagination {
+    margin-top: 6px;
+  }
+}
+@media (max-width: 800px) {
+  .history-layout {
+    display: flex;
+  }
+  .history-results,
+  .history-detail {
+    width: 100%;
+  }
+  .history-layout:not(.has-detail) .history-detail,
+  .history-layout.has-detail .history-results {
+    display: none;
+  }
+  .history-detail {
+    border: 0;
+    padding: 0;
+  }
+  .history-back {
+    display: inline-flex;
+    margin-bottom: 8px;
+  }
+}
+
+/* On short windows, composing and browsing are separate views instead of
+   squeezing the saved records below the editor. Draft state stays mounted. */
+.compact-pane-tabs {
+  display: none;
+}
+@media (max-height: 500px) {
+  .compact-pane-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .compact-pane-tabs button {
+    padding: 6px 9px;
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .compact-pane-tabs button[aria-pressed="true"] {
+    border-color: var(--mint);
+    color: var(--mint-dark);
+    background: var(--mint-soft);
+  }
+  .compact-pane-hidden {
+    display: none !important;
+  }
+  .content-section {
+    margin-top: 2px;
+  }
+}
+@media (max-height: 400px) {
+  .report-context {
+    display: none;
+  }
+  .report-actions {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  .report-actions h2 {
+    display: none;
+  }
+  .publish-fields .field {
+    flex-direction: row;
+    align-items: center;
+  }
+  .publish-fields .field > label {
+    flex: 0 0 86px;
+  }
+  .publish-fields .path-input {
+    flex: 1;
+    min-width: 0;
+  }
+}
+.history-filters.modal-form {
+  display: grid;
+}
+
+/* Lists page by the number of complete rows that fit in their pane. */
+.paged-list {
+  --page-item-height: 64px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.paged-list > ol,
+.paged-list > ul {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.paged-list .timeline-row,
+.paged-list .plain-list li,
+.paged-list .jobs-list li,
+.paged-list .history-row {
+  height: var(--page-item-height);
+  min-height: var(--page-item-height);
+  padding-block: 4px;
+  align-items: center;
+}
+.paged-list .timeline-row {
+  grid-template-columns: 65px 18px minmax(0, 1fr) auto;
+}
+.paged-list .timeline-marker:after {
+  display: none;
+}
+.paged-list .timeline-marker {
+  align-self: center;
+}
+.paged-list .timeline-marker span {
+  margin-top: 0;
+}
+.paged-list .timeline-time {
+  padding: 0;
+}
+.paged-list .timeline-row p,
+.paged-list .plain-list p,
+.paged-list .template-list h3,
+.paged-list .jobs-list strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.paged-list .plain-list li > div:first-child,
+.paged-list .jobs-list li > div:first-child {
+  min-width: 0;
+}
+.paged-list .template-list h3 {
+  margin-bottom: 2px;
+}
+.paged-list .row-actions {
+  margin: 0;
+  flex-shrink: 0;
+}
+.paged-list .history-row {
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+}
+.list-pagination {
+  flex: 0 0 28px;
+  margin-top: 8px;
+}
+.list-pagination .button.small {
+  min-height: 28px;
+  height: 28px;
+}
+@media (max-height: 620px) {
+  .paged-list {
+    --page-item-height: 52px;
+  }
+}
+@media (max-width: 540px) {
+  .paged-list .timeline-row {
+    grid-template-columns: 46px minmax(0, 1fr) auto;
+    gap: 4px;
+  }
+  .paged-list .timeline-marker {
+    display: none;
+  }
+  .paged-list .timeline-row .row-actions {
+    grid-column: auto;
+  }
+  .paged-list .plain-list li,
+  .paged-list .jobs-list li {
+    gap: 4px;
+  }
+}
+
+.draft-compact {
+  display: none;
+}
+@media (max-height: 400px) {
+  .draft-full {
+    display: none;
+  }
+  .draft-compact {
+    display: inline;
+  }
+  .template-fields {
+    gap: 5px;
+  }
+  .editor-panel .field {
+    gap: 4px;
+  }
+  .editor-panel input {
+    height: 34px;
+    min-height: 34px;
+  }
+}
+
+/* Keep confirmation controls reachable even when an item or error is long. */
+.fixed-actions-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.fixed-actions-dialog .modal-head,
+.fixed-actions-form .modal-actions {
+  flex: 0 0 auto;
+}
+.fixed-actions-form {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.modal-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+@media (max-height: 620px) {
+  .modal-fields {
+    gap: 10px;
   }
 }

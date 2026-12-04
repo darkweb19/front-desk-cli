@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 
 use chrono::{Datelike, NaiveDate};
 
+pub use crate::dropbox::{DropboxDiscoveryError, discover_daily_reports_root};
+
 const MONTH_NAMES: [&str; 12] = [
     "JANUARY",
     "FEBRUARY",

@@ -8,8 +8,7 @@ use frontdesk_core::{
 };
 
 mod history;
-mod path_args;
-mod phase3;
+mod reports;
 
 type Result<T = ()> = std::result::Result<T, Box<dyn Error>>;
 
@@ -27,6 +26,7 @@ const HELP: &str = "Usage:
   frontdesk-cli --preview-import DIRECTORY | --import DIRECTORY
   frontdesk-cli --report-preview
   frontdesk-cli --generate [DIRECTORY] | --generate-pdf [DIRECTORY]
+  frontdesk-cli --publish-batch REPORT_ROOT ARCHIVE_ROOT FILE...
   frontdesk-cli --publish-word FILE REPORT_ROOT ARCHIVE_ROOT
   frontdesk-cli --generate-and-publish REPORT_ROOT ARCHIVE_ROOT
   frontdesk-cli --retry-publication ID | --publication-jobs
@@ -52,8 +52,8 @@ fn main() -> ExitCode {
 fn run() -> Result {
     let raw: Vec<_> = std::env::args_os().skip(1).collect();
     let mut output = io::stdout().lock();
-    if let Some(command) = path_args::parse(&raw)? {
-        return phase3::run(command, &mut output);
+    if let Some(command) = reports::parse(&raw)? {
+        return reports::run(command, &mut output);
     }
     if let Some(flag) = raw.first().and_then(|word| word.to_str())
         && matches!(flag, "--preview-import" | "--import")

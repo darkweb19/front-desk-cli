@@ -4,8 +4,8 @@
 
 - `crates/frontdesk-core` is the shared Rust authority for shifts, timestamps, SQLite storage, legacy-data import, reports, publication, and history.
 - `crates/frontdesk-cli` is the Rust command-line frontend.
-- `crates/frontdesk-desktop` is the Tauri 2 host. Rust IPC commands live in `crates/frontdesk-desktop/src/commands.rs`. The retained report session lives in `crates/frontdesk-desktop/src/reports_session.rs`. The React and TypeScript UI lives in `crates/frontdesk-desktop/frontend/`.
-- Root Go files and `internal/` implement the separate legacy `tm` CLI. Its JSON store and tag-based GitHub Releases are distinct from the Rust app and package workflow.
+- `crates/frontdesk-desktop` is the Tauri 2 host. Rust IPC commands live in `crates/frontdesk-desktop/src/commands/`. The retained report session lives in `crates/frontdesk-desktop/src/reports_session.rs`. The React and TypeScript UI lives in `crates/frontdesk-desktop/frontend/`.
+- `legacy/tm` is the standalone Go module for the legacy `tm` CLI. Its JSON store and tag-based GitHub Releases are distinct from the Rust app and package workflow. The shared report template is `legacy/tm/internal/template/Templates.docx`.
 
 ## FrontDesk behavior and data invariants
 
@@ -14,14 +14,14 @@
 - Every desktop activity, note, and template mutation carries the `ShiftKey` from the displayed view. Do not resolve the active shift again after an async UI boundary. A CLI selection change or date rollover must not move a pending edit or save to another shift.
 - A selected shift persists across restarts. `follow_today` clears that selection and uses the current America/Toronto date with default shift code 2. Keep date and code validation in the core.
 - Preserve user data on failures. Never retry a mutation that has already committed just because its follow-up view refresh failed. Return a committed result with a warning so the UI clears its saved draft and asks for a reload.
-- Report actions use the snapshot produced by the latest explicit refresh. A refresh failure must make an older snapshot unavailable for export or publication.
+- Report actions use the snapshot produced by the latest successful preview refresh. A refresh failure must make an older snapshot unavailable for export or publication.
 - Keep SQLite and file I/O, LibreOffice conversion, report export, and publication on Rust blocking workers. Do not block the webview event loop with these operations.
 - Keep SQLite schema changes migratable. Desktop and Rust CLI share the same per-user database and publication queue. `FRONTDESK_DATA_DIR`, when set, must be an absolute directory and is intended for isolated runs.
 - Legacy Go JSON import is opt-in. Preview before importing, leave source files intact, and preserve the canonical-source idempotency check.
 - Do not replace published files. Preserve publication job stages and retry behavior so recovery resumes from the recorded stage.
 - Keep shift dates and user-entered clock times in `America/Toronto`. Require an explicit-offset RFC 3339 timestamp for overnight dates or ambiguous daylight-saving times. Reject nonexistent local times.
 - Preserve the Word template contract and its 24-activity limit. Validate the template and generated documents before installation, retain existing files on errors, and clean temporary output after failures.
-- The Rust report preview currently uses the template's “Weather unavailable” fallback. Keep live weather behavior scoped to the legacy Go CLI unless a task explicitly changes it.
+- Use current Toronto weather in generated reports. Keep preview and exported observations consistent and preserve offline export with the “Weather unavailable” fallback.
 - Keep Tauri permissions local and minimal. The desktop uses native dialogs and the log plugin. Do not add shell, broad filesystem, or remote-access permissions without an explicit requirement.
 - Keep production Windows builds on the GUI subsystem with no console window. Preserve captured `--help` and `--version` output for package checks.
 - Do not log or fixture real personal, client, or site data. Keep user-facing errors actionable without logging activity, note, or template text.
@@ -54,7 +54,8 @@
 
 - Keep the Rust workspace, desktop crate, Tauri, and frontend versions and lockfiles in sync.
 - Run `frontdesk-packages.yml` on the release commit from `main`. It builds on native runners for Linux x86-64 and ARM64, macOS Intel and Apple silicon, and Windows x86-64.
-- Enable `publish_release` on the workflow dispatch to publish. The job verifies the SHA-256 files from all five builds and attaches the installers and portable archives to a `frontdesk-v<version>` GitHub release for the built commit.
+- Pushes to `main` publish a commit-specific `desktop-main-<sha>` prerelease after Rust and package verification. The in-app updater uses these prereleases.
+- Enable `publish_release` on the workflow dispatch to publish a stable version. The job verifies the SHA-256 files from all five builds and attaches the installers and portable archives to a `frontdesk-v<version>` GitHub release for the built commit.
 - Keep GitHub's **Latest** designation on the Go `tm` release. The legacy installers and updater use that endpoint. Link directly to the FrontDesk release in the README.
 
 ## Local data and test isolation
@@ -72,7 +73,7 @@ Apply this section only when editing Go source, `go.mod`, `go.sum`, Go installer
 - Keep `tm "activity description"` appending an entry and `tm --generate` clearing saved activities only after a successful report generation.
 - Keep legacy activities in the OS user configuration directory at `tm/tasks.json`. Preserve persisted JSON field names `Time` and `Message`.
 - Keep legacy timestamps and report dates in `America/Toronto`. Write reports in the current working directory using `YYYYMMDD2.docx` unless a task explicitly changes it.
-- Preserve the fixed content and formatting in `Templates.docx` when inserting activities. Notes remain separate from activities according to the existing CLI behavior.
+- Preserve the fixed content and formatting in `legacy/tm/internal/template/Templates.docx` when inserting activities. Notes remain separate from activities according to the existing CLI behavior.
 
 ### Go engineering rules
 
@@ -80,12 +81,12 @@ Apply this section only when editing Go source, `go.mod`, `go.sum`, Go installer
 - Do not change `go.mod` or `go.sum` unless explicitly requested. Keep `main` focused on argument handling and orchestration. Separate persistence and DOCX generation.
 - Keep CLI output concise and actionable. Never print or inspect secrets or `.env` contents.
 - Preserve user data on failures. Do not clear `tasks.json` until report generation succeeds. Clean temporary output after errors.
-- Treat `Templates.docx` table order, row indexes, and XML structure as a runtime contract. Validate entry counts and template structure before replacing output. Preserve every DOCX archive entry except the intentionally updated `word/document.xml`. Close handles before replacement on Windows.
+- Treat the shared template's table order, row indexes, and XML structure as a runtime contract. Validate entry counts and template structure before replacing output. Preserve every DOCX archive entry except the intentionally updated `word/document.xml`. Close handles before replacement on Windows.
 - Avoid embedding personal, client, or site data in source code or fixtures.
 
 ### Go verification
 
-Run the Go checks before committing Go changes.
+Run the Go checks from `legacy/tm` before committing Go changes.
 
 ```powershell
 gofmt -w (Get-ChildItem -Recurse -Filter *.go).FullName

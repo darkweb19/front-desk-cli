@@ -1,11 +1,10 @@
-use std::fs::{self, File};
+use std::fs::File;
 use std::io;
 use std::path::Path;
 
 /// Install a complete, previously validated artifact under a new filename.
 ///
-/// The destination directory must already exist. The filesystem must support
-/// hard links. An existing destination yields `ErrorKind::AlreadyExists`.
+/// The destination directory must already exist. An existing destination yields `ErrorKind::AlreadyExists`.
 pub fn install_new_file(source: &Path, destination: &Path) -> io::Result<()> {
     let parent = destination
         .parent()
@@ -18,14 +17,14 @@ pub fn install_new_file(source: &Path, destination: &Path) -> io::Result<()> {
     io::copy(&mut source, staged.as_file_mut())?;
     staged.as_file().sync_all()?;
 
-    // Close the writable handle first. Linking the completed file creates the
-    // final name in one step. TempPath removes the staging name on return.
+    // Close the writable handle before installing, including on Windows.
     let staged = staged.into_temp_path();
-    fs::hard_link(&staged, destination)
+    staged.persist_noclobber(destination).map_err(|e| e.error)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use std::sync::Barrier;
 
     use super::*;

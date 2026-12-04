@@ -9,6 +9,7 @@ use crate::file_install::install_new_file;
 use crate::pdf::{LibreOffice, PdfError};
 use crate::publisher::ReportName;
 use crate::report::{ReportError, render_docx};
+use crate::weather;
 use crate::{Activity, Error, Note, Shift, ShiftLog};
 
 pub const WEATHER_UNAVAILABLE: &str = "Weather unavailable";
@@ -18,6 +19,7 @@ pub struct ReportSnapshot {
     pub shift: Shift,
     pub activities: Vec<Activity>,
     pub notes: Vec<Note>,
+    pub weather: String,
 }
 
 #[derive(Debug, Error)]
@@ -40,15 +42,39 @@ pub enum ExportError {
 
 impl ReportSnapshot {
     pub fn load(log: &mut ShiftLog, shift: Shift) -> Result<Self, Error> {
+        Self::load_with_weather(log, shift, || weather_or_unavailable(weather::toronto))
+    }
+
+    /// Load report data and attach a weather value produced after the database
+    /// snapshot is committed. The fetcher parameter also lets tests use a
+    /// deterministic offline value.
+    pub fn load_with_weather(
+        log: &mut ShiftLog,
+        shift: Shift,
+        fetch_weather: impl FnOnce() -> String,
+    ) -> Result<Self, Error> {
         let transaction = log.connection.unchecked_transaction()?;
         let activities = log.activities(shift)?;
         let notes = log.notes(shift)?;
         transaction.commit()?;
+        let weather = fetch_weather();
         Ok(Self {
             shift,
             activities,
             notes,
+            weather,
         })
+    }
+
+    /// Compare current saved report rows to this snapshot in one SQLite read
+    /// transaction. Weather is intentionally excluded because it is an
+    /// external observation rather than saved shift data.
+    pub fn matches_saved_data(&self, log: &mut ShiftLog) -> Result<bool, Error> {
+        let transaction = log.connection.unchecked_transaction()?;
+        let activities = log.activities(self.shift)?;
+        let notes = log.notes(self.shift)?;
+        transaction.commit()?;
+        Ok(self.activities == activities && self.notes == notes)
     }
 
     pub fn export_word(&self, directory: &Path) -> Result<PathBuf, ExportError> {
@@ -89,7 +115,7 @@ impl ReportSnapshot {
             self.shift,
             &self.activities,
             &self.notes,
-            WEATHER_UNAVAILABLE,
+            &self.weather,
             writer,
         )
     }
@@ -101,4 +127,41 @@ fn install(source_path: &Path, destination: PathBuf) -> Result<PathBuf, ExportEr
         source,
     })?;
     Ok(destination)
+}
+
+fn weather_or_unavailable<E>(fetch_weather: impl FnOnce() -> Result<String, E>) -> String {
+    fetch_weather().unwrap_or_else(|_| WEATHER_UNAVAILABLE.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn snapshot_keeps_weather_and_detects_changes_to_saved_rows() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut log = ShiftLog::open(directory.path().join("frontdesk.sqlite3")).unwrap();
+        let shift = Shift::parse("2026-08-15", 2).unwrap();
+        let time = shift.parse_activity_time("10:30").unwrap();
+        log.record_at(shift, time, "Checked the lobby").unwrap();
+        log.add_note(shift, "Parcel expected").unwrap();
+
+        let snapshot = ReportSnapshot::load_with_weather(&mut log, shift, || {
+            "Light Snow / -1.2 °C".to_owned()
+        })
+        .unwrap();
+        assert_eq!(snapshot.weather, "Light Snow / -1.2 °C");
+        assert!(snapshot.matches_saved_data(&mut log).unwrap());
+
+        log.add_note(shift, "Updated handover").unwrap();
+        assert!(!snapshot.matches_saved_data(&mut log).unwrap());
+    }
+
+    #[test]
+    fn weather_request_failure_uses_the_legacy_fallback() {
+        assert_eq!(
+            weather_or_unavailable(|| Err::<String, _>("offline")),
+            WEATHER_UNAVAILABLE
+        );
+    }
 }

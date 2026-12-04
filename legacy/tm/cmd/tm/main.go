@@ -2,18 +2,17 @@ package main
 
 import (
 	"context"
-	_ "embed"
 	"fmt"
 	"os"
 	"time"
 	_ "time/tzdata"
 
+	templateassets "tm/internal/template"
 	"tm/internal/updater"
 	"tm/internal/weather"
 )
 
-//go:embed Templates.docx
-var templateData []byte
+var templateData = templateassets.Data()
 
 var version = "dev"
 

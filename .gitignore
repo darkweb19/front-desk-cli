@@ -1,13 +1,15 @@
 # Generated reports (the embedded source template remains tracked)
 *.docx
-!Templates.docx
+!/legacy/tm/internal/template/Templates.docx
 
 # Local build and temporary files
-tm
-tm.exe
+/tm
+/tm.exe
 *.tmp
 *.previous
 .DS_Store
+__pycache__/
+*.py[cod]
 
 # Rust build output
 /target/
