@@ -1,6 +1,7 @@
 use std::error::Error;
 
 use crate::state::AppState;
+use crate::window_size::{MainWindowMode, size_main_window};
 use tauri::Manager;
 
 pub(crate) fn run(quick_capture: bool) -> Result<(), Box<dyn Error>> {
@@ -16,16 +17,18 @@ pub(crate) fn run(quick_capture: bool) -> Result<(), Box<dyn Error>> {
                 .build(),
         )
         .setup(move |app| {
-            if quick_capture {
-                let window = app.get_webview_window("main").ok_or_else(|| {
-                    std::io::Error::new(
-                        std::io::ErrorKind::NotFound,
-                        "The primary window is missing",
-                    )
-                })?;
-                window.set_min_size(Some(tauri::LogicalSize::new(360.0, 300.0)))?;
-                window.set_size(tauri::LogicalSize::new(500.0, 340.0))?;
-            }
+            let window = app.get_webview_window("main").ok_or_else(|| {
+                std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    "The primary window is missing",
+                )
+            })?;
+            let mode = if quick_capture {
+                MainWindowMode::QuickCapture
+            } else {
+                MainWindowMode::FullLog
+            };
+            size_main_window(&window, mode)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

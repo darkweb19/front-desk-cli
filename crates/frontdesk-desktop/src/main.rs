@@ -13,6 +13,7 @@ mod runtime;
 mod state;
 mod updates;
 mod views;
+mod window_size;
 mod windows_console;
 
 fn main() {

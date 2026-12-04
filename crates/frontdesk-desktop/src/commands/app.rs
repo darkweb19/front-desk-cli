@@ -2,7 +2,8 @@ use std::sync::atomic::Ordering;
 
 use crate::dto::AppInfo;
 use crate::state::AppState;
-use tauri::{LogicalSize, State, WebviewWindow};
+use crate::window_size::{MainWindowMode, size_main_window};
+use tauri::{State, WebviewWindow};
 
 #[tauri::command]
 pub(crate) fn get_app_info(state: State<'_, AppState>) -> AppInfo {
@@ -18,11 +19,7 @@ pub(crate) fn open_full_log(
     window: WebviewWindow,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    window
-        .set_min_size(Some(LogicalSize::new(360.0, 360.0)))
-        .map_err(|error| format!("Could not resize the FrontDesk window: {error}"))?;
-    window
-        .set_size(LogicalSize::new(1180.0, 780.0))
+    size_main_window(&window, MainWindowMode::FullLog)
         .map_err(|error| format!("Could not resize the FrontDesk window: {error}"))?;
     state.quick_capture.store(false, Ordering::Relaxed);
     Ok(())
