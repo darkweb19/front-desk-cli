@@ -3,7 +3,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use frontdesk_core::publication::PublicationQueue;
-use frontdesk_core::reporting::{ReportSnapshot, WEATHER_UNAVAILABLE};
+use frontdesk_core::reporting::ReportSnapshot;
 use frontdesk_core::{ShiftLog, default_database_path};
 
 mod args;
@@ -64,7 +64,7 @@ fn preview(output: &mut dyn Write) -> Result {
             writeln!(output, "  {}", note.message)?;
         }
     }
-    writeln!(output, "Weather: {WEATHER_UNAVAILABLE}")?;
+    writeln!(output, "Weather: {}", snapshot.weather)?;
     Ok(())
 }
 
