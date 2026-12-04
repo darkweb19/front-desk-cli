@@ -1,7 +1,6 @@
 import { Clock3, Pencil, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, type RefObject } from "react";
 import type { Activity as ActivityRow, ShiftView } from "../api";
-import { PaginatedList } from "./PaginatedList";
 
 interface CaptureProps {
   view: ShiftView | null;
@@ -119,8 +118,9 @@ export function ActivityTimeline({
         </span>
       </div>
       {activities.length ? (
-        <PaginatedList items={activities} label="Activity" ordered listClassName="timeline"
-          renderItem={(activity) => (<li key={activity.id} className="timeline-row">
+        <ol className="timeline" tabIndex={0} aria-labelledby="timeline-heading">
+          {activities.map((activity) => (
+            <li key={activity.id} className="timeline-row">
               <div className="timeline-time">{activity.time}</div>
               <div className="timeline-marker" aria-hidden="true">
                 <span />
@@ -146,7 +146,9 @@ export function ActivityTimeline({
                   <Trash2 size={16} />
                 </button>
               </div>
-            </li>)} />
+            </li>
+          ))}
+        </ol>
       ) : (
         <div className="empty-state">
           <div className="empty-icon">

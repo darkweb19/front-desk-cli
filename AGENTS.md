@@ -10,6 +10,7 @@
 ## FrontDesk behavior and data invariants
 
 - Keep business rules and persistence in `frontdesk-core`. Treat the React UI as presentation and command transport. Do not access SQLite or duplicate report, import, publication, or history rules in TypeScript.
+- Keep scrolling within the Activity timeline list. Leave its heading and capture controls outside the scroll area, and preserve keyboard access to the list and row actions.
 - Every desktop activity, note, and template mutation carries the `ShiftKey` from the displayed view. Do not resolve the active shift again after an async UI boundary. A CLI selection change or date rollover must not move a pending edit or save to another shift.
 - A selected shift persists across restarts. `follow_today` clears that selection and uses the current America/Toronto date with default shift code 2. Keep date and code validation in the core.
 - Preserve user data on failures. Never retry a mutation that has already committed just because its follow-up view refresh failed. Return a committed result with a warning so the UI clears its saved draft and asks for a reload.
@@ -46,8 +47,16 @@
   ```
 
 - Tauri development and native package builds run the configured frontend hooks from `crates/frontdesk-desktop/frontend`.
-- Cross-platform CI verifies Rust and frontend builds on Linux, macOS, and Windows. The package workflow builds Linux x86-64/ARM64, macOS Intel/Apple silicon, and Windows x86-64 on native runners. Do not treat a package run on one OS as verification for another OS.
+- `frontdesk-rust.yml` verifies Rust and frontend builds on Linux, macOS 15, and Windows. Check the run attempt and failed step before changing the workflow. A runner cancellation before job setup has no test result.
 - For a local package check, use a supported native target and `python3 scripts/package-frontdesk.py --check-pdf` from the repository root. The package script expects the target to match the host. PDF and publication checks require LibreOffice. Linux and Windows also use Poppler `pdftotext`, while macOS uses Swift/PDFKit. Linux packaging needs Tauri's GTK/WebKitGTK 4.1 and related development libraries. Windows packaging needs MSVC tools. macOS packaging needs Xcode command-line tools.
+
+## FrontDesk releases
+
+- Keep the Rust workspace, desktop crate, Tauri, and frontend versions and lockfiles in sync.
+- Run `frontdesk-packages.yml` on the release commit from `main`. It builds on native runners for Linux x86-64 and ARM64, macOS Intel and Apple silicon, and Windows x86-64.
+- Pushes to `main` publish a commit-specific `desktop-main-<sha>` prerelease after Rust and package verification. The in-app updater uses these prereleases.
+- Enable `publish_release` on the workflow dispatch to publish a stable version. The job verifies the SHA-256 files from all five builds and attaches the installers and portable archives to a `frontdesk-v<version>` GitHub release for the built commit.
+- Keep GitHub's **Latest** designation on the Go `tm` release. The legacy installers and updater use that endpoint. Link directly to the FrontDesk release in the README.
 
 ## Local data and test isolation
 

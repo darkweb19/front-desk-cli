@@ -2,9 +2,13 @@
 
 FrontDesk is a local desktop app for recording shift activities, handover notes, and reports. It is built with Tauri and uses the shared Rust core for storage and report operations. The repository also contains the older Go command-line app, `tm`, with its own releases and data files.
 
+![FrontDesk activity log showing the shift selector, activity entry form, and a timeline with five sample entries](docs/images/frontdesk-activity-log.png)
+
 ## Download and install FrontDesk
 
-Find the main commit you want to install and open its `desktop-main-<commit>` prerelease. Download the installer for your operating system and processor and its matching checksum. For a portable copy, open the successful **FrontDesk packages** Actions run for that commit, download the matching artifact, and extract it. [Desktop releases](https://github.com/darkweb19/front-desk-cli/releases) · [Package builds](https://github.com/darkweb19/front-desk-cli/actions/workflows/frontdesk-packages.yml)
+For the current stable build, download [FrontDesk 0.1.1](https://github.com/darkweb19/front-desk-cli/releases/tag/frontdesk-v0.1.1). It includes native installers and portable archives.
+
+For a commit-specific build, find the main commit you want to install and open its `desktop-main-<commit>` prerelease. Download the installer for your operating system and processor and its matching checksum. For a portable copy, open the successful **FrontDesk packages** Actions run for that commit, download the matching artifact, and extract it. [Desktop releases](https://github.com/darkweb19/front-desk-cli/releases) · [Package builds](https://github.com/darkweb19/front-desk-cli/actions/workflows/frontdesk-packages.yml)
 
 | Operating system | Architecture | Actions artifact | Native installer | Portable archive |
 | --- | --- | --- | --- | --- |
@@ -14,7 +18,7 @@ Find the main commit you want to install and open its `desktop-main-<commit>` pr
 | macOS | Apple silicon | `frontdesk-aarch64-apple-darwin` | `frontdesk-aarch64-apple-darwin.dmg` | `frontdesk-<version>-aarch64-apple-darwin.zip` |
 | Windows | x86-64 | `frontdesk-x86_64-pc-windows-msvc` | `frontdesk-x86_64-pc-windows-msvc-setup.exe` | `frontdesk-<version>-x86_64-pc-windows-msvc.zip` |
 
-The current package version is `0.1.0`. Each installer and portable archive has its own `.sha256` file. Portable archives include the package version in their names.
+Each installer and portable archive has its own `.sha256` file. Portable archives include the package version in their names.
 
 Run the checksum command from the folder containing the downloaded package and checksum file.
 
@@ -57,9 +61,9 @@ For an older installation that lacks this button, install the first update-enabl
 
 FrontDesk follows today's date in the America/Toronto timezone with shift code `2` by default. Choose a report date and a one-digit shift code from `0` to `9` to open another shift. A manually selected shift persists across restarts and midnight. Choose **Today** to resume following the current Toronto date. A saved or edited activity remains bound to the shift shown when you started the action.
 
-When the window is narrow, hover over a sidebar icon to see its name. In a short window, use **Add activity** and **Timeline** to switch between capture and saved records. **Previous** and **Next** page through records while the navigation stays in place.
+When the window is narrow, hover over a sidebar icon to see its name. In a short window, use **Add activity** and **Timeline** to switch between capture and saved records.
 
-Use the Activity Log to record, edit, and delete activities. Enter saves an activity. Use these shortcuts to capture entries and switch views.
+Use the Activity Log to record, edit, and delete activities. Enter saves an activity. Scroll within the Activity timeline to see more entries while keeping its heading in place. Tab to the timeline to scroll using the keyboard. Use these shortcuts to capture entries and switch views.
 
 - **Ctrl+K** or **Command+K** focuses the activity entry.
 - **Ctrl+Enter** or **Command+Enter** saves from the Activity Log or quick-capture window.
@@ -114,7 +118,7 @@ FrontDesk stores its SQLite database and publication queue in the OS user's Fron
 
 ## Legacy `tm` Go CLI and GitHub Releases
 
-The `tm` CLI is the older Go application. Its tag-based binaries are published separately from the FrontDesk Actions artifacts, and its installers verify each release checksum. Installation requires no Go toolchain. See the [legacy `tm` GitHub Releases](https://github.com/darkweb19/front-desk-cli/releases).
+The `tm` CLI is the older Go application. The Go binaries use `v*` release tags, and the installers verify each release checksum. Installation requires no Go toolchain. See the [latest legacy `tm` release](https://github.com/darkweb19/front-desk-cli/releases/latest).
 
 On Windows x64, install from PowerShell.
 

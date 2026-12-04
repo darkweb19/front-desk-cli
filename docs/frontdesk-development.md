@@ -148,5 +148,3 @@ Use `--soffice` to supply the executable if it is outside PATH. The blank templa
 The Rust tests exercise legacy folder creation, a missing configured root, and simultaneous attempts to install the same destination name. The installer stages a complete file on the destination volume and persists it without replacing an existing name. Test real destination filesystems before deployment. The publication queue validates PDFs and snapshots the Word original before conversion. Its archive copy can use a different volume.
 
 To build native installers and verified portable packages, see the [distribution guide](frontdesk-distribution.md).
-
-See the [implementation roadmap](frontdesk-roadmap.md) for the other platform checks and scope of each phase.

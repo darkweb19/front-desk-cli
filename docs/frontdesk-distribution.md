@@ -1,5 +1,7 @@
 # FrontDesk packages
 
+For stable packages, use the [FrontDesk download link](https://github.com/darkweb19/front-desk-cli#download-and-install-frontdesk).
+
 For each successfully verified commit on `main`, the **FrontDesk packages** workflow publishes a GitHub prerelease named `desktop-main-<full-commit-sha>`. Download the installer and its matching `.sha256` file from that prerelease. The workflow also retains native installers and portable packages as GitHub Actions artifacts for its runs.
 
 | Platform | Native installer | Portable package |
@@ -20,7 +22,7 @@ In versions that include the update feature, use **About → Check for updates**
 
 Close FrontDesk before replacing a portable package. Install the new version and confirm the desktop opens your existing shift. FrontDesk keeps its database and publication queue in the per-user application data folder. Preserve that folder during an upgrade. A database upgraded by a later version may also require a matching backup if you return to an earlier app version.
 
-CI artifacts are unsigned and are not notarized. Signing and notarization must be configured before distributing installers as a public release.
+FrontDesk release packages are unsigned. macOS packages are unnotarized, so Gatekeeper may warn when launching the app.
 
 ## Build packages locally
 
@@ -46,8 +48,12 @@ The archives, native installers, and checksum files go to `target/dist`. Use `--
 
 ## CI publication and recovery
 
-Every `main` push builds all five native targets. Publication waits for all package smoke checks and a successful **FrontDesk Rust** push run for the same commit. CI embeds that exact commit SHA during the build. A failed, cancelled, or still-running verification does not produce a published prerelease. Branch and manual package runs upload Actions artifacts but do not publish a prerelease.
+Every `main` push builds all five native targets. Publication waits for all package smoke checks and a successful **FrontDesk Rust** push run for the same commit. CI embeds that exact commit SHA during the build. A failed, cancelled, or still-running verification does not produce a published prerelease. Branch and manual package runs upload Actions artifacts. Commit prereleases are published on pushes to `main`.
 
 The publication job validates each local installer against its checksum, creates the commit tag and a draft prerelease, uploads the five installers and their five checksum files, and compares GitHub's recorded SHA-256 digest and size for every uploaded file before publishing. It uses only the built-in GitHub Actions token. It never replaces an existing asset: a rerun can resume a draft only when existing assets match, or verify an already published release when every asset matches. If a rerun finds a different digest, unexpected asset, or tag pointing to a different commit, it fails for investigation rather than changing the release.
 
 These commit releases are marked as prereleases and explicitly excluded from the latest stable release. The separate Go `tm` release workflow continues to publish command-line releases from `v*` tags, and its `latest` installers continue to use the latest stable release.
+
+## Publish a stable release
+
+Dispatch `frontdesk-packages.yml` on `main` with `publish_release` enabled and optional `release_notes`. After all five package jobs pass, the workflow verifies their checksums and publishes the installers and portable archives under `frontdesk-v<version>`. The Go `tm` release retains the **Latest** designation.

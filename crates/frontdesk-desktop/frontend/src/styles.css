@@ -522,6 +522,9 @@ p {
 }
 .timeline {
   border-top: 1px solid var(--line);
+  max-height: clamp(16rem, 45vh, 32rem);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
 }
 .timeline-row {
   min-height: 72px;
