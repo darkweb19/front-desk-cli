@@ -10,6 +10,7 @@ import {
   type Shift,
 } from "../api";
 import { PathField } from "./Fields";
+import { PaginatedList } from "./PaginatedList";
 
 type ReportTab = "preview" | "export" | "publish" | "jobs";
 
@@ -228,17 +229,14 @@ export function Reports({ shift }: { shift: Shift }) {
               </label>
             </div>
             {filteredJobs.length ? (
-              <ul className="jobs-list">
-                {filteredJobs.map((job) => (
-                  <li key={job.id}>
-                    <div><strong>{job.fileName}</strong><p>Job #{job.id} <span className="job-stage">{job.stage}</span></p></div>
+              <PaginatedList items={filteredJobs} label="Publication job" listClassName="jobs-list"
+                renderItem={(job) => (<li key={job.id}>
+                    <div><strong title={job.fileName}>{job.fileName}</strong><p>Job #{job.id} <span className="job-stage">{job.stage}</span></p></div>
                     {job.canRetry && <button className="button small" disabled={busy}
                       onClick={() => void run("Retrying publication…", (target) => api.retryJob(target, job.id))}>
                       <RotateCw size={15} /> Retry
                     </button>}
-                  </li>
-                ))}
-              </ul>
+                  </li>)} />
             ) : <div className="empty-state compact"><h3>No publication jobs</h3><p>Jobs appear here when a report is published.</p></div>}
           </section>
         )}

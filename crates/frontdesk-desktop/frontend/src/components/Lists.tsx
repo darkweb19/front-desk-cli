@@ -1,6 +1,7 @@
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import type { Note, Template } from "../api";
+import { PaginatedList } from "./PaginatedList";
 
 export function Handover({
   notes,
@@ -70,10 +71,9 @@ export function Handover({
           </span>
         </div>
         {notes.length ? (
-          <ul className="plain-list">
-            {notes.map((note) => (
-              <li key={note.id}>
-                <p>{note.message}</p>
+          <PaginatedList items={notes} label="Handover note" listClassName="plain-list"
+          renderItem={(note) => (<li key={note.id}>
+                <p title={note.message}>{note.message}</p>
                 <div className="row-actions">
                   <button
                     className="icon-button"
@@ -94,9 +94,7 @@ export function Handover({
                     <Trash2 size={16} />
                   </button>
                 </div>
-              </li>
-            ))}
-          </ul>
+              </li>)} />
         ) : (
           <div className="empty-state compact">
             <h3>No handover notes</h3>
@@ -193,12 +191,11 @@ export function Templates({
           </span>
         </div>
         {templates.length ? (
-          <ul className="plain-list template-list">
-            {templates.map((template) => (
-              <li key={template.id}>
+          <PaginatedList items={templates} label="Template" listClassName="plain-list template-list"
+          renderItem={(template) => (<li key={template.id}>
                 <div>
-                  <h3>{template.name}</h3>
-                  <p>{template.message}</p>
+                  <h3 title={template.name}>{template.name}</h3>
+                  <p title={template.message}>{template.message}</p>
                 </div>
                 <div className="row-actions">
                   <button
@@ -227,9 +224,7 @@ export function Templates({
                     <Trash2 size={16} />
                   </button>
                 </div>
-              </li>
-            ))}
-          </ul>
+              </li>)} />
         ) : (
           <div className="empty-state compact">
             <h3>No templates yet</h3>

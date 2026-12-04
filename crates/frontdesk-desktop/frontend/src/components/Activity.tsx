@@ -1,6 +1,7 @@
 import { Clock3, Pencil, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, type RefObject } from "react";
 import type { Activity as ActivityRow, ShiftView } from "../api";
+import { PaginatedList } from "./PaginatedList";
 
 interface CaptureProps {
   view: ShiftView | null;
@@ -98,14 +99,16 @@ export function ActivityTimeline({
   busy,
   onEdit,
   onDelete,
+  className = "",
 }: {
+  className?: string;
   activities: ActivityRow[];
   busy: boolean;
   onEdit: (activity: ActivityRow) => void;
   onDelete: (activity: ActivityRow) => void;
 }) {
   return (
-    <section className="content-section" aria-labelledby="timeline-heading">
+    <section className={`content-section ${className}`} aria-labelledby="timeline-heading">
       <div className="section-heading">
         <div>
           <h2 id="timeline-heading">Activity timeline</h2>
@@ -116,14 +119,13 @@ export function ActivityTimeline({
         </span>
       </div>
       {activities.length ? (
-        <ol className="timeline">
-          {activities.map((activity) => (
-            <li key={activity.id} className="timeline-row">
+        <PaginatedList items={activities} label="Activity" ordered listClassName="timeline"
+          renderItem={(activity) => (<li key={activity.id} className="timeline-row">
               <div className="timeline-time">{activity.time}</div>
               <div className="timeline-marker" aria-hidden="true">
                 <span />
               </div>
-              <p>{activity.message}</p>
+              <p title={activity.message}>{activity.message}</p>
               <div className="row-actions">
                 <button
                   className="icon-button"
@@ -144,9 +146,7 @@ export function ActivityTimeline({
                   <Trash2 size={16} />
                 </button>
               </div>
-            </li>
-          ))}
-        </ol>
+            </li>)} />
       ) : (
         <div className="empty-state">
           <div className="empty-icon">

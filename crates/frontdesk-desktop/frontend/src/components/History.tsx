@@ -11,6 +11,7 @@ import {
   type Shift,
 } from "../api";
 import { Modal } from "./Modal";
+import { PaginatedList } from "./PaginatedList";
 
 const initialFilters: HistoryFilters = {
   text: "",
@@ -29,6 +30,7 @@ export function History() {
   const [error, setError] = useState("");
   const [searched, setSearched] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [searchVersion, setSearchVersion] = useState(0);
   const update = (field: keyof HistoryFilters, value: string) =>
     setFilters((previous) => ({ ...previous, [field]: value }));
 
@@ -64,6 +66,7 @@ export function History() {
   function submit(event: FormEvent) {
     event.preventDefault();
     setFiltersOpen(false);
+    setSearchVersion((version) => version + 1);
     void search(filters, 0);
   }
   return (
@@ -147,9 +150,12 @@ export function History() {
             </div>
           </div>
           {page?.rows.length ? (
-            <ul>
-              {page.rows.map((row) => (
-                <li key={`${row.shift.date}/${row.shift.code}`}>
+            <PaginatedList items={page.rows} label="History" listClassName="history-list"
+              offset={page.offset} hasPreviousPage={page.offset > 0} hasNextPage={page.hasMore}
+              disabled={busy} resetKey={`${JSON.stringify(applied)}/${searchVersion}`}
+              onPreviousPage={() => void search(applied, Math.max(0, page.offset - 6))}
+              onNextPage={() => void search(applied, page.offset + 6)}
+              renderItem={(row) => (<li key={`${row.shift.date}/${row.shift.code}`}>
                   <button
                     className={`history-row ${detail && sameShift(detail.shift, row.shift) ? "selected" : ""}`}
                     onClick={() => void select(row.shift)}
@@ -167,9 +173,7 @@ export function History() {
                         : "No publication jobs"}
                     </small>
                   </button>
-                </li>
-              ))}
-            </ul>
+                </li>)} />
           ) : (
             <div className="empty-state compact">
               <h3>
@@ -182,29 +186,6 @@ export function History() {
               <p>Try a different search or date range.</p>
             </div>
           )}
-          <div className="pagination">
-            <button
-              className="button small"
-              disabled={busy || !page || page.offset === 0}
-              onClick={() =>
-                void search(applied, Math.max(0, (page?.offset ?? 0) - 6))
-              }
-            >
-              Previous
-            </button>
-            <span>
-              {page && page.rows.length
-                ? `${page.offset + 1}–${page.offset + page.rows.length}`
-                : ""}
-            </span>
-            <button
-              className="button small"
-              disabled={busy || !page?.hasMore}
-              onClick={() => void search(applied, (page?.offset ?? 0) + 6)}
-            >
-              Next
-            </button>
-          </div>
         </section>
         <section className="history-detail">
           <button className="button small history-back" onClick={() => setDetail(null)}>

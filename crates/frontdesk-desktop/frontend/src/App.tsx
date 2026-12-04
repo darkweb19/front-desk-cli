@@ -36,6 +36,7 @@ const pages: Page[] = [
 export default function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [page, setPage] = useState<Page>("activity");
+  const [activityPane, setActivityPane] = useState<"compose" | "saved">("compose");
   const [dark, setDark] = useState(
     () => window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false,
   );
@@ -302,6 +303,7 @@ export default function App() {
     }
     invalidateProbe();
     setDraft(template.message);
+    setActivityPane("compose");
     setError("");
     navigate("activity");
     window.setTimeout(() => inputRef.current?.focus(), 0);
@@ -322,6 +324,7 @@ export default function App() {
       if (document.querySelector("dialog[open]")) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
+        setActivityPane("compose");
         navigate("activity");
         window.setTimeout(() => inputRef.current?.focus(), 0);
       } else if (
@@ -506,8 +509,9 @@ export default function App() {
           {banner}
           {hasDraft && (
             <div className="draft-indicator">
-              <span /> Draft stays with {view?.label || "the selected shift"}.
-              Save or clear it to change shifts.
+              <span className="draft-dot" />
+              <span className="draft-full">Draft stays with {view?.label || "the selected shift"}. Save or clear it to change shifts.</span>
+              <span className="draft-compact">Unsaved draft · shift selection locked.</span>
             </div>
           )}
           {page === "activity" && (
@@ -521,8 +525,13 @@ export default function App() {
                   <span /> Shift log
                 </span>
               </header>
-              {capture}
+              <div className="compact-pane-tabs" aria-label="Activity views">
+                <button type="button" aria-pressed={activityPane === "compose"} onClick={() => setActivityPane("compose")}>Add activity</button>
+                <button type="button" aria-pressed={activityPane === "saved"} onClick={() => setActivityPane("saved")}>Timeline ({view?.activities.length ?? 0})</button>
+              </div>
+              <div className={activityPane !== "compose" ? "compact-pane-hidden" : ""}>{capture}</div>
               <ActivityTimeline
+                className={activityPane !== "saved" ? "compact-pane-hidden" : ""}
                 activities={view?.activities ?? []}
                 busy={busy || !ready}
                 onEdit={(row: Activity) => openEdit({ kind: "activity", row })}

@@ -241,7 +241,7 @@ p {
 .local-indicator span,
 .status-dot,
 .live-label span,
-.draft-indicator span {
+.draft-indicator .draft-dot {
   width: 7px;
   height: 7px;
   flex: 0 0 7px;
@@ -1723,5 +1723,123 @@ dialog {
   .publish-fields .path-input {
     flex: 1;
     min-width: 0;
+  }
+}
+.history-filters.modal-form {
+  display: grid;
+}
+
+/* Lists page by the number of complete rows that fit in their pane. */
+.paged-list {
+  --page-item-height: 64px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.paged-list > ol,
+.paged-list > ul {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.paged-list .timeline-row,
+.paged-list .plain-list li,
+.paged-list .jobs-list li,
+.paged-list .history-row {
+  height: var(--page-item-height);
+  min-height: var(--page-item-height);
+  padding-block: 4px;
+  align-items: center;
+}
+.paged-list .timeline-row {
+  grid-template-columns: 65px 18px minmax(0, 1fr) auto;
+}
+.paged-list .timeline-marker:after {
+  display: none;
+}
+.paged-list .timeline-marker {
+  align-self: center;
+}
+.paged-list .timeline-marker span {
+  margin-top: 0;
+}
+.paged-list .timeline-time {
+  padding: 0;
+}
+.paged-list .timeline-row p,
+.paged-list .plain-list p,
+.paged-list .template-list h3,
+.paged-list .jobs-list strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.paged-list .plain-list li > div:first-child,
+.paged-list .jobs-list li > div:first-child {
+  min-width: 0;
+}
+.paged-list .template-list h3 {
+  margin-bottom: 2px;
+}
+.paged-list .row-actions {
+  margin: 0;
+  flex-shrink: 0;
+}
+.paged-list .history-row {
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+}
+.list-pagination {
+  flex: 0 0 28px;
+  margin-top: 8px;
+}
+.list-pagination .button.small {
+  min-height: 28px;
+  height: 28px;
+}
+@media (max-height: 620px) {
+  .paged-list {
+    --page-item-height: 52px;
+  }
+}
+@media (max-width: 540px) {
+  .paged-list .timeline-row {
+    grid-template-columns: 46px minmax(0, 1fr) auto;
+    gap: 4px;
+  }
+  .paged-list .timeline-marker {
+    display: none;
+  }
+  .paged-list .timeline-row .row-actions {
+    grid-column: auto;
+  }
+  .paged-list .plain-list li,
+  .paged-list .jobs-list li {
+    gap: 4px;
+  }
+}
+
+.draft-compact {
+  display: none;
+}
+@media (max-height: 400px) {
+  .draft-full {
+    display: none;
+  }
+  .draft-compact {
+    display: inline;
+  }
+  .template-fields {
+    gap: 5px;
+  }
+  .editor-panel .field {
+    gap: 4px;
+  }
+  .editor-panel input {
+    height: 34px;
+    min-height: 34px;
   }
 }
