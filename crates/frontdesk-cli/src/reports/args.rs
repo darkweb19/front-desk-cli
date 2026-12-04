@@ -17,6 +17,11 @@ pub(crate) enum ReportCommand {
         report_root: PathBuf,
         archive_root: PathBuf,
     },
+    PublishBatch {
+        report_root: PathBuf,
+        archive_root: PathBuf,
+        sources: Vec<PathBuf>,
+    },
     GenerateAndPublish {
         report_root: PathBuf,
         archive_root: PathBuf,
@@ -45,6 +50,19 @@ pub(crate) fn parse(args: &[OsString]) -> Result<Option<ReportCommand>, String> 
         "--generate-pdf" => {
             require_max_count(flag, args, 2)?;
             ReportCommand::GeneratePdf(args.get(1).map(|path| PathBuf::from(path.clone())))
+        }
+        "--publish-batch" => {
+            let [_, report_root, archive_root, sources @ ..] = args else {
+                return Err("use --publish-batch REPORT_ROOT ARCHIVE_ROOT FILE...".into());
+            };
+            if sources.is_empty() {
+                return Err("Select at least one Word report.".into());
+            }
+            ReportCommand::PublishBatch {
+                report_root: report_root.into(),
+                archive_root: archive_root.into(),
+                sources: sources.iter().map(PathBuf::from).collect(),
+            }
         }
         "--publish-word" => {
             require_count(flag, args, 4)?;

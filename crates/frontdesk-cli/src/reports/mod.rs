@@ -7,6 +7,7 @@ use frontdesk_core::reporting::{ReportSnapshot, WEATHER_UNAVAILABLE};
 use frontdesk_core::{ShiftLog, default_database_path};
 
 mod args;
+mod batch;
 
 use args::ReportCommand;
 pub(crate) use args::parse;
@@ -16,6 +17,11 @@ pub(crate) fn run(command: ReportCommand, output: &mut dyn Write) -> Result {
         ReportCommand::ReportPreview => preview(output),
         ReportCommand::Generate(directory) => generate(directory, false, output),
         ReportCommand::GeneratePdf(directory) => generate(directory, true, output),
+        ReportCommand::PublishBatch {
+            report_root,
+            archive_root,
+            sources,
+        } => batch::publish(&report_root, &archive_root, &sources, output),
         ReportCommand::PublishWord {
             source,
             report_root,

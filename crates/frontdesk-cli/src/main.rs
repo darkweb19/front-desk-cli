@@ -26,6 +26,7 @@ const HELP: &str = "Usage:
   frontdesk-cli --preview-import DIRECTORY | --import DIRECTORY
   frontdesk-cli --report-preview
   frontdesk-cli --generate [DIRECTORY] | --generate-pdf [DIRECTORY]
+  frontdesk-cli --publish-batch REPORT_ROOT ARCHIVE_ROOT FILE...
   frontdesk-cli --publish-word FILE REPORT_ROOT ARCHIVE_ROOT
   frontdesk-cli --generate-and-publish REPORT_ROOT ARCHIVE_ROOT
   frontdesk-cli --retry-publication ID | --publication-jobs
