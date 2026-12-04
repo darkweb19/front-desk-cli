@@ -56,7 +56,7 @@
 - Run `frontdesk-packages.yml` on the release commit from `main`. It builds on native runners for Linux x86-64 and ARM64, macOS Intel and Apple silicon, and Windows x86-64.
 - Pushes to `main` publish a commit-specific `desktop-main-<sha>` prerelease after Rust and package verification. The in-app updater uses these prereleases.
 - Enable `publish_release` on the workflow dispatch to publish a stable version. The job verifies the SHA-256 files from all five builds and attaches the installers and portable archives to a `frontdesk-v<version>` GitHub release for the built commit.
-- Keep GitHub's **Latest** designation on the Go `tm` release. The legacy installers and updater use that endpoint. Link directly to the FrontDesk release in the README.
+- When a FrontDesk release should be GitHub's **Latest**, set `legacy_tm_tag` on the dispatch to a published Go `tm` stable tag. The job adds the original verified `tm` binaries and `SHA256SUMS` for legacy clients that use the repository's Latest endpoint. Link directly to the two releases in the README.
 
 ## Local data and test isolation
 

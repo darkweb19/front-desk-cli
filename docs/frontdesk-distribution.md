@@ -56,4 +56,4 @@ These commit releases are marked as prereleases and explicitly excluded from the
 
 ## Publish a stable release
 
-Dispatch `frontdesk-packages.yml` on `main` with `publish_release` enabled and optional `release_notes`. After all five package jobs pass, the workflow verifies their checksums and publishes the installers and portable archives under `frontdesk-v<version>`. The Go `tm` release retains the **Latest** designation.
+Dispatch `frontdesk-packages.yml` on `main` with `publish_release` enabled and optional `release_notes`. After all five package jobs pass, the workflow verifies their checksums and publishes the installers and portable archives under `frontdesk-v<version>`. To mark FrontDesk as GitHub’s **Latest** release, set `legacy_tm_tag` to a published Go `tm` stable release such as `v1.0.4`. The job verifies and adds those Go binaries and their `SHA256SUMS` so legacy download links continue to work.
