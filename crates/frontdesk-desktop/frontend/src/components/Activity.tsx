@@ -116,7 +116,7 @@ export function ActivityTimeline({
         </span>
       </div>
       {activities.length ? (
-        <ol className="timeline">
+        <ol className="timeline" tabIndex={0} aria-labelledby="timeline-heading">
           {activities.map((activity) => (
             <li key={activity.id} className="timeline-row">
               <div className="timeline-time">{activity.time}</div>
