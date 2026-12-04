@@ -79,7 +79,9 @@ In PowerShell on Windows, run `.\frontdesk-desktop.exe --quick-capture` from the
 
 The Handover page keeps separate notes for the selected shift. Templates store reusable activity text that you can fill into a new activity. History searches activity and note text by date range, shift code, and publication status. Selecting a result shows the shift's records and publication jobs.
 
-In Reports, **Refresh** reloads the selected shift so the preview includes recent changes. Export the preview as Word or PDF, publish an existing Word report, or choose **Generate & publish** to create and publish a report. The Jobs view shows publication progress and provides **Retry** for incomplete jobs. A report supports up to 24 activities.
+Open **Reports** to preview the selected shift’s saved activity text, handoff notes, and Toronto weather. Save drafts before exporting. If records change after preview, review the refreshed preview before exporting Word or PDF. Each report supports up to 24 activities. If the weather service is unavailable, the report uses “Weather unavailable.”
+
+Publishing looks for the synced Dropbox folder `Family Room/Security Reports/Daily Reports`. For a December 2026 report it creates or reuses `2026 Shift Reports/SHIFT REPORT - DECEMBER 2026`. Choose the Daily Reports folder manually if discovery cannot identify it. To publish several saved Word reports, select the files together. Each PDF is routed by its report filename, and Word originals are preserved. A failed file can be retried independently. PDF export and publication require LibreOffice.
 
 Word files use `YYYYMMDD<code>.docx`. A report for August 15, 2026, shift 2 is `202608152.docx`. PDF files use the same basename with a `.pdf` extension. Exports keep the selected shift and saved activities and notes. Word and PDF exports refuse to replace existing files. Publication places PDFs in year and month folders and archives a Word copy under `YYYYMM`, preserving existing files.
 

@@ -88,6 +88,7 @@ Use an existing daily reports root and an archive path. The publisher creates th
 ```sh
 cargo run --locked -p frontdesk-cli -- --generate-and-publish /path/to/daily /path/to/archive
 cargo run --locked -p frontdesk-cli -- --publish-word /path/to/202608153.docx /path/to/daily /path/to/archive
+cargo run --locked -p frontdesk-cli -- --publish-batch /path/to/daily /path/to/archive /path/to/202612032.docx /path/to/202701012.docx
 ```
 
 Each command prints a job ID before converting. A manually selected original stays in place. The database keeps the job state and private render artifacts so a retry can resume from the recorded stage. Resolve the reported filesystem or conversion error, then resume the job by ID.
