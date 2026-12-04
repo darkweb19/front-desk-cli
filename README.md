@@ -4,32 +4,30 @@ FrontDesk is a local desktop app for recording shift activities, handover notes,
 
 ## Download and install FrontDesk
 
-The current verified CI build provides installers and portable packages as GitHub Actions artifacts. Sign in to GitHub, open the run, download the artifact for your operating system and processor, and extract the downloaded Actions artifact. Inside it, verify the checksum for the installer or portable archive before installing or unpacking it. [Open the verified FrontDesk packages workflow run](https://github.com/darkweb19/front-desk-cli/actions/runs/47105989692).
+Download the native installer or portable archive for your operating system and processor from [FrontDesk 0.1.1 on GitHub Releases](https://github.com/darkweb19/front-desk-cli/releases/tag/frontdesk-v0.1.1). Each download has a matching `.sha256` file.
 
-| Operating system | Architecture | Actions artifact | Native installer | Portable archive |
-| --- | --- | --- | --- | --- |
-| Linux | x86-64 | `frontdesk-x86_64-unknown-linux-gnu` | `frontdesk-<version>-x86_64-unknown-linux-gnu.deb` | `frontdesk-<version>-x86_64-unknown-linux-gnu.tar.gz` |
-| Linux | ARM64 | `frontdesk-aarch64-unknown-linux-gnu` | `frontdesk-<version>-aarch64-unknown-linux-gnu.deb` | `frontdesk-<version>-aarch64-unknown-linux-gnu.tar.gz` |
-| macOS | Intel | `frontdesk-x86_64-apple-darwin` | `frontdesk-<version>-x86_64-apple-darwin.dmg` | `frontdesk-<version>-x86_64-apple-darwin.zip` |
-| macOS | Apple silicon | `frontdesk-aarch64-apple-darwin` | `frontdesk-<version>-aarch64-apple-darwin.dmg` | `frontdesk-<version>-aarch64-apple-darwin.zip` |
-| Windows | x86-64 | `frontdesk-x86_64-pc-windows-msvc` | `frontdesk-<version>-x86_64-pc-windows-msvc-setup.exe` | `frontdesk-<version>-x86_64-pc-windows-msvc.zip` |
-
-The current package version is `0.1.0`. Each installer and portable archive has its own `.sha256` file. The table uses `<version>` to show the filename pattern for later builds.
+| Operating system | Architecture | Native installer | Portable archive |
+| --- | --- | --- | --- |
+| Linux | x86-64 | `frontdesk-0.1.1-x86_64-unknown-linux-gnu.deb` | `frontdesk-0.1.1-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux | ARM64 | `frontdesk-0.1.1-aarch64-unknown-linux-gnu.deb` | `frontdesk-0.1.1-aarch64-unknown-linux-gnu.tar.gz` |
+| macOS | Intel | `frontdesk-0.1.1-x86_64-apple-darwin.dmg` | `frontdesk-0.1.1-x86_64-apple-darwin.zip` |
+| macOS | Apple silicon | `frontdesk-0.1.1-aarch64-apple-darwin.dmg` | `frontdesk-0.1.1-aarch64-apple-darwin.zip` |
+| Windows | x86-64 | `frontdesk-0.1.1-x86_64-pc-windows-msvc-setup.exe` | `frontdesk-0.1.1-x86_64-pc-windows-msvc.zip` |
 
 Run the checksum command from the folder containing the downloaded package and checksum file.
 
 ```sh
 # Linux x86-64
-sha256sum -c frontdesk-0.1.0-x86_64-unknown-linux-gnu.deb.sha256
+sha256sum -c frontdesk-0.1.1-x86_64-unknown-linux-gnu.deb.sha256
 
 # macOS Apple silicon
-shasum -a 256 -c frontdesk-0.1.0-aarch64-apple-darwin.dmg.sha256
+shasum -a 256 -c frontdesk-0.1.1-aarch64-apple-darwin.dmg.sha256
 ```
 
 For other architectures, replace the filename with the matching installer from the table. On Windows x86-64, compare the hash with the first value in the matching checksum file.
 
 ```powershell
-$package = ".\frontdesk-0.1.0-x86_64-pc-windows-msvc-setup.exe"
+$package = ".\frontdesk-0.1.1-x86_64-pc-windows-msvc-setup.exe"
 $expected = (Get-Content -LiteralPath "$package.sha256").Split()[0]
 $actual = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($actual -ne $expected) { throw "SHA-256 mismatch" }
@@ -37,11 +35,11 @@ if ($actual -ne $expected) { throw "SHA-256 mismatch" }
 
 Install and launch FrontDesk using the steps for your operating system.
 
-- **Debian-based Linux x86-64.** Run `sudo apt install ./frontdesk-0.1.0-x86_64-unknown-linux-gnu.deb`. The app is added to the application menu.
-- **macOS Apple silicon.** Open `frontdesk-0.1.0-aarch64-apple-darwin.dmg` and drag `FrontDesk.app` into Applications, then open it from there.
-- **Windows x86-64.** Run `.\frontdesk-0.1.0-x86_64-pc-windows-msvc-setup.exe` in PowerShell, then open FrontDesk from Start.
+- **Debian-based Linux x86-64.** Run `sudo apt install ./frontdesk-0.1.1-x86_64-unknown-linux-gnu.deb`. The app is added to the application menu.
+- **macOS Apple silicon.** Open `frontdesk-0.1.1-aarch64-apple-darwin.dmg` and drag `FrontDesk.app` into Applications, then open it from there.
+- **Windows x86-64.** Run `.\frontdesk-0.1.1-x86_64-pc-windows-msvc-setup.exe` in PowerShell, then open FrontDesk from Start.
 
-Use the matching filenames from the table for Linux ARM64 and macOS Intel. The CI artifacts are unsigned. macOS builds have no notarization, so Gatekeeper may show a warning when launching the app. Public signing and notarization remain unconfigured. The [FrontDesk distribution guide](docs/frontdesk-distribution.md) covers upgrades and building an installer locally if the CI artifacts have expired.
+Use the matching filenames from the table for Linux ARM64 and macOS Intel. Release builds are unsigned, and macOS builds are unnotarized. Gatekeeper may warn when launching the app. The [FrontDesk distribution guide](docs/frontdesk-distribution.md) covers upgrades and building an installer locally.
 
 Portable packages contain the desktop app and the `frontdesk-cli` Rust command-line tool. Linux uses a `.tar.gz`. macOS and Windows use `.zip`. The macOS archive includes the actual `FrontDesk.app` bundle. Run `./frontdesk-cli --help` on Linux and macOS or `.\frontdesk-cli.exe --help` in PowerShell on Windows.
 
@@ -51,7 +49,7 @@ LibreOffice is required for PDF export and publication. Word export uses the emb
 
 FrontDesk follows today's date in the America/Toronto timezone with shift code `2` by default. Choose a report date and a one-digit shift code from `0` to `9` to open another shift. A manually selected shift persists across restarts and midnight. Choose **Today** to resume following the current Toronto date. A saved or edited activity remains bound to the shift shown when you started the action.
 
-Use the Activity Log to record, edit, and delete activities. Enter saves an activity. Use these shortcuts to capture entries and switch views.
+Use the Activity Log to record, edit, and delete activities. Enter saves an activity. Scroll within the Activity timeline to see more entries while keeping its heading in place. Tab to the timeline to scroll using the keyboard. Use these shortcuts to capture entries and switch views.
 
 - **Ctrl+K** or **Command+K** focuses the activity entry.
 - **Ctrl+Enter** or **Command+Enter** saves from the Activity Log or quick-capture window.
@@ -104,7 +102,7 @@ FrontDesk stores its SQLite database and publication queue in the OS user's Fron
 
 ## Legacy `tm` Go CLI and GitHub Releases
 
-The `tm` CLI is the older Go application. Its tag-based binaries are published separately from the FrontDesk Actions artifacts, and its installers verify each release checksum. Installation requires no Go toolchain. See the [legacy `tm` GitHub Releases](https://github.com/darkweb19/front-desk-cli/releases).
+The `tm` CLI is the older Go application. The Go binaries use `v*` release tags, and the installers verify each release checksum. Installation requires no Go toolchain. See the [latest legacy `tm` release](https://github.com/darkweb19/front-desk-cli/releases/latest).
 
 On Windows x64, install from PowerShell.
 

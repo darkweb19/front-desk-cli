@@ -1,6 +1,6 @@
 # FrontDesk packages
 
-Download the artifact for your operating system and CPU from the **FrontDesk packages** GitHub Actions workflow. Every package has a matching SHA-256 file.
+Follow the [FrontDesk download link in the README](https://github.com/darkweb19/front-desk-cli#download-and-install-frontdesk) and choose the package for your operating system and CPU. Every package has a matching SHA-256 file.
 
 | Platform | Native installer | Portable package |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ Check the SHA-256 file before installing. From the folder containing the artifac
 
 Close FrontDesk before replacing a portable package. Install the new version and confirm the desktop opens your existing shift. FrontDesk keeps its database and publication queue in the per-user application data folder. Preserve that folder during an upgrade. A database upgraded by a later version may also require a matching backup if you return to an earlier app version.
 
-CI artifacts are unsigned and are not notarized. Signing and notarization must be configured before distributing installers as a public release.
+FrontDesk release packages are unsigned. macOS packages are unnotarized, so Gatekeeper may warn when launching the app.
 
 ## Build packages locally
 
@@ -42,4 +42,8 @@ On Windows, use `python scripts/package-frontdesk.py --check-pdf`. The script bu
 
 The archives, native installers, and checksum files go to `target/dist`. Use `--output-dir` to choose another directory. The packaging command accepts `--target` only when it matches the current native Rust toolchain; run the workflow's target matrix to build all supported CPU architectures.
 
-The package workflow uploads test artifacts to GitHub Actions. The Go `tm` release workflow continues to publish its command-line releases from `v*` tags.
+## Publish a release
+
+Run the [FrontDesk packages workflow](https://github.com/darkweb19/front-desk-cli/actions/workflows/frontdesk-packages.yml) on `main` with `publish_release` enabled. Use the optional `release_notes` input to describe the changes. After all five targets pass, the publish job verifies each installer and portable archive against its SHA-256 file, then publishes all files in a `frontdesk-v<version>` release for the built commit.
+
+The publish job leaves the **Latest** designation on the Go `tm` release. Its installers and updater use that endpoint, and its workflow publishes from `v*` tags.
