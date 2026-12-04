@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use frontdesk_core::publication::{JobStatus, PublicationQueue};
 use frontdesk_core::report::MAX_ACTIVITIES;
-use frontdesk_core::reporting::{ReportSnapshot, WEATHER_UNAVAILABLE};
+use frontdesk_core::reporting::ReportSnapshot;
 use frontdesk_core::{Shift, ShiftLog};
 
 pub(crate) struct ReportsSession {
@@ -42,10 +42,17 @@ impl ReportsSession {
 
     /// Reload the selected shift and replace the snapshot used by report actions.
     pub(crate) fn refresh(&mut self) -> Result<ReportPreview, String> {
+        self.refresh_using(ReportSnapshot::load)
+    }
+
+    fn refresh_using(
+        &mut self,
+        load: impl FnOnce(&mut ShiftLog, Shift) -> Result<ReportSnapshot, frontdesk_core::Error>,
+    ) -> Result<ReportPreview, String> {
         // A failed refresh must not leave an older snapshot available to actions.
         self.snapshot = None;
         let mut log = self.open_log()?;
-        let snapshot = ReportSnapshot::load(&mut log, self.shift)
+        let snapshot = load(&mut log, self.shift)
             .map_err(|error| format!("Could not refresh the report preview: {error}"))?;
         let can_generate = snapshot.activities.len() <= MAX_ACTIVITIES;
         let text = render_preview(&snapshot, can_generate);
@@ -62,7 +69,7 @@ impl ReportsSession {
             .map_err(|error| format!("Could not load publication jobs: {error}"))
     }
 
-    pub(crate) fn perform(&self, action: ReportAction) -> Result<String, String> {
+    pub(crate) fn perform(&mut self, action: ReportAction) -> Result<String, String> {
         match action {
             ReportAction::ExportWord(directory) => {
                 let snapshot = self.snapshot_for_generation()?;
@@ -79,9 +86,9 @@ impl ReportsSession {
                 Ok(format!("Created PDF report: {}", path.display()))
             }
             ReportAction::GenerateAndPublish { reports, archive } => {
-                let snapshot = self.snapshot_for_generation()?;
                 let log = self.open_log()?;
                 let queue = self.publication_queue(&log);
+                let snapshot = self.snapshot_for_generation()?;
                 let id = queue
                     .enqueue_snapshot(snapshot, &reports, &archive)
                     .map_err(|error| {
@@ -118,13 +125,37 @@ impl ReportsSession {
         }
     }
 
-    fn snapshot_for_generation(&self) -> Result<&ReportSnapshot, String> {
+    fn snapshot_for_generation(&mut self) -> Result<&ReportSnapshot, String> {
         let snapshot = self
             .snapshot
             .as_ref()
             .ok_or_else(|| "Refresh the report preview before generating a report.".to_owned())?;
         validate_activity_count(snapshot)?;
-        Ok(snapshot)
+
+        // The database is shared with the CLI and other desktop instances. Do
+        // not silently export a different snapshot from the one just reviewed,
+        // or export an old one after saved data has changed.
+        let current = self.open_log().and_then(|mut log| {
+            snapshot
+                .matches_saved_data(&mut log)
+                .map_err(|error| format!("Could not check for recent report changes: {error}"))
+        });
+        match current {
+            Ok(true) => self
+                .snapshot
+                .as_ref()
+                .ok_or_else(|| "Refresh the report preview before generating a report.".to_owned()),
+            Ok(false) => {
+                self.snapshot = None;
+                Err("The saved activities or handover notes have changed since this preview. Refresh the preview and review it before generating a report.".to_owned())
+            }
+            Err(error) => {
+                self.snapshot = None;
+                Err(format!(
+                    "{error}. Refresh the report preview and try again."
+                ))
+            }
+        }
     }
 
     fn open_log(&self) -> Result<ShiftLog, String> {
@@ -169,8 +200,8 @@ fn validate_activity_count(snapshot: &ReportSnapshot) -> Result<(), String> {
 
 fn render_preview(snapshot: &ReportSnapshot, can_generate: bool) -> String {
     let mut text = format!(
-        "Shift: {}\nWeather: {WEATHER_UNAVAILABLE}\nActivities:\n",
-        snapshot.shift
+        "Shift: {}\nWeather: {}\nActivities:\n",
+        snapshot.shift, snapshot.weather
     );
     if snapshot.activities.is_empty() {
         text.push_str("  (none)\n");
@@ -203,9 +234,16 @@ fn render_preview(snapshot: &ReportSnapshot, can_generate: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Read;
+
+    fn refresh(session: &mut ReportsSession) -> Result<ReportPreview, String> {
+        session.refresh_using(|log, shift| {
+            ReportSnapshot::load_with_weather(log, shift, || "Test weather".to_owned())
+        })
+    }
 
     #[test]
-    fn preview_and_exports_keep_the_refreshed_snapshot_until_next_refresh() {
+    fn changed_data_requires_a_new_preview_before_export() {
         let directory = tempfile::tempdir().unwrap();
         let database_path = directory.path().join("frontdesk.sqlite3");
         let shift = Shift::parse("2026-08-15", 2).unwrap();
@@ -217,10 +255,13 @@ mod tests {
         drop(log);
 
         let mut session = ReportsSession::new(database_path.clone(), shift);
-        let preview = session.refresh().unwrap();
+        let preview = refresh(&mut session).unwrap();
         assert!(preview.can_generate);
         assert!(preview.text.contains("Shift: 2026-08-15 / Shift 2"));
-        assert!(preview.text.contains("Weather: Weather unavailable"));
+        assert!(preview.text.contains(&format!(
+            "Weather: {}",
+            session.snapshot.as_ref().unwrap().weather
+        )));
         assert!(preview.text.contains("10:30  Checked lobby"));
         assert!(
             preview.text.find("First handover").unwrap()
@@ -235,19 +276,89 @@ mod tests {
 
         let reports = directory.path().join("reports");
         std::fs::create_dir(&reports).unwrap();
-        let message = session
+        let error = session
             .perform(ReportAction::ExportWord(reports.clone()))
-            .unwrap();
-        assert!(message.contains("Created Word report:"));
-        assert!(reports.join("202608152.docx").is_file());
-        let cached = session.snapshot.as_ref().unwrap();
-        assert_eq!(cached.activities[0].message, "Checked lobby");
-        assert_eq!(cached.notes.len(), 2);
+            .unwrap_err();
+        assert!(error.starts_with(
+            "The saved activities or handover notes have changed since this preview."
+        ));
+        assert!(!reports.join("202608152.docx").exists());
+        assert!(session.snapshot.is_none());
 
-        let refreshed = session.refresh().unwrap();
+        let refreshed = refresh(&mut session).unwrap();
         assert!(refreshed.can_generate);
         assert!(refreshed.text.contains("Updated lobby check"));
         assert!(refreshed.text.contains("Third handover"));
+
+        session
+            .perform(ReportAction::ExportWord(reports.clone()))
+            .unwrap();
+        let file = std::fs::File::open(reports.join("202608152.docx")).unwrap();
+        let mut archive = zip::ZipArchive::new(file).unwrap();
+        let mut xml = String::new();
+        archive
+            .by_name("word/document.xml")
+            .unwrap()
+            .read_to_string(&mut xml)
+            .unwrap();
+        assert!(xml.contains("Updated lobby check"));
+        assert!(xml.contains("First handover"));
+        assert!(xml.contains("Second handover"));
+        assert!(xml.contains("Third handover"));
+        assert!(!xml.contains("Checked lobby"));
+    }
+
+    #[test]
+    fn note_only_changes_block_pdf_and_activity_changes_block_publication() {
+        let directory = tempfile::tempdir().unwrap();
+        let database_path = directory.path().join("frontdesk.sqlite3");
+        let shift = Shift::parse("2026-08-15", 2).unwrap();
+        let mut session = ReportsSession::new(database_path.clone(), shift);
+        refresh(&mut session).unwrap();
+
+        let log = ShiftLog::open(&database_path).unwrap();
+        log.add_note(shift, "New handover").unwrap();
+        drop(log);
+        let error = session
+            .perform(ReportAction::ExportPdf(directory.path().to_path_buf()))
+            .unwrap_err();
+        assert!(error.starts_with(
+            "The saved activities or handover notes have changed since this preview."
+        ));
+        assert!(!directory.path().join("202608152.pdf").exists());
+
+        refresh(&mut session).unwrap();
+        let log = ShiftLog::open(&database_path).unwrap();
+        let time = shift.parse_activity_time("10:30").unwrap();
+        log.record_at(shift, time, "New activity").unwrap();
+        drop(log);
+        let error = session
+            .perform(ReportAction::GenerateAndPublish {
+                reports: directory.path().join("reports"),
+                archive: directory.path().join("archive"),
+            })
+            .unwrap_err();
+        assert!(error.starts_with(
+            "The saved activities or handover notes have changed since this preview."
+        ));
+        assert!(session.jobs().unwrap().is_empty());
+    }
+
+    #[test]
+    fn failed_freshness_check_invalidates_the_old_preview() {
+        let directory = tempfile::tempdir().unwrap();
+        let database_path = directory.path().join("frontdesk.sqlite3");
+        let shift = Shift::parse("2026-08-15", 2).unwrap();
+        let mut session = ReportsSession::new(database_path.clone(), shift);
+        refresh(&mut session).unwrap();
+        std::fs::remove_file(&database_path).unwrap();
+        std::fs::create_dir(&database_path).unwrap();
+
+        let error = session
+            .perform(ReportAction::ExportWord(directory.path().to_path_buf()))
+            .unwrap_err();
+        assert!(error.contains("Refresh the report preview"));
+        assert!(session.snapshot.is_none());
     }
 
     #[test]
@@ -264,13 +375,13 @@ mod tests {
         drop(log);
 
         let mut session = ReportsSession::new(database_path.clone(), shift);
-        assert!(session.refresh().unwrap().can_generate);
+        assert!(refresh(&mut session).unwrap().can_generate);
 
         let log = ShiftLog::open(&database_path).unwrap();
         log.record_at(shift, time, "One activity too many").unwrap();
         drop(log);
 
-        let preview = session.refresh().unwrap();
+        let preview = refresh(&mut session).unwrap();
         assert!(!preview.can_generate);
         assert!(preview.text.contains("25 activities"));
         assert!(preview.text.contains("maximum is 24"));

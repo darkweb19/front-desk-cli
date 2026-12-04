@@ -1083,6 +1083,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-log",
  "tempfile",
+ "zip",
 ]
 
 [[package]]

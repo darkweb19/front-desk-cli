@@ -59,6 +59,7 @@ export default function App() {
   const [about, setAbout] = useState(false);
   const [shiftPickerOpen, setShiftPickerOpen] = useState(false);
   const [reportsVisited, setReportsVisited] = useState(false);
+  const [reportRevision, setReportRevision] = useState(0);
   const [historyVisited, setHistoryVisited] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
@@ -217,6 +218,7 @@ export default function App() {
     try {
       const result = await operation(target);
       // A committed mutation is never retried just because refreshing failed.
+      setReportRevision((revision) => revision + 1);
       onSaved();
       if (result.view) {
         applyView(result.view);
@@ -603,7 +605,11 @@ export default function App() {
           )}
           {reportsVisited && view && (
             <div className="workspace-view" hidden={page !== "reports"}>
-              <Reports shift={view.shift} />
+              <Reports
+                shift={view.shift}
+                active={page === "reports"}
+                revision={reportRevision}
+              />
             </div>
           )}
           {historyVisited && (
