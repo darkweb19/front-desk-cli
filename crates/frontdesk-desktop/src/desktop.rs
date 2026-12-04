@@ -1,0 +1,60 @@
+use std::error::Error;
+
+use crate::state::AppState;
+use tauri::Manager;
+
+pub(crate) fn run(quick_capture: bool) -> Result<(), Box<dyn Error>> {
+    let database_path = frontdesk_core::default_database_path()?;
+    let state = AppState::new(database_path, quick_capture);
+
+    tauri::Builder::default()
+        .manage(state)
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .level(log::LevelFilter::Info)
+                .build(),
+        )
+        .setup(move |app| {
+            if quick_capture {
+                let window = app.get_webview_window("main").ok_or_else(|| {
+                    std::io::Error::new(
+                        std::io::ErrorKind::NotFound,
+                        "The primary window is missing",
+                    )
+                })?;
+                window.set_min_size(Some(tauri::LogicalSize::new(360.0, 300.0)))?;
+                window.set_size(tauri::LogicalSize::new(500.0, 340.0))?;
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            crate::updates::check_desktop_update,
+            crate::updates::install_desktop_update,
+            crate::commands::app::get_app_info,
+            crate::commands::app::open_full_log,
+            crate::commands::shifts::load_shift,
+            crate::commands::shifts::select_shift,
+            crate::commands::shifts::follow_today,
+            crate::commands::shifts::probe_active_shift,
+            crate::commands::mutations::record_activity,
+            crate::commands::mutations::edit_activity,
+            crate::commands::mutations::delete_activity,
+            crate::commands::mutations::add_note,
+            crate::commands::mutations::edit_note,
+            crate::commands::mutations::delete_note,
+            crate::commands::mutations::save_template,
+            crate::commands::mutations::delete_template,
+            crate::commands::reports::refresh_report,
+            crate::commands::reports::list_publication_jobs,
+            crate::commands::reports::export_word_report,
+            crate::commands::reports::export_pdf_report,
+            crate::commands::reports::generate_and_publish_report,
+            crate::commands::reports::publish_word_report,
+            crate::commands::reports::retry_publication_job,
+            crate::commands::history::search_history,
+            crate::commands::history::get_history_detail
+        ])
+        .run(tauri::generate_context!())?;
+    Ok(())
+}

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::commands::ensure_valid_id;
+use crate::commands::mutations::ensure_valid_id;
 use crate::dto::{PublicationJobView, ReportPreviewView, ShiftKey};
 use crate::reports_session::{ReportAction, ReportsSession};
 use crate::runtime::{blocking, report_action, report_session};
