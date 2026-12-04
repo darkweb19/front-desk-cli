@@ -8,6 +8,8 @@ use std::sync::Mutex;
 use serde::Serialize;
 use tauri::Manager;
 
+use crate::build_info::BUILD_REVISION;
+
 #[derive(Serialize)]
 #[serde(tag = "status", rename_all = "camelCase")]
 pub(crate) enum UpdateStatus {
@@ -33,7 +35,7 @@ pub(crate) async fn check_desktop_update() -> Result<UpdateStatus, String> {
     tauri::async_runtime::spawn_blocking(|| {
         let name = channel::installer_name()?;
         let revision = latest_revision()?;
-        if option_env!("FRONTDESK_BUILD_REVISION") == Some(revision.as_str()) {
+        if BUILD_REVISION == Some(revision.as_str()) {
             return Ok(UpdateStatus::Current { revision });
         }
         if release_asset(&revision, name)?.is_some() {
@@ -73,7 +75,7 @@ fn install(cache: &Path, requested: &str) -> Result<InstallerResult, String> {
         .try_lock()
         .map_err(|_| "An installer request is already in progress.")?;
     let revision = latest_revision()?;
-    if revision != requested || option_env!("FRONTDESK_BUILD_REVISION") == Some(requested) {
+    if revision != requested || BUILD_REVISION == Some(requested) {
         return Err(
             "The main revision changed or is already installed. Check for an update again.".into(),
         );

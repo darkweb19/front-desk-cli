@@ -23,6 +23,7 @@ import { Handover, Templates } from "./components/Lists";
 import { History } from "./components/History";
 import { Reports } from "./components/Reports";
 import { Sidebar, type Page } from "./components/Sidebar";
+import { Modal } from "./components/Modal";
 import { About } from "./components/About";
 
 const pages: Page[] = [

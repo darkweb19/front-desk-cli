@@ -61,13 +61,15 @@ export function About({ version, revision, hasUnsavedWork, onClose }: AboutProps
   }
 
   return (
-    <Modal title="About FrontDesk" onClose={() => { if (!working) onClose(); }}>
-      <div className="modal-form">
+    <Modal className="fixed-actions-dialog" title="About FrontDesk" onClose={() => { if (!working) onClose(); }}>
+      <div className="modal-form fixed-actions-form">
+        <div className="modal-fields">
         <p>FrontDesk {version}{revision && <> · build <code>{revision.slice(0, 8)}</code></>}</p>
         <p>Shift records are stored on this device.</p>
         <div role="status">{message}</div>
         {installerPath && <code style={{ overflowWrap: "anywhere", userSelect: "text" }}>{installerPath}</code>}
         {check?.status === "available" && hasUnsavedWork && <p>Save or clear your draft and finish any active operation before installing.</p>}
+        </div>
         <div className="modal-actions">
           {check?.status === "available" ?
             <button className="button" disabled={working || hasUnsavedWork} onClick={() => void install()}>Download and open installer</button> :
