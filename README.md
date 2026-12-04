@@ -6,7 +6,7 @@ FrontDesk is a local desktop app for recording shift activities, handover notes,
 
 ## Download and install FrontDesk
 
-For the current stable build, download [FrontDesk 0.1.1](https://github.com/darkweb19/front-desk-cli/releases/tag/frontdesk-v0.1.1). It includes native installers and portable archives.
+For the current stable build, download [FrontDesk 0.2.0](https://github.com/darkweb19/front-desk-cli/releases/tag/frontdesk-v0.2.0). It includes native installers and portable archives.
 
 For a commit-specific build, find the main commit you want to install and open its `desktop-main-<commit>` prerelease. Download the installer for your operating system and processor and its matching checksum. For a portable copy, open the successful **FrontDesk packages** Actions run for that commit, download the matching artifact, and extract it. [Desktop releases](https://github.com/darkweb19/front-desk-cli/releases) · [Package builds](https://github.com/darkweb19/front-desk-cli/actions/workflows/frontdesk-packages.yml)
 
@@ -118,7 +118,7 @@ FrontDesk stores its SQLite database and publication queue in the OS user's Fron
 
 ## Legacy `tm` Go CLI and GitHub Releases
 
-The `tm` CLI is the older Go application. The Go binaries use `v*` release tags, and the installers verify each release checksum. Installation requires no Go toolchain. See the [latest legacy `tm` release](https://github.com/darkweb19/front-desk-cli/releases/latest).
+The `tm` CLI is the older Go application. The Go binaries use `v*` release tags, and the installers verify each release checksum. Installation requires no Go toolchain. See the [legacy `tm` v1.0.4 release](https://github.com/darkweb19/front-desk-cli/releases/tag/v1.0.4).
 
 On Windows x64, install from PowerShell.
 
