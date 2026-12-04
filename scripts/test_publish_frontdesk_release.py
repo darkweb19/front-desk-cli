@@ -81,7 +81,7 @@ class ReleaseTests(unittest.TestCase):
             path = self.directory / name
             path.write_bytes(f"installer {name}".encode("ascii"))
             digest = publisher.file_digest(path)
-            (self.directory / f"{name}.sha256").write_text(f"{digest}  {name}\n", encoding="ascii")
+            (self.directory / f"{name}.sha256").write_bytes(f"{digest}  {name}\n".encode("ascii"))
         self.assets = publisher.validate_assets(self.directory)
         self.api = FakeGitHub()
 
