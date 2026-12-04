@@ -66,7 +66,7 @@ pub(crate) fn size_main_window<R: Runtime>(
 
     if let Ok(current_position) = window.outer_position() {
         let physical_inner =
-            LogicalSize::new(target_width, target_height).to_physical(scale_factor);
+            LogicalSize::new(target_width, target_height).to_physical::<u32>(scale_factor);
         let target_outer_width = physical_inner.width.saturating_add(frame_width);
         let target_outer_height = physical_inner.height.saturating_add(frame_height);
         let x = clamp_position(
