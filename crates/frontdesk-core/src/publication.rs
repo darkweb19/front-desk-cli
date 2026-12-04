@@ -648,9 +648,12 @@ mod tests {
     impl Fixture {
         fn new() -> Self {
             let workspace = tempfile::tempdir().unwrap();
-            let source = workspace.path().join(WORD_NAME);
-            let reports = workspace.path().join("reports");
-            let archive = workspace.path().join("archive");
+            // The queue canonicalizes existing roots. Windows temporary paths
+            // may use short names, and macOS exposes /var through a symlink.
+            let root = fs::canonicalize(workspace.path()).unwrap();
+            let source = root.join(WORD_NAME);
+            let reports = root.join("reports");
+            let archive = root.join("archive");
             fs::write(&source, SOURCE).unwrap();
             fs::create_dir(&reports).unwrap();
             Self {
