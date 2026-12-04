@@ -1843,3 +1843,32 @@ dialog {
     min-height: 34px;
   }
 }
+
+/* Keep confirmation controls reachable even when an item or error is long. */
+.fixed-actions-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.fixed-actions-dialog .modal-head,
+.fixed-actions-form .modal-actions {
+  flex: 0 0 auto;
+}
+.fixed-actions-form {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.modal-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+@media (max-height: 620px) {
+  .modal-fields {
+    gap: 10px;
+  }
+}
