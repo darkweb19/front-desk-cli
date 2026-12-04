@@ -2,6 +2,15 @@ name: FrontDesk packages
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish a FrontDesk GitHub release from main
+        type: boolean
+        default: false
+      release_notes:
+        description: Markdown notes for the GitHub release
+        type: string
+        required: false
   push:
     branches:
       - 'frontdesk/**'
@@ -101,3 +110,58 @@ jobs:
           path: target/dist/*
           if-no-files-found: error
           compression-level: 0
+
+  publish:
+    name: Publish FrontDesk release
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: frontdesk-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: frontdesk-*
+          path: target/release-assets
+          merge-multiple: true
+      - name: Verify and publish the release files
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
+          tag="frontdesk-v$version"
+          cd target/release-assets
+
+          packages=(
+            "frontdesk-$version-x86_64-unknown-linux-gnu.deb"
+            "frontdesk-$version-x86_64-unknown-linux-gnu.tar.gz"
+            "frontdesk-$version-aarch64-unknown-linux-gnu.deb"
+            "frontdesk-$version-aarch64-unknown-linux-gnu.tar.gz"
+            "frontdesk-$version-x86_64-apple-darwin.dmg"
+            "frontdesk-$version-x86_64-apple-darwin.zip"
+            "frontdesk-$version-aarch64-apple-darwin.dmg"
+            "frontdesk-$version-aarch64-apple-darwin.zip"
+            "frontdesk-$version-x86_64-pc-windows-msvc-setup.exe"
+            "frontdesk-$version-x86_64-pc-windows-msvc.zip"
+          )
+          assets=()
+          for package in "${packages[@]}"; do
+            test -s "$package"
+            diff -u "$package.sha256" <(sha256sum -- "$package")
+            assets+=("$package" "$package.sha256")
+          done
+
+          gh release create "$tag" "${assets[@]}" \
+            --target "$GITHUB_SHA" \
+            --title "FrontDesk $version" \
+            --notes "${RELEASE_NOTES:-Native installers and portable packages with SHA-256 checksums.}" \
+            --latest=false
