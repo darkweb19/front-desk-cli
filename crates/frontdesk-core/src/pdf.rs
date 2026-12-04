@@ -243,19 +243,23 @@ impl LibreOffice {
         let converted_pdf = converted_dir.join(output_name);
         validate_pdf(&converted_pdf)?;
 
-        // A hard link installs the already validated file atomically and
-        // fails if a path appeared after the initial check. The temporary
-        // conversion directory is always on the output filesystem.
-        fs::hard_link(&converted_pdf, &final_pdf).map_err(|source| {
-            if source.kind() == io::ErrorKind::AlreadyExists {
-                PdfError::OutputAlreadyExists(final_pdf.clone())
-            } else {
-                PdfError::Io {
-                    action: "install the validated PDF without overwriting",
-                    source,
+        tempfile::TempPath::try_from_path(converted_pdf)
+            .map_err(|source| PdfError::Io {
+                action: "resolve converted PDF",
+                source,
+            })?
+            .persist_noclobber(&final_pdf)
+            .map_err(|source| {
+                let source = source.error;
+                if source.kind() == io::ErrorKind::AlreadyExists {
+                    PdfError::OutputAlreadyExists(final_pdf.clone())
+                } else {
+                    PdfError::Io {
+                        action: "install the validated PDF without overwriting",
+                        source,
+                    }
                 }
-            }
-        })?;
+            })?;
 
         Ok(final_pdf)
     }
