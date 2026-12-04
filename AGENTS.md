@@ -4,7 +4,7 @@
 
 - `crates/frontdesk-core` is the shared Rust authority for shifts, timestamps, SQLite storage, legacy-data import, reports, publication, and history.
 - `crates/frontdesk-cli` is the Rust command-line frontend.
-- `crates/frontdesk-desktop` is the Tauri 2 host. Rust IPC commands live in `crates/frontdesk-desktop/src/commands.rs`. The retained report session lives in `crates/frontdesk-desktop/src/reports_session.rs`. The React and TypeScript UI lives in `crates/frontdesk-desktop/frontend/`.
+- `crates/frontdesk-desktop` is the Tauri 2 host. Rust IPC commands live in `crates/frontdesk-desktop/src/commands/`. The retained report session lives in `crates/frontdesk-desktop/src/reports_session.rs`. The React and TypeScript UI lives in `crates/frontdesk-desktop/frontend/`.
 - `legacy/tm` is the standalone Go module for the legacy `tm` CLI. Its JSON store and tag-based GitHub Releases are distinct from the Rust app and package workflow. The shared report template is `legacy/tm/internal/template/Templates.docx`.
 
 ## FrontDesk behavior and data invariants

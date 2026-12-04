@@ -1,4 +1,4 @@
-use crate::dto::{ShiftKey, ShiftView};
+use crate::dto::ShiftView;
 use crate::runtime::run_with_log;
 use crate::state::AppState;
 use crate::views::shift_view;

@@ -1,6 +1,5 @@
 use crate::dto::{
-    ActivityView, HistoryDetailView, NoteView, PublicationJobView, ShiftKey, ShiftView,
-    TemplateView,
+    ActivityView, HistoryDetailView, NoteView, PublicationJobView, ShiftView, TemplateView,
 };
 use frontdesk_core::history::HistoryDetail;
 use frontdesk_core::publication::{JobStatus, PublicationStage};
