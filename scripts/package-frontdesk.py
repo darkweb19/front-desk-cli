@@ -279,7 +279,16 @@ def verify_publication(cli, report, work, env):
     archive = work / "archive"
     reports.mkdir()
     original = report.read_bytes()
-    capture([cli, "--publish-word", report, reports, archive], cwd=work, env=env)
+    capture([cli, "--shift", "2027-01-01", "1"], cwd=work, env=env)
+    capture([cli, "--add-at", "08:00", "Opened January shift"], cwd=work, env=env)
+    capture([cli, "--note", "January handoff"], cwd=work, env=env)
+    capture([cli, "--generate", report.parent], cwd=work, env=env)
+    january = report.parent / "202701011.docx"
+    capture([cli, "--publish-batch", reports, archive, report, january], cwd=work, env=env)
+    january_pdf = reports / "2027 Shift Reports" / "SHIFT REPORT - JANUARY 2027" / "202701011.pdf"
+    require_text(pdf_text(january_pdf, work, env), "January PDF", "Opened January shift", "January handoff")
+    if (archive / "202701" / january.name).read_bytes() != january.read_bytes():
+        raise RuntimeError("The January archive differs from its source.")
     published = reports / "2026 Shift Reports" / "SHIFT REPORT - AUGUST 2026" / f"{SAMPLE_REPORT}.pdf"
     require_text(pdf_text(published, work, env), "published PDF", SAMPLE_ACTIVITY, SAMPLE_NOTE)
     archived = archive / "202608" / report.name
