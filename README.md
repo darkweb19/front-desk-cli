@@ -136,4 +136,4 @@ Legacy `tm` data remains in its OS configuration directory: `%APPDATA%\tm` on Wi
 
 ## Development
 
-See the [FrontDesk development guide](docs/frontdesk-development.md) for the pinned Rust and Node toolchains, build and verification commands, data isolation, and migration workflow. The [distribution guide](docs/frontdesk-distribution.md) covers native and portable package details.
+The legacy `tm` CLI is a standalone Go module in `legacy/tm`; the FrontDesk app and Rust CLI use the Rust workspace. See the [FrontDesk development guide](docs/frontdesk-development.md) for toolchains, build and verification commands, data isolation, and migration workflow. The [distribution guide](docs/frontdesk-distribution.md) covers native and portable package details.

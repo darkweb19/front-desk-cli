@@ -5,7 +5,7 @@
 - `crates/frontdesk-core` is the shared Rust authority for shifts, timestamps, SQLite storage, legacy-data import, reports, publication, and history.
 - `crates/frontdesk-cli` is the Rust command-line frontend.
 - `crates/frontdesk-desktop` is the Tauri 2 host. Rust IPC commands live in `crates/frontdesk-desktop/src/commands.rs`. The retained report session lives in `crates/frontdesk-desktop/src/reports_session.rs`. The React and TypeScript UI lives in `crates/frontdesk-desktop/frontend/`.
-- Root Go files and `internal/` implement the separate legacy `tm` CLI. Its JSON store and tag-based GitHub Releases are distinct from the Rust app and package workflow.
+- `legacy/tm` is the standalone Go module for the legacy `tm` CLI. Its JSON store and tag-based GitHub Releases are distinct from the Rust app and package workflow. The shared report template is `legacy/tm/internal/template/Templates.docx`.
 
 ## FrontDesk behavior and data invariants
 
@@ -64,7 +64,7 @@ Apply this section only when editing Go source, `go.mod`, `go.sum`, Go installer
 - Keep `tm "activity description"` appending an entry and `tm --generate` clearing saved activities only after a successful report generation.
 - Keep legacy activities in the OS user configuration directory at `tm/tasks.json`. Preserve persisted JSON field names `Time` and `Message`.
 - Keep legacy timestamps and report dates in `America/Toronto`. Write reports in the current working directory using `YYYYMMDD2.docx` unless a task explicitly changes it.
-- Preserve the fixed content and formatting in `Templates.docx` when inserting activities. Notes remain separate from activities according to the existing CLI behavior.
+- Preserve the fixed content and formatting in `legacy/tm/internal/template/Templates.docx` when inserting activities. Notes remain separate from activities according to the existing CLI behavior.
 
 ### Go engineering rules
 
@@ -72,12 +72,12 @@ Apply this section only when editing Go source, `go.mod`, `go.sum`, Go installer
 - Do not change `go.mod` or `go.sum` unless explicitly requested. Keep `main` focused on argument handling and orchestration. Separate persistence and DOCX generation.
 - Keep CLI output concise and actionable. Never print or inspect secrets or `.env` contents.
 - Preserve user data on failures. Do not clear `tasks.json` until report generation succeeds. Clean temporary output after errors.
-- Treat `Templates.docx` table order, row indexes, and XML structure as a runtime contract. Validate entry counts and template structure before replacing output. Preserve every DOCX archive entry except the intentionally updated `word/document.xml`. Close handles before replacement on Windows.
+- Treat the shared template's table order, row indexes, and XML structure as a runtime contract. Validate entry counts and template structure before replacing output. Preserve every DOCX archive entry except the intentionally updated `word/document.xml`. Close handles before replacement on Windows.
 - Avoid embedding personal, client, or site data in source code or fixtures.
 
 ### Go verification
 
-Run the Go checks before committing Go changes.
+Run the Go checks from `legacy/tm` before committing Go changes.
 
 ```powershell
 gofmt -w (Get-ChildItem -Recurse -Filter *.go).FullName

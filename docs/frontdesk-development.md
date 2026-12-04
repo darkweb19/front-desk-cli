@@ -113,6 +113,22 @@ cargo run --locked -p frontdesk-cli -- --history-shift 2026-08-15 2
 
 **Pending** includes jobs whose PDF has yet to be installed. **Published** includes reports waiting for their Word archive. Job details show which stage each report reached. A shift with jobs in both groups appears under both filters. **No jobs** shows saved shifts without any publication jobs. History reads the local database. The monthly tracker will also check the destination folders.
 
+## Build the legacy Go CLI
+
+The older `tm` command is maintained in the standalone `legacy/tm` Go module. Its entry point is under `cmd/tm`, with persistence, report, weather, updater, and shared template packages under `internal`. The Word template at `legacy/tm/internal/template/Templates.docx` is the single source embedded by both the Go CLI and the Rust app.
+
+Run the Go checks from the module directory:
+
+```sh
+cd legacy/tm
+gofmt -w $(rg --files -g '*.go')
+go test ./...
+go vet ./...
+go build ./...
+```
+
+For manual generation, set `XDG_CONFIG_HOME` to an isolated temporary directory and run `tm` from a separate temporary output directory. The CLI keeps its existing JSON files in the selected user configuration directory.
+
 ## Check the Word template
 
 Install LibreOffice and Poppler's `pdfinfo`. Use `pdftotext` to verify text when testing a populated report. The probe copies the input into a disposable workspace and uses a separate LibreOffice profile.

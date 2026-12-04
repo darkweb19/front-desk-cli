@@ -15,7 +15,7 @@ The Tauri desktop application and the native Rust CLI share a local core. The ex
 - Accept `.doc` and `.docx` case-insensitively. Ignore Word lock files. A stem contains eight ASCII date digits and one ASCII shift-code digit.
 - Route a report such as `202608152.docx` to `<root>/2026 Shift Reports/SHIFT REPORT - AUGUST 2026/202608152.pdf`. The configured root must exist. Create its year and month folders when needed.
 - Archive incoming originals under `<archive>/YYYYMM/` after successful publication. Use a unique suffix for collisions. Keep skipped and failed sources available. For files selected outside the incoming folder, the proposed default is to archive a copy.
-- Use the tracked `Templates.docx` as the canonical Word template. The supplied blank Publisher template is byte-identical. Preserve template structure, the 24-activity limit, the Toronto date and existing handover formatting.
+- Use `legacy/tm/internal/template/Templates.docx` as the canonical Word template shared by the Go CLI and Rust app. The supplied blank Publisher template is byte-identical. Preserve template structure, the 24-activity limit, the Toronto date and existing handover formatting.
 - Use a separate LibreOffice profile per conversion and retain the legacy two-minute deadline as the starting default. The Go Publisher performs a PDF header and trailer check. Plan to parse the generated PDF and verify a nonempty page tree before publishing.
 
 ## Phase 1 scope
