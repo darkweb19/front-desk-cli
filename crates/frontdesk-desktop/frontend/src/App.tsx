@@ -1,4 +1,4 @@
-import { CalendarDays, Expand, Info, RefreshCw } from "lucide-react";
+import { CalendarDays, ChevronDown, Expand, Info, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   api,
@@ -58,6 +58,7 @@ export default function App() {
   const [dialogError, setDialogError] = useState("");
   const [about, setAbout] = useState(false);
   const [shiftPickerOpen, setShiftPickerOpen] = useState(false);
+  const [shiftPickerError, setShiftPickerError] = useState("");
   const [reportsVisited, setReportsVisited] = useState(false);
   const [reportRevision, setReportRevision] = useState(0);
   const [historyVisited, setHistoryVisited] = useState(false);
@@ -176,6 +177,7 @@ export default function App() {
 
   async function changeShift(action: () => Promise<ShiftView>) {
     if (busyRef.current || hasDraft) return;
+    setShiftPickerError("");
     invalidateProbe();
     busyRef.current = true;
     setBusy(true);
@@ -183,9 +185,10 @@ export default function App() {
     setStatus("Opening shift…");
     try {
       applyView(await action(), true);
+      setShiftPickerOpen(false);
       setStatus("Shift opened.");
     } catch (err) {
-      setError(errorText(err));
+      setShiftPickerError(errorText(err));
       setStatus("Could not open the shift.");
     } finally {
       busyRef.current = false;
@@ -195,7 +198,7 @@ export default function App() {
   function selectShift(event: FormEvent) {
     event.preventDefault();
     if (!/^\d$/.test(code)) {
-      setError("Enter a shift code from 0 to 9.");
+      setShiftPickerError("Enter a shift code from 0 to 9.");
       return;
     }
     void changeShift(() => api.selectShift(date, Number(code)));
@@ -449,55 +452,18 @@ export default function App() {
               <strong>{view?.label || "Loading shift…"}</strong>
             </div>
           </div>
-          <form className="shift-picker" onSubmit={selectShift}>
-            <label>
-              <span className="sr-only">Shift date</span>
-              <input
-                type="date"
-                value={date}
-                onChange={(event) => {
-                  invalidateProbe();
-                  setDate(event.target.value);
-                }}
-                disabled={busy || hasDraft}
-              />
-            </label>
-            <label>
-              <span className="sr-only">Shift code</span>
-              <input
-                className="shift-code"
-                value={code}
-                onChange={(event) => {
-                  invalidateProbe();
-                  setCode(event.target.value);
-                }}
-                inputMode="numeric"
-                maxLength={1}
-                placeholder="Code"
-                disabled={busy || hasDraft}
-              />
-            </label>
-            <button
-              className="button small"
-              disabled={busy || hasDraft || !date}
-            >
-              Open shift
-            </button>
-            <button
-              type="button"
-              className="text-button"
-              disabled={busy || hasDraft}
-              onClick={() => void changeShift(api.followToday)}
-            >
-              Today
-            </button>
-          </form>
           <button
             type="button"
-            className="button small compact-shift-button"
-            onClick={() => setShiftPickerOpen(true)}
+            className="button small change-shift-button"
+            aria-haspopup="dialog"
+            onClick={() => {
+              setDate(view?.shift.date ?? "");
+              setCode(view ? String(view.shift.code) : "");
+              setShiftPickerError("");
+              setShiftPickerOpen(true);
+            }}
           >
-            Change shift
+            Change shift <ChevronDown size={15} aria-hidden="true" />
           </button>
           <button
             className="icon-button about-button"
@@ -631,13 +597,18 @@ export default function App() {
         </footer>
       </div>
       {shiftPickerOpen && (
-        <Modal title="Change shift" onClose={() => setShiftPickerOpen(false)}>
+        <Modal
+          title="Change shift"
+          onClose={() => {
+            if (busy) return;
+            setDate(view?.shift.date ?? "");
+            setCode(view ? String(view.shift.code) : "");
+            setShiftPickerOpen(false);
+          }}
+        >
           <form
             className="modal-form shift-dialog"
-            onSubmit={(event) => {
-              selectShift(event);
-              if (/^\d$/.test(code) && date) setShiftPickerOpen(false);
-            }}
+            onSubmit={selectShift}
           >
             <label className="field">
               <span>Shift date</span>
@@ -665,9 +636,10 @@ export default function App() {
               />
             </label>
             {hasDraft && <p>Save or clear your draft before changing shifts.</p>}
+            {shiftPickerError && <p className="form-error" role="alert">{shiftPickerError}</p>}
             <div className="modal-actions">
               <button type="button" className="button" disabled={busy || hasDraft}
-                onClick={() => { setShiftPickerOpen(false); void changeShift(api.followToday); }}>
+                onClick={() => void changeShift(api.followToday)}>
                 Today
               </button>
               <button className="button primary" disabled={busy || hasDraft || !date}>
