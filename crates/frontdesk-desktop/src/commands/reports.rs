@@ -8,6 +8,7 @@ use crate::state::AppState;
 use crate::views::jobs_view;
 use serde::Serialize;
 use tauri::State;
+use tauri::ipc::Response;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -67,7 +68,28 @@ pub(crate) async fn refresh_report(
             shift: shift.into(),
             text: preview.text,
             can_generate: preview.can_generate,
+            preview_id: preview.preview_id,
+            pdf_available: preview.pdf_available,
+            pdf_error: preview.pdf_error,
         })
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn get_report_preview_pdf(
+    shift: ShiftKey,
+    preview_id: u64,
+    state: State<'_, AppState>,
+) -> Result<Response, String> {
+    let shift = shift.parse()?;
+    let session = report_session(&state, shift)?;
+    blocking(move || {
+        let mut session = session
+            .lock()
+            .map_err(|_| "The report preview is unavailable. Reopen Reports.".to_owned())?;
+        let bytes = session.preview_pdf(preview_id)?;
+        Ok(Response::new(bytes))
     })
     .await
 }
