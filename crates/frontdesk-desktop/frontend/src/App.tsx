@@ -223,7 +223,7 @@ export default function App() {
     operation: (shift: Shift) => Promise<MutationResult>,
     onSaved: () => void,
     label: string,
-    inDialog = false,
+    { inDialog = false, affectsReport = true } = {},
   ) {
     if (!view || !ready || busyRef.current) return;
     const target = view.shift;
@@ -236,7 +236,7 @@ export default function App() {
     try {
       const result = await operation(target);
       // A committed mutation is never retried just because refreshing failed.
-      setReportRevision((revision) => revision + 1);
+      if (affectsReport) setReportRevision((revision) => revision + 1);
       onSaved();
       if (result.view) {
         applyView(result.view);
@@ -284,7 +284,7 @@ export default function App() {
             : api.saveTemplate(shift, target.row.id, name, message),
       () => setEdit(null),
       "Changes saved.",
-      true,
+      { inDialog: true, affectsReport: target.kind !== "template" },
     );
   }
   function confirmDelete() {
@@ -299,7 +299,7 @@ export default function App() {
             : api.deleteTemplate(shift, target.row.id),
       () => setDeleting(null),
       "Item deleted.",
-      true,
+      { inDialog: true, affectsReport: target.kind !== "template" },
     );
   }
   function navigate(next: Page) {
@@ -586,6 +586,7 @@ export default function App() {
                     setTemplateMessage("");
                   },
                   "Template saved.",
+                  { affectsReport: false },
                 )
               }
               onUse={useTemplate}

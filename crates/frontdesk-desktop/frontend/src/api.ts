@@ -133,8 +133,8 @@ export const api = {
   ) => invoke<MutationResult>("save_template", { shift, id, name, message }),
   deleteTemplate: (shift: Shift, id: number) =>
     invoke<MutationResult>("delete_template", { shift, id }),
-  refreshReport: (shift: Shift) =>
-    invoke<ReportPreview>("refresh_report", { shift }),
+  refreshReport: (shift: Shift, force: boolean) =>
+    invoke<ReportPreview>("refresh_report", { shift, force }),
   reportPreviewPdf: (shift: Shift, previewId: number) =>
     invoke<ArrayBuffer>("get_report_preview_pdf", { shift, previewId }),
   jobs: (shift: Shift) =>

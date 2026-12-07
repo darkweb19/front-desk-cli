@@ -52,9 +52,9 @@ impl ReportsSession {
         }
     }
 
-    /// Reload the selected shift and replace the snapshot used by report actions.
-    pub(crate) fn refresh(&mut self) -> Result<ReportPreview, String> {
-        self.refresh_with(ReportSnapshot::load, true)
+    /// Keep the prepared report until its saved data changes or a refresh is requested.
+    pub(crate) fn refresh(&mut self, force: bool) -> Result<ReportPreview, String> {
+        self.refresh_with(ReportSnapshot::load, true, force)
     }
 
     #[cfg(test)]
@@ -62,53 +62,64 @@ impl ReportsSession {
         &mut self,
         load: impl FnOnce(&mut ShiftLog, Shift) -> Result<ReportSnapshot, frontdesk_core::Error>,
     ) -> Result<ReportPreview, String> {
-        self.refresh_with(load, false)
+        self.refresh_with(load, false, true)
     }
 
     fn refresh_with(
         &mut self,
         load: impl FnOnce(&mut ShiftLog, Shift) -> Result<ReportSnapshot, frontdesk_core::Error>,
         render_pdf: bool,
+        force: bool,
     ) -> Result<ReportPreview, String> {
+        let mut log = self
+            .open_log()
+            .inspect_err(|_| self.invalidate_snapshot())?;
+        if !force && let (Some(snapshot), Some(preview_id)) = (&self.snapshot, self.preview_id) {
+            match snapshot.matches_saved_data(&mut log) {
+                Ok(true) => return Ok(self.preview_view(snapshot, preview_id)),
+                Ok(false) => {}
+                Err(error) => {
+                    self.invalidate_snapshot();
+                    return Err(format!(
+                        "Could not check for recent report changes: {error}"
+                    ));
+                }
+            }
+        }
+
         // A failed refresh must not leave an older snapshot available to actions.
         self.invalidate_snapshot();
-        let mut log = self.open_log()?;
         let snapshot = load(&mut log, self.shift)
             .map_err(|error| format!("Could not refresh the report preview: {error}"))?;
-        let can_generate = snapshot.activities.len() <= MAX_ACTIVITIES;
-        let text = render_preview(&snapshot, can_generate);
-        let preview_id = NEXT_PREVIEW_ID.fetch_add(1, Ordering::Relaxed);
-        let (pdf_available, pdf_error) = if !can_generate {
-            (
-                false,
-                Some(format!(
-                    "This report has more than {MAX_ACTIVITIES} activities. Remove activities and refresh the preview to render its PDF."
-                )),
-            )
+        if snapshot.activities.len() > MAX_ACTIVITIES {
+            self.preview_pdf_error = Some(format!(
+                "This report has more than {MAX_ACTIVITIES} activities. Remove activities and refresh the preview to render its PDF."
+            ));
         } else if render_pdf {
             match snapshot.render_pdf() {
-                Ok(pdf) => {
-                    self.preview_pdf = Some(pdf);
-                    (true, None)
+                Ok(pdf) => self.preview_pdf = Some(pdf),
+                Err(error) => {
+                    self.preview_pdf_error =
+                        Some(format!("Could not render the PDF preview: {error}"));
                 }
-                Err(error) => (
-                    false,
-                    Some(format!("Could not render the PDF preview: {error}")),
-                ),
             }
-        } else {
-            (false, None)
-        };
+        }
+        let preview_id = NEXT_PREVIEW_ID.fetch_add(1, Ordering::Relaxed);
+        let preview = self.preview_view(&snapshot, preview_id);
         self.preview_id = Some(preview_id);
-        self.preview_pdf_error = pdf_error.clone();
         self.snapshot = Some(snapshot);
-        Ok(ReportPreview {
-            text,
+        Ok(preview)
+    }
+
+    fn preview_view(&self, snapshot: &ReportSnapshot, preview_id: u64) -> ReportPreview {
+        let can_generate = snapshot.activities.len() <= MAX_ACTIVITIES;
+        ReportPreview {
+            text: render_preview(snapshot, can_generate),
             can_generate,
             preview_id,
-            pdf_available,
-            pdf_error,
-        })
+            pdf_available: self.preview_pdf.is_some(),
+            pdf_error: self.preview_pdf_error.clone(),
+        }
     }
 
     pub(crate) fn preview_pdf(&mut self, preview_id: u64) -> Result<Vec<u8>, String> {
@@ -323,6 +334,57 @@ mod tests {
         session.refresh_using(|log, shift| {
             ReportSnapshot::load_with_weather(log, shift, || "Test weather".to_owned())
         })
+    }
+
+    #[test]
+    fn reopening_reuses_the_preview_until_saved_report_data_changes() {
+        let directory = tempfile::tempdir().unwrap();
+        let database_path = directory.path().join("frontdesk.sqlite3");
+        let shift = Shift::parse("2026-08-15", 2).unwrap();
+        let mut session = ReportsSession::new(database_path.clone(), shift);
+        let previous = refresh(&mut session).unwrap();
+
+        let reopened = session
+            .refresh_with(
+                |_, _| panic!("unchanged data must not be prepared again"),
+                true,
+                false,
+            )
+            .unwrap();
+        assert_eq!(reopened.preview_id, previous.preview_id);
+        assert_eq!(reopened.text, previous.text);
+
+        ShiftLog::open(&database_path)
+            .unwrap()
+            .add_note(shift, "Updated handover")
+            .unwrap();
+        let updated = session
+            .refresh_with(
+                |log, shift| {
+                    ReportSnapshot::load_with_weather(log, shift, || "New weather".to_owned())
+                },
+                false,
+                false,
+            )
+            .unwrap();
+        assert_ne!(updated.preview_id, previous.preview_id);
+        assert!(updated.text.contains("Updated handover"));
+        assert!(updated.text.contains("New weather"));
+    }
+
+    #[test]
+    fn failed_reopen_clears_the_cached_preview() {
+        let directory = tempfile::tempdir().unwrap();
+        let database_path = directory.path().join("frontdesk.sqlite3");
+        let shift = Shift::parse("2026-08-15", 2).unwrap();
+        let mut session = ReportsSession::new(database_path.clone(), shift);
+        let preview = refresh(&mut session).unwrap();
+        std::fs::remove_file(&database_path).unwrap();
+        std::fs::create_dir(&database_path).unwrap();
+
+        assert!(session.refresh(false).is_err());
+        assert!(session.snapshot.is_none());
+        assert!(session.preview_pdf(preview.preview_id).is_err());
     }
 
     #[test]

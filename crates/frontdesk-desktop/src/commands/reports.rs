@@ -55,6 +55,7 @@ pub(crate) async fn get_publication_defaults(
 #[tauri::command]
 pub(crate) async fn refresh_report(
     shift: ShiftKey,
+    force: bool,
     state: State<'_, AppState>,
 ) -> Result<ReportPreviewView, String> {
     let shift = shift.parse()?;
@@ -63,7 +64,7 @@ pub(crate) async fn refresh_report(
         let mut session = session
             .lock()
             .map_err(|_| "The report preview is unavailable. Reopen Reports.".to_owned())?;
-        let preview = session.refresh()?;
+        let preview = session.refresh(force)?;
         Ok(ReportPreviewView {
             shift: shift.into(),
             text: preview.text,

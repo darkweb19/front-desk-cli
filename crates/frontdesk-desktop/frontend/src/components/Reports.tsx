@@ -23,6 +23,7 @@ const reportTabs = [
   { id: "jobs", label: "Jobs" },
 ] as const;
 type ReportTab = (typeof reportTabs)[number]["id"];
+type PreviewRequest = "reopen" | "retry" | "refresh";
 type BatchResult = BatchPublicationResult & {
   state: "pending" | "published" | "failed";
 };
@@ -62,6 +63,7 @@ export function Reports({
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const refreshVersion = useRef(0);
+  const pendingRefresh = useRef<{ shift: Shift; revision: number } | null>(null);
   const reportQueue = useRef<Promise<void>>(Promise.resolve());
   const pendingWork = useRef(0);
   const currentShift = useRef(shift);
@@ -86,12 +88,15 @@ export function Reports({
     return queued;
   }
 
-  async function refresh(target: Shift): Promise<boolean> {
+  async function refresh(target: Shift, mode: PreviewRequest): Promise<boolean> {
     const request = ++refreshVersion.current;
+    pendingRefresh.current = { shift: target, revision };
     beginWork();
     setError("");
-    setStatus("Preparing report preview…");
-    setLoadedPreview(null);
+    if (mode !== "reopen" || !preview) {
+      setStatus("Preparing report preview…");
+      setLoadedPreview(null);
+    }
     let loaded = false;
     try {
       await enqueueReportOperation(async () => {
@@ -99,12 +104,17 @@ export function Reports({
         if (request !== refreshVersion.current) return;
         try {
           const [report, publicationJobs] = await Promise.allSettled([
-            api.refreshReport(target),
+            api.refreshReport(target, mode === "refresh"),
             api.jobs(target),
           ]);
           if (request !== refreshVersion.current) return;
           if (report.status === "rejected") throw report.reason;
-          setLoadedPreview({ report: report.value, revision });
+          setLoadedPreview((previous) => ({
+            report: previous?.report.previewId === report.value.previewId
+              ? previous.report
+              : report.value,
+            revision,
+          }));
           setStatus("");
           loaded = true;
           if (publicationJobs.status === "fulfilled") {
@@ -116,12 +126,14 @@ export function Reports({
           }
         } catch (err) {
           if (request === refreshVersion.current) {
+            setLoadedPreview(null);
             setError(errorText(err));
             setStatus("Could not load the report.");
           }
         }
       });
     } finally {
+      if (request === refreshVersion.current) pendingRefresh.current = null;
       endWork();
     }
     return loaded;
@@ -132,7 +144,10 @@ export function Reports({
   }, [active]);
 
   useEffect(() => {
-    if (active) void refresh(shift);
+    const pending = pendingRefresh.current;
+    if (active && !(pending?.revision === revision && sameShift(pending.shift, shift))) {
+      void refresh(shift, "reopen");
+    }
   }, [active, shift.date, shift.code, revision]);
 
   useEffect(() => {
@@ -195,7 +210,7 @@ export function Reports({
         setTab("preview");
         setError("");
         setStatus("Refreshing the report preview…");
-        const refreshed = await refresh(currentShift.current);
+        const refreshed = await refresh(currentShift.current, "retry");
         if (refreshed) {
           setError("");
           setStatus("The preview was refreshed. Review it, then retry the report action.");
@@ -361,7 +376,7 @@ export function Reports({
           <h1>Reports</h1>
           <p>Review the saved shift, then export or publish its report.</p>
         </div>
-        <button className="button" onClick={() => void refresh(shift)} disabled={busy}>
+        <button className="button" onClick={() => void refresh(shift, "refresh")} disabled={busy}>
           <RefreshCw size={16} aria-hidden="true" /> Refresh preview
         </button>
       </header>
@@ -387,16 +402,16 @@ export function Reports({
         ))}
       </div>
       <div className="report-body" id="report-tab-panel" role="tabpanel" aria-labelledby={`report-tab-${tab}`}>
-        {tab === "preview" && (
-          preview
+        <div className="report-preview-panel" hidden={tab !== "preview"}>
+          {preview
             ? <ReportPreviewPane key={preview.previewId} preview={preview} onExport={() => {
               setTab("export");
               document.getElementById("report-tab-export")?.focus();
             }} />
             : busy
               ? <PreviewLoading />
-              : <PreviewEmpty onRefresh={() => void refresh(shift)} />
-        )}
+              : <PreviewEmpty onRefresh={() => void refresh(shift, "refresh")} />}
+        </div>
         {tab === "export" && (
           <section className="report-actions">
             <h2>Export report</h2>

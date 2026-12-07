@@ -85,7 +85,7 @@ The Handover page keeps separate notes for the selected shift. Templates store r
 
 Choose **Preview report** in the Activity log or open **Reports** to see the PDF for the selected shift. It includes saved activities, handover notes, and Toronto weather. Use the page arrows and **Fit page** or **Fit width** to review the layout. **Export PDF** saves the same file shown in the preview. **Read text** opens the report summary, which also appears if LibreOffice is unavailable.
 
-Save drafts before previewing. Use **Refresh preview** to include changes made in the CLI, then review the updated document before export. Each report supports up to 24 activities. If the weather service is unavailable, the report uses “Weather unavailable.”
+Save drafts before previewing. Reopening **Reports** reuses the prepared PDF when the saved activities and handover notes are unchanged. Use **Refresh preview** to rebuild it while Reports is open. Each report supports up to 24 activities. If the weather service is unavailable, the report uses “Weather unavailable.”
 
 Publishing looks for the synced Dropbox folder `Family Room/Security Reports/Daily Reports`. For a December 2026 report it creates or reuses `2026 Shift Reports/SHIFT REPORT - DECEMBER 2026`. Choose the Daily Reports folder manually if discovery cannot identify it. To publish several saved Word reports, select the files together. Each PDF is routed by its report filename, and Word originals are preserved. A failed file can be retried independently. PDF export and publication require LibreOffice.
 

@@ -60,8 +60,12 @@ export default function ReportPdf({
     const viewport = stage.current;
     if (!viewport) return;
     const observer = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect;
-      setSize({ width: Math.floor(width), height: Math.floor(height) });
+      const width = Math.floor(entry.contentRect.width);
+      const height = Math.floor(entry.contentRect.height);
+      if (!width || !height) return;
+      setSize((previous) =>
+        previous.width === width && previous.height === height ? previous : { width, height },
+      );
     });
     observer.observe(viewport);
     return () => observer.disconnect();
