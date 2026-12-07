@@ -33,6 +33,9 @@ export interface ReportPreview {
   shift: Shift;
   text: string;
   canGenerate: boolean;
+  previewId: number;
+  pdfAvailable: boolean;
+  pdfError: string | null;
 }
 export interface PublicationJob {
   id: number;
@@ -132,6 +135,8 @@ export const api = {
     invoke<MutationResult>("delete_template", { shift, id }),
   refreshReport: (shift: Shift) =>
     invoke<ReportPreview>("refresh_report", { shift }),
+  reportPreviewPdf: (shift: Shift, previewId: number) =>
+    invoke<ArrayBuffer>("get_report_preview_pdf", { shift, previewId }),
   jobs: (shift: Shift) =>
     invoke<PublicationJob[]>("list_publication_jobs", { shift }),
   publicationDefaults: () =>
