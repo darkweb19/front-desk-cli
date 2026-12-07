@@ -1,19 +1,28 @@
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use frontdesk_core::publication::{JobStatus, PublicationQueue};
 use frontdesk_core::report::MAX_ACTIVITIES;
 use frontdesk_core::reporting::ReportSnapshot;
 use frontdesk_core::{Shift, ShiftLog};
 
+static NEXT_PREVIEW_ID: AtomicU64 = AtomicU64::new(1);
+
 pub(crate) struct ReportsSession {
     database_path: PathBuf,
     shift: Shift,
     snapshot: Option<ReportSnapshot>,
+    preview_id: Option<u64>,
+    preview_pdf: Option<frontdesk_core::reporting::RenderedPdf>,
+    preview_pdf_error: Option<String>,
 }
 
 pub(crate) struct ReportPreview {
     pub(crate) text: String,
     pub(crate) can_generate: bool,
+    pub(crate) preview_id: u64,
+    pub(crate) pdf_available: bool,
+    pub(crate) pdf_error: Option<String>,
 }
 
 pub(crate) enum ReportAction {
@@ -37,27 +46,83 @@ impl ReportsSession {
             database_path,
             shift,
             snapshot: None,
+            preview_id: None,
+            preview_pdf: None,
+            preview_pdf_error: None,
         }
     }
 
     /// Reload the selected shift and replace the snapshot used by report actions.
     pub(crate) fn refresh(&mut self) -> Result<ReportPreview, String> {
-        self.refresh_using(ReportSnapshot::load)
+        self.refresh_with(ReportSnapshot::load, true)
     }
 
+    #[cfg(test)]
     fn refresh_using(
         &mut self,
         load: impl FnOnce(&mut ShiftLog, Shift) -> Result<ReportSnapshot, frontdesk_core::Error>,
     ) -> Result<ReportPreview, String> {
+        self.refresh_with(load, false)
+    }
+
+    fn refresh_with(
+        &mut self,
+        load: impl FnOnce(&mut ShiftLog, Shift) -> Result<ReportSnapshot, frontdesk_core::Error>,
+        render_pdf: bool,
+    ) -> Result<ReportPreview, String> {
         // A failed refresh must not leave an older snapshot available to actions.
-        self.snapshot = None;
+        self.invalidate_snapshot();
         let mut log = self.open_log()?;
         let snapshot = load(&mut log, self.shift)
             .map_err(|error| format!("Could not refresh the report preview: {error}"))?;
         let can_generate = snapshot.activities.len() <= MAX_ACTIVITIES;
         let text = render_preview(&snapshot, can_generate);
+        let preview_id = NEXT_PREVIEW_ID.fetch_add(1, Ordering::Relaxed);
+        let (pdf_available, pdf_error) = if !can_generate {
+            (
+                false,
+                Some(format!(
+                    "This report has more than {MAX_ACTIVITIES} activities. Remove activities and refresh the preview to render its PDF."
+                )),
+            )
+        } else if render_pdf {
+            match snapshot.render_pdf() {
+                Ok(pdf) => {
+                    self.preview_pdf = Some(pdf);
+                    (true, None)
+                }
+                Err(error) => (
+                    false,
+                    Some(format!("Could not render the PDF preview: {error}")),
+                ),
+            }
+        } else {
+            (false, None)
+        };
+        self.preview_id = Some(preview_id);
+        self.preview_pdf_error = pdf_error.clone();
         self.snapshot = Some(snapshot);
-        Ok(ReportPreview { text, can_generate })
+        Ok(ReportPreview {
+            text,
+            can_generate,
+            preview_id,
+            pdf_available,
+            pdf_error,
+        })
+    }
+
+    pub(crate) fn preview_pdf(&mut self, preview_id: u64) -> Result<Vec<u8>, String> {
+        if self.preview_id != Some(preview_id) {
+            return Err("Refresh the report preview before loading its PDF.".to_owned());
+        }
+        self.snapshot_for_generation()?;
+        let pdf = self.preview_pdf.as_ref().ok_or_else(|| {
+            self.preview_pdf_error.clone().unwrap_or_else(|| {
+                "The PDF preview is unavailable. Refresh the report preview and try again."
+                    .to_owned()
+            })
+        })?;
+        Ok(pdf.bytes().to_vec())
     }
 
     /// Publication history is read independently of whether a preview was refreshed.
@@ -72,23 +137,37 @@ impl ReportsSession {
     pub(crate) fn perform(&mut self, action: ReportAction) -> Result<String, String> {
         match action {
             ReportAction::ExportWord(directory) => {
-                let snapshot = self.snapshot_for_generation()?;
+                self.snapshot_for_generation()?;
+                let snapshot = self.snapshot.as_ref().ok_or_else(|| {
+                    "Refresh the report preview before generating a report.".to_owned()
+                })?;
                 let path = snapshot
                     .export_word(&directory)
                     .map_err(|error| format!("Could not create the Word report: {error}"))?;
                 Ok(format!("Created Word report: {}", path.display()))
             }
             ReportAction::ExportPdf(directory) => {
-                let snapshot = self.snapshot_for_generation()?;
-                let path = snapshot
-                    .export_pdf(&directory)
-                    .map_err(|error| format!("Could not create the PDF report: {error}"))?;
+                self.snapshot_for_generation()?;
+                let path = match self.preview_pdf.as_ref() {
+                    Some(pdf) => pdf.export(&directory),
+                    None => self
+                        .snapshot
+                        .as_ref()
+                        .ok_or_else(|| {
+                            "Refresh the report preview before generating a report.".to_owned()
+                        })?
+                        .export_pdf(&directory),
+                }
+                .map_err(|error| format!("Could not create the PDF report: {error}"))?;
                 Ok(format!("Created PDF report: {}", path.display()))
             }
             ReportAction::GenerateAndPublish { reports, archive } => {
+                self.snapshot_for_generation()?;
                 let log = self.open_log()?;
                 let queue = self.publication_queue(&log);
-                let snapshot = self.snapshot_for_generation()?;
+                let snapshot = self.snapshot.as_ref().ok_or_else(|| {
+                    "Refresh the report preview before generating a report.".to_owned()
+                })?;
                 let id = queue
                     .enqueue_snapshot(snapshot, &reports, &archive)
                     .map_err(|error| {
@@ -125,7 +204,7 @@ impl ReportsSession {
         }
     }
 
-    fn snapshot_for_generation(&mut self) -> Result<&ReportSnapshot, String> {
+    fn snapshot_for_generation(&mut self) -> Result<(), String> {
         let snapshot = self
             .snapshot
             .as_ref()
@@ -141,16 +220,13 @@ impl ReportsSession {
                 .map_err(|error| format!("Could not check for recent report changes: {error}"))
         });
         match current {
-            Ok(true) => self
-                .snapshot
-                .as_ref()
-                .ok_or_else(|| "Refresh the report preview before generating a report.".to_owned()),
+            Ok(true) => Ok(()),
             Ok(false) => {
-                self.snapshot = None;
+                self.invalidate_snapshot();
                 Err("The saved activities or handover notes have changed since this preview. Refresh the preview and review it before generating a report.".to_owned())
             }
             Err(error) => {
-                self.snapshot = None;
+                self.invalidate_snapshot();
                 Err(format!(
                     "{error}. Refresh the report preview and try again."
                 ))
@@ -161,6 +237,13 @@ impl ReportsSession {
     fn open_log(&self) -> Result<ShiftLog, String> {
         ShiftLog::open(&self.database_path)
             .map_err(|error| format!("Could not open local activity storage: {error}"))
+    }
+
+    fn invalidate_snapshot(&mut self) {
+        self.snapshot = None;
+        self.preview_id = None;
+        self.preview_pdf = None;
+        self.preview_pdf_error = None;
     }
 
     fn publication_queue<'a>(&self, log: &'a ShiftLog) -> PublicationQueue<'a> {
