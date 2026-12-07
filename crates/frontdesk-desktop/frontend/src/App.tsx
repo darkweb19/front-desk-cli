@@ -517,6 +517,7 @@ export default function App() {
               </div>
               <div className={activityPane !== "compose" ? "compact-pane-hidden" : ""}>{capture}</div>
               <ActivityTimeline
+                key={view ? `${view.shift.date}/${view.shift.code}` : undefined}
                 className={activityPane !== "saved" ? "compact-pane-hidden" : ""}
                 activities={view?.activities ?? []}
                 busy={busy || !ready}

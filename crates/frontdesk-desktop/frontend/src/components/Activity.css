@@ -1,7 +1,7 @@
 /* Activity-specific surfaces use the application palette in both themes. */
 .capture.activity-capture {
   border-color: var(--line-strong);
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
   box-shadow: 0 4px 18px #15354a0a;
 }
 
@@ -42,6 +42,16 @@
   align-items: center;
   gap: 8px;
   flex: 0 0 auto;
+  max-width: 100%;
+}
+.activity-timeline .timeline-heading,
+.activity-timeline .timeline-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.activity-timeline .timeline-heading {
   margin-bottom: 12px;
 }
 
@@ -49,16 +59,16 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  width: min(100%, 320px);
+  width: min(100%, 248px);
   padding-left: 11px;
   color: var(--muted);
   background: var(--surface);
   border: 1px solid var(--line-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
 }
 
 .activity-timeline .timeline-search:focus-within {
-  outline: 3px solid #56bfa3;
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -97,7 +107,7 @@
 }
 
 .activity-timeline .timeline:focus-visible {
-  outline: 3px solid #56bfa3;
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -147,8 +157,8 @@
 }
 
 @media (max-height: 620px) {
-  .activity-timeline .timeline-filter {
-    margin-bottom: 6px;
+  .activity-timeline .timeline-heading {
+    margin-bottom: 8px;
   }
 
   .activity-timeline .timeline-search input {
