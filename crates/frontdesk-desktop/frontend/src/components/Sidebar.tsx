@@ -15,12 +15,10 @@ export type Page =
   | "templates"
   | "reports"
   | "history";
-const mainItems: { id: Page; label: string; icon: LucideIcon }[] = [
+export const workspaceItems: { id: Page; label: string; icon: LucideIcon }[] = [
   { id: "activity", label: "Activity log", icon: ClipboardList },
   { id: "handover", label: "Handover", icon: BookOpen },
   { id: "templates", label: "Templates", icon: LayoutTemplate },
-];
-const otherItems: { id: Page; label: string; icon: LucideIcon }[] = [
   { id: "reports", label: "Reports", icon: FileStack },
   { id: "history", label: "History", icon: History },
 ];
@@ -36,18 +34,20 @@ export function Sidebar({
   dark: boolean;
   toggleTheme: () => void;
 }) {
-  function item({ id, label, icon: Icon }: (typeof mainItems)[number]) {
+  function item({ id, label, icon: Icon }: (typeof workspaceItems)[number], index: number) {
     return (
       <button
         key={id}
         className={`nav-item ${page === id ? "active" : ""}`}
         aria-label={label}
-        title={label}
+        title={`${label} (Alt+${index + 1})`}
+        aria-keyshortcuts={`Alt+${index + 1}`}
         aria-current={page === id ? "page" : undefined}
         onClick={() => setPage(id)}
       >
-        <Icon size={18} strokeWidth={1.8} />
+        <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
         <span>{label}</span>
+        <kbd className="nav-shortcut" aria-hidden="true">{index + 1}</kbd>
       </button>
     );
   }
@@ -66,9 +66,9 @@ export function Sidebar({
       </div>
       <nav aria-label="Main navigation">
         <div className="nav-label">Workspace</div>
-        {mainItems.map(item)}
+        {workspaceItems.slice(0, 3).map(item)}
         <div className="nav-label nav-label-spaced">Records</div>
-        {otherItems.map(item)}
+        {workspaceItems.slice(3).map((entry, index) => item(entry, index + 3))}
       </nav>
       <div className="sidebar-bottom">
         <div className="local-indicator">

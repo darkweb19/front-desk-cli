@@ -22,17 +22,9 @@ import {
 import { Handover, Templates } from "./components/Lists";
 import { History } from "./components/History";
 import { Reports } from "./components/Reports";
-import { Sidebar, type Page } from "./components/Sidebar";
+import { Sidebar, workspaceItems, type Page } from "./components/Sidebar";
 import { Modal } from "./components/Modal";
 import { About } from "./components/About";
-
-const pages: Page[] = [
-  "activity",
-  "handover",
-  "templates",
-  "reports",
-  "history",
-];
 
 export default function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
@@ -346,7 +338,8 @@ export default function App() {
         !info?.quickCapture
       ) {
         event.preventDefault();
-        navigate(pages[Number(event.key) - 1]);
+        navigate(workspaceItems[Number(event.key) - 1].id);
+        window.requestAnimationFrame(() => document.getElementById("main-content")?.focus());
       }
     }
     window.addEventListener("keydown", onKey);
@@ -435,6 +428,7 @@ export default function App() {
 
   return (
     <div className={`app-shell ${dark ? "dark" : ""}`}>
+      <a className="skip-link" href="#main-content">Skip to workspace</a>
       <Sidebar
         page={page}
         setPage={navigate}
@@ -474,7 +468,7 @@ export default function App() {
             <Info size={18} />
           </button>
         </header>
-        <main className="main-content" id="main-content">
+        <main className="main-content" id="main-content" tabIndex={-1}>
           {banner}
           {hasDraft && (
             <div className="draft-indicator">
