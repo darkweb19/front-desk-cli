@@ -36,3 +36,63 @@
     width: auto;
   }
 }
+
+.activity-timeline .timeline-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  margin-bottom: 12px;
+}
+
+.activity-timeline .timeline-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(100%, 320px);
+  padding-left: 11px;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+}
+
+.activity-timeline .timeline-search:focus-within {
+  outline: 3px solid #56bfa3;
+  outline-offset: 2px;
+}
+
+.activity-timeline .timeline-search input {
+  width: 100%;
+  min-width: 0;
+  padding-left: 0;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+}
+
+.activity-timeline .timeline-search input:focus-visible {
+  outline: 0;
+}
+
+.activity-timeline .timeline-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--mint-dark);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+@media (max-height: 620px) {
+  .activity-timeline .timeline-filter {
+    margin-bottom: 6px;
+  }
+
+  .activity-timeline .timeline-search input {
+    min-height: 32px;
+  }
+}

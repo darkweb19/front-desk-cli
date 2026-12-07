@@ -1,5 +1,5 @@
-import { Clock3, Pencil, Plus, Trash2 } from "lucide-react";
-import { type FormEvent, type RefObject } from "react";
+import { Clock3, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { useState, type FormEvent, type RefObject } from "react";
 import type { Activity as ActivityRow, ShiftView } from "../api";
 import "./Activity.css";
 
@@ -108,20 +108,47 @@ export function ActivityTimeline({
   onEdit: (activity: ActivityRow) => void;
   onDelete: (activity: ActivityRow) => void;
 }) {
+  const [query, setQuery] = useState("");
+  const search = query.trim().toLocaleLowerCase();
+  const visibleActivities = search
+    ? activities.filter((activity) =>
+        `${activity.time} ${activity.message}`.toLocaleLowerCase().includes(search),
+      )
+    : activities;
+
   return (
-    <section className={`content-section ${className}`} aria-labelledby="timeline-heading">
+    <section className={`content-section activity-timeline ${className}`} aria-labelledby="timeline-heading">
       <div className="section-heading">
         <div>
           <h2 id="timeline-heading">Activity timeline</h2>
           <p>Entries for the selected shift, in time order.</p>
         </div>
         <span className="count-pill">
-          {activities.length} {activities.length === 1 ? "entry" : "entries"}
+          {search ? `${visibleActivities.length} of ` : ""}{activities.length} {activities.length === 1 ? "entry" : "entries"}
         </span>
       </div>
-      {activities.length ? (
+      {activities.length > 0 && (
+        <div className="timeline-filter">
+          <label className="timeline-search">
+            <Search size={16} aria-hidden="true" />
+            <span className="sr-only">Search activities by description or time</span>
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Find an activity"
+            />
+          </label>
+          {query && (
+            <button className="timeline-clear" type="button" onClick={() => setQuery("")}>
+              <X size={14} aria-hidden="true" /> Clear
+            </button>
+          )}
+        </div>
+      )}
+      {visibleActivities.length ? (
         <ol className="timeline" tabIndex={0} aria-labelledby="timeline-heading">
-          {activities.map((activity) => (
+          {visibleActivities.map((activity) => (
             <li key={activity.id} className="timeline-row">
               <div className="timeline-time">{activity.time}</div>
               <div className="timeline-marker" aria-hidden="true">
@@ -151,6 +178,12 @@ export function ActivityTimeline({
             </li>
           ))}
         </ol>
+      ) : search && activities.length ? (
+        <div className="empty-state timeline-empty">
+          <h3>No matching activities</h3>
+          <p>Try a different description or time, or clear your search.</p>
+          <button className="text-button" type="button" onClick={() => setQuery("")}>Clear search</button>
+        </div>
       ) : (
         <div className="empty-state">
           <div className="empty-icon">
