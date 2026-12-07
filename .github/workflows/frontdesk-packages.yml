@@ -19,6 +19,26 @@ on:
     branches:
       - main
       - 'frontdesk/**'
+    # Keep package push paths in sync with frontdesk-rust.yml.
+    paths:
+      - 'crates/frontdesk-core/src/**'
+      - 'crates/frontdesk-cli/src/**'
+      - 'crates/frontdesk-desktop/src/**'
+      - 'crates/frontdesk-desktop/capabilities/**'
+      - 'crates/frontdesk-desktop/frontend/**'
+      - '!crates/frontdesk-desktop/frontend/**/*.md'
+      - 'crates/frontdesk-desktop/icons/**'
+      - 'crates/frontdesk-desktop/build.rs'
+      - 'crates/frontdesk-desktop/tauri.conf.json'
+      - 'crates/*/Cargo.toml'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - 'legacy/tm/internal/template/Templates.docx'
+      - 'scripts/package-frontdesk.py'
+      - 'scripts/publish-frontdesk-release.py'
+      - '.github/workflows/frontdesk-packages.yml'
+      - '.github/workflows/frontdesk-rust.yml'
 
 permissions:
   contents: read

@@ -5,13 +5,50 @@ on:
     branches:
       - main
       - 'frontdesk/**'
-  pull_request:
+    # Include every package push path so publication can verify that commit.
     paths:
-      - 'crates/**'
+      - 'crates/frontdesk-core/src/**'
+      - 'crates/frontdesk-cli/src/**'
+      - 'crates/frontdesk-desktop/src/**'
+      - 'crates/frontdesk-desktop/capabilities/**'
+      - 'crates/frontdesk-desktop/frontend/**'
+      - '!crates/frontdesk-desktop/frontend/**/*.md'
+      - 'crates/frontdesk-desktop/icons/**'
+      - 'crates/frontdesk-desktop/build.rs'
+      - 'crates/frontdesk-desktop/tauri.conf.json'
+      - 'crates/*/Cargo.toml'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'rust-toolchain.toml'
+      - 'legacy/tm/internal/template/Templates.docx'
+      - 'scripts/package-frontdesk.py'
+      - 'scripts/publish-frontdesk-release.py'
+      - '.github/workflows/frontdesk-packages.yml'
       - '.github/workflows/frontdesk-rust.yml'
+      - 'crates/*/tests/**'
+      - 'scripts/test_*frontdesk*.py'
+  pull_request:
+    paths:
+      - 'crates/frontdesk-core/src/**'
+      - 'crates/frontdesk-cli/src/**'
+      - 'crates/frontdesk-desktop/src/**'
+      - 'crates/frontdesk-desktop/capabilities/**'
+      - 'crates/frontdesk-desktop/frontend/**'
+      - '!crates/frontdesk-desktop/frontend/**/*.md'
+      - 'crates/frontdesk-desktop/icons/**'
+      - 'crates/frontdesk-desktop/build.rs'
+      - 'crates/frontdesk-desktop/tauri.conf.json'
+      - 'crates/*/Cargo.toml'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - 'legacy/tm/internal/template/Templates.docx'
+      - 'scripts/package-frontdesk.py'
+      - 'scripts/publish-frontdesk-release.py'
+      - '.github/workflows/frontdesk-packages.yml'
+      - '.github/workflows/frontdesk-rust.yml'
+      - 'crates/*/tests/**'
+      - 'scripts/test_*frontdesk*.py'
 
 permissions:
   contents: read
