@@ -1,14 +1,14 @@
 # FrontDesk — Shift Log
 
-FrontDesk is a local desktop app for recording shift activities, handover notes, and reports. It is built with Tauri and uses the shared Rust core for storage and report operations. The repository also contains the older Go command-line app, `tm`, with its own releases and data files.
+FrontDesk is a desktop app for keeping a shift log, writing handover notes, and preparing reports. It saves your work on your computer. This repo also includes `tm`, the older command-line tool.
 
 ![FrontDesk activity log showing Change shift, Preview report, and a searchable timeline with five sample entries](docs/images/frontdesk-activity-log.png)
 
 ## Download and install FrontDesk
 
-Download the installer for your operating system and processor from [GitHub Latest](https://github.com/darkweb19/front-desk-cli/releases/latest). Latest points to the newest eligible `main` commit whose build and verification succeeded.
+Get the installer for your computer from the [latest FrontDesk release](https://github.com/darkweb19/front-desk-cli/releases/latest). GitHub marks the newest build that passed all checks as **Latest**.
 
-Each published commit build has a `desktop-main-<commit>` tag. Download its installer and matching checksum from that release. For a portable copy, download the matching artifact from its successful **FrontDesk packages** Actions run and extract it. [Desktop releases](https://github.com/darkweb19/front-desk-cli/releases) · [Package builds](https://github.com/darkweb19/front-desk-cli/actions/workflows/frontdesk-packages.yml)
+Published builds have a `desktop-main-<commit>` tag on the [releases page](https://github.com/darkweb19/front-desk-cli/releases). To use FrontDesk without installing it, download and extract the portable archive from the matching [package build](https://github.com/darkweb19/front-desk-cli/actions/workflows/frontdesk-packages.yml).
 
 | Operating system | Architecture | Actions artifact | Native installer | Portable archive |
 | --- | --- | --- | --- | --- |
@@ -45,7 +45,15 @@ Install and launch FrontDesk using the steps for your operating system.
 - **macOS Apple silicon.** Open `frontdesk-aarch64-apple-darwin.dmg` and drag `FrontDesk.app` into Applications, then open it from there.
 - **Windows x86-64.** Run `.\frontdesk-x86_64-pc-windows-msvc-setup.exe` in PowerShell, then open FrontDesk from Start.
 
-Use the matching filenames from the table for Linux ARM64 and macOS Intel. The CI installers are unsigned. macOS builds have no notarization, so Gatekeeper may show a warning when launching the app. Public signing and notarization remain unconfigured. The [FrontDesk distribution guide](docs/frontdesk-distribution.md) covers upgrades and building an installer locally if the CI artifacts have expired.
+Use the matching filenames from the table for Linux ARM64 and macOS Intel. The installers are unsigned.
+
+Apple hasn’t notarized FrontDesk, so macOS may block it the first time you open it. If that happens, go to **System Settings → Privacy & Security** and click **Open Anyway**. You can also run this in Terminal after moving the app to Applications.
+
+```sh
+xattr -dr com.apple.quarantine /Applications/FrontDesk.app
+```
+
+See the [distribution guide](docs/frontdesk-distribution.md) for upgrades and instructions to build an installer locally.
 
 Portable packages contain the desktop app and the `frontdesk-cli` Rust command-line tool. Linux uses a `.tar.gz`. macOS and Windows use `.zip`. The macOS archive includes the actual `FrontDesk.app` bundle. Run `./frontdesk-cli --help` on Linux and macOS or `.\frontdesk-cli.exe --help` in PowerShell on Windows.
 
