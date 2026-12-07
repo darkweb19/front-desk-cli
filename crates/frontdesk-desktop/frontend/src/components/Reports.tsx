@@ -13,6 +13,8 @@ import {
 } from "../api";
 import { PathField } from "./Fields";
 import { PaginatedList } from "./PaginatedList";
+import { PreviewEmpty, PreviewLoading, ReportPreviewPane } from "./ReportPreviewPane";
+import "./report-workspace.css";
 
 type ReportTab = "preview" | "export" | "publish" | "jobs";
 type BatchResult = BatchPublicationResult & {
@@ -35,7 +37,10 @@ export function Reports({
 }) {
   const [tab, setTab] = useState<ReportTab>("preview");
   const [publishStep, setPublishStep] = useState<"folders" | "generate" | "existing">("folders");
-  const [preview, setPreview] = useState<ReportPreview | null>(null);
+  const [loadedPreview, setLoadedPreview] = useState<{ report: ReportPreview; revision: number } | null>(null);
+  const preview = loadedPreview?.revision === revision && sameShift(loadedPreview.report.shift, shift)
+    ? loadedPreview.report
+    : null;
   const [jobs, setJobs] = useState<PublicationJob[]>([]);
   const [jobFilter, setJobFilter] = useState("all");
   const [exportFolder, setExportFolder] = useState("");
@@ -79,8 +84,8 @@ export function Reports({
     const request = ++refreshVersion.current;
     beginWork();
     setError("");
-    setStatus("Loading report…");
-    setPreview(null);
+    setStatus("Preparing report preview…");
+    setLoadedPreview(null);
     let loaded = false;
     try {
       await enqueueReportOperation(async () => {
@@ -93,8 +98,8 @@ export function Reports({
           ]);
           if (request !== refreshVersion.current) return;
           if (report.status === "rejected") throw report.reason;
-          setPreview(report.value);
-          setStatus("Report preview ready.");
+          setLoadedPreview({ report: report.value, revision });
+          setStatus("");
           loaded = true;
           if (publicationJobs.status === "fulfilled") {
             setJobs(publicationJobs.value);
@@ -115,6 +120,10 @@ export function Reports({
     }
     return loaded;
   }
+
+  useEffect(() => {
+    if (active) setTab("preview");
+  }, [active]);
 
   useEffect(() => {
     if (active) void refresh(shift);
@@ -361,30 +370,24 @@ export function Reports({
       </div>
       <div className="report-body">
         {tab === "preview" && (
-          <section className="preview-pane">
-            <div className="subheading">
-              <div>
-                <h2>Report preview</h2>
-                <p>Based on saved activities and handover notes.</p>
-              </div>
-            </div>
-            <pre className="preview-text" tabIndex={0}>
-              {preview?.text ||
-                (busy ? "Loading preview…" : "Refresh to load a preview.")}
-            </pre>
-          </section>
+          preview
+            ? <ReportPreviewPane key={preview.previewId} preview={preview} onExport={() => setTab("export")} />
+            : busy
+              ? <PreviewLoading />
+              : <PreviewEmpty onRefresh={() => void refresh(shift)} />
         )}
         {tab === "export" && (
           <section className="report-actions">
             <h2>Export report</h2>
             <p>Choose an existing folder for the generated file.</p>
             <PathField label="Export folder" value={exportFolder} onChange={setExportFolder} />
+            {preview?.pdfError && <p className="muted-note">{preview.pdfError}</p>}
             <div className="button-stack">
               <button className="button" disabled={busy || !snapshotReady || !exportFolder.trim()}
                 onClick={() => void run("Exporting Word report…", (target) => api.exportWord(target, exportFolder))}>
                 <FileDown size={16} /> Export Word
               </button>
-              <button className="button" disabled={busy || !snapshotReady || !exportFolder.trim()}
+              <button className="button" disabled={busy || !snapshotReady || !preview?.pdfAvailable || !exportFolder.trim()}
                 onClick={() => void run("Exporting PDF…", (target) => api.exportPdf(target, exportFolder))}>
                 <FileDown size={16} /> Export PDF
               </button>

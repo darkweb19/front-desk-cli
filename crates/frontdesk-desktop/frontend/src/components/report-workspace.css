@@ -1,0 +1,71 @@
+.report-preview-heading,
+.report-preview-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.report-preview-heading {
+  flex: 0 0 auto;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.report-preview-heading p,
+.pdf-unavailable {
+  color: var(--muted);
+  font-size: 12px;
+}
+.report-preview-heading p {
+  margin-top: 3px;
+}
+.pdf-unavailable {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-bottom: 8px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+.pdf-unavailable svg {
+  flex: 0 0 auto;
+}
+.pdf-unavailable strong {
+  color: var(--ink);
+}
+.report-body .preview-text {
+  min-height: 0;
+  max-height: none;
+  border-radius: var(--radius-panel);
+}
+.report-preview-placeholder {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 12px;
+  min-height: 124px;
+  height: 100%;
+  padding: 20px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-panel);
+  color: var(--muted);
+  background: var(--surface-soft);
+  font-size: 13px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .preview-spinner {
+    animation: preview-spin 1.1s linear infinite;
+  }
+}
+@keyframes preview-spin {
+  to { transform: rotate(360deg); }
+}
+@media (max-height: 620px) {
+  .report-preview-heading {
+    margin-bottom: 6px;
+  }
+  .report-preview-heading p {
+    display: none;
+  }
+}
