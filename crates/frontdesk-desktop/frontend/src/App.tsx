@@ -30,9 +30,13 @@ export default function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [page, setPage] = useState<Page>("activity");
   const [activityPane, setActivityPane] = useState<"compose" | "saved">("compose");
-  const [appearance, setAppearance] = useState(
-    () => window.localStorage.getItem("frontdesk.appearance"),
-  );
+  const [appearance, setAppearance] = useState(() => {
+    try {
+      return window.localStorage.getItem("frontdesk.appearance");
+    } catch {
+      return null;
+    }
+  });
   const [systemDark, setSystemDark] = useState(
     () => window.matchMedia("(prefers-color-scheme: dark)").matches,
   );
@@ -45,8 +49,12 @@ export default function App() {
   }, []);
   function toggleTheme() {
     const next = dark ? "light" : "dark";
-    window.localStorage.setItem("frontdesk.appearance", next);
     setAppearance(next);
+    try {
+      window.localStorage.setItem("frontdesk.appearance", next);
+    } catch {
+      // The current window still applies the user's choice.
+    }
   }
   const [view, setView] = useState<ShiftView | null>(null);
   const [ready, setReady] = useState(false);

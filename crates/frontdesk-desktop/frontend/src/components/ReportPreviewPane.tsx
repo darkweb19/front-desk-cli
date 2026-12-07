@@ -21,9 +21,9 @@ export function ReportPreviewPane({
   onExport: () => void;
 }) {
   const [showText, setShowText] = useState(false);
-  const [pdfFailed, setPdfFailed] = useState(false);
-  const showFallback = useCallback(() => setPdfFailed(true), []);
-  const canShowPdf = preview.pdfAvailable && !pdfFailed;
+  const [viewerError, setViewerError] = useState("");
+  const showFallback = useCallback((message: string) => setViewerError(message), []);
+  const canShowPdf = preview.pdfAvailable && !viewerError;
 
   return (
     <section className="preview-pane" aria-label="Report preview">
@@ -50,10 +50,8 @@ export function ReportPreviewPane({
           <FileWarning size={18} aria-hidden="true" />
           <p>
             <strong>PDF preview unavailable.</strong>{" "}
-            {pdfFailed
-              ? "Export the PDF to open it in your device’s PDF viewer."
-              : preview.pdfError ?? "Check the saved activities and refresh the preview."}
-            {!pdfFailed && preview.canGenerate && " Word export is available."}
+            {viewerError || preview.pdfError || "Check the saved activities and refresh the preview."}
+            {!preview.pdfAvailable && preview.canGenerate && " Word export is available."}
           </p>
         </div>
       )}

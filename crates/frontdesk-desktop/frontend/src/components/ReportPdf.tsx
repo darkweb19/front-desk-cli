@@ -7,7 +7,7 @@ import {
 } from "pdfjs-dist/legacy/build/pdf.mjs";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { useEffect, useRef, useState } from "react";
-import { api, type ReportPreview } from "../api";
+import { api, errorText, type ReportPreview } from "../api";
 import "./report-pdf.css";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
@@ -17,7 +17,7 @@ export default function ReportPdf({
   onError,
 }: {
   preview: ReportPreview;
-  onError: () => void;
+  onError: (message: string) => void;
 }) {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(1);
@@ -32,14 +32,20 @@ export default function ReportPdf({
     let task: ReturnType<typeof getDocument> | undefined;
 
     async function load() {
+      let bytes: ArrayBuffer;
       try {
-        const bytes = await api.reportPreviewPdf(preview.shift, preview.previewId);
-        if (cancelled) return;
+        bytes = await api.reportPreviewPdf(preview.shift, preview.previewId);
+      } catch (error) {
+        if (!cancelled) onError(errorText(error));
+        return;
+      }
+      if (cancelled) return;
+      try {
         task = getDocument({ data: new Uint8Array(bytes), useWasm: false });
         const document = await task.promise;
         if (!cancelled) setPdf(document);
       } catch {
-        if (!cancelled) onError();
+        if (!cancelled) onError("Export the PDF to open it in your device’s PDF viewer.");
       }
     }
 
@@ -93,7 +99,7 @@ export default function ReportPdf({
         output.replaceChildren(canvas);
         setRenderedPage(page);
       } catch {
-        if (!cancelled) onError();
+        if (!cancelled) onError("Export the PDF to open it in your device’s PDF viewer.");
       }
     }
 
