@@ -28,6 +28,8 @@ class FakeGitHub:
     def __init__(self):
         self.ref = None
         self.release = None
+        self.latest = {"tag_name": "v1.0.4"}
+        self.compare_status = None
         self.assets = []
         self.calls = []
         self.fail_upload = False
@@ -41,6 +43,10 @@ class FakeGitHub:
             return self.ref
         if path == f"releases/tags/{TAG}":
             return self.release
+        if path == "releases/latest":
+            return self.latest
+        if path.startswith("compare/"):
+            return {"status": self.compare_status}
         if path == "releases/123/assets?per_page=100":
             return list(self.assets)
         raise AssertionError(path)
@@ -69,6 +75,8 @@ class FakeGitHub:
     def patch(self, path, payload):
         self.calls.append(("patch", path, payload))
         self.release.update(payload)
+        if payload["make_latest"] == "true":
+            self.latest = dict(self.release)
         return dict(self.release)
 
 
@@ -83,6 +91,16 @@ class ReleaseTests(unittest.TestCase):
             digest = publisher.file_digest(path)
             (self.directory / f"{name}.sha256").write_bytes(f"{digest}  {name}\n".encode("ascii"))
         self.assets = publisher.validate_assets(self.directory)
+        legacy_directory = self.directory / "legacy"
+        legacy_directory.mkdir()
+        lines = []
+        for name in publisher.LEGACY_BINARIES:
+            path = legacy_directory / name
+            path.write_bytes(f"legacy {name}".encode("ascii"))
+            lines.append(f"{publisher.file_digest(path)}  {name}\n")
+        (legacy_directory / "SHA256SUMS").write_bytes("".join(lines).encode("ascii"))
+        self.legacy_directory = legacy_directory
+        self.assets.update(publisher.validate_legacy_assets(legacy_directory))
         self.api = FakeGitHub()
 
     def test_release_names_match_every_packager_target(self):
@@ -91,16 +109,32 @@ class ReleaseTests(unittest.TestCase):
 
     def test_publish_uses_a_draft_until_every_remote_digest_matches(self):
         publisher.publish(self.api, REVISION, self.assets)
-        self.assertEqual(len(self.api.assets), 10)
+        self.assertEqual(len(self.api.assets), 16)
         self.assertEqual(self.api.calls[0][1], "git/refs")
         create = self.api.calls[1]
         self.assertEqual(create[1], "releases")
         self.assertTrue(create[2]["draft"])
-        self.assertTrue(create[2]["prerelease"])
+        self.assertFalse(create[2]["prerelease"])
         self.assertEqual(create[2]["make_latest"], "false")
         self.assertEqual(self.api.calls[-1][0], "patch")
         self.assertFalse(self.api.release["draft"])
+        self.assertEqual(self.api.release["make_latest"], "true")
+        self.assertEqual(self.api.latest["tag_name"], TAG)
+
+    def test_out_of_order_build_does_not_replace_a_newer_latest_release(self):
+        latest_tag = f"desktop-main-{'b' * 40}"
+        self.api.latest = {"tag_name": latest_tag}
+        self.api.compare_status = "behind"
+        publisher.publish(self.api, REVISION, self.assets)
+        self.assertFalse(self.api.release["draft"])
         self.assertEqual(self.api.release["make_latest"], "false")
+        self.assertEqual(self.api.latest["tag_name"], latest_tag)
+
+    def test_newer_commit_replaces_the_previous_latest_release(self):
+        self.api.latest = {"tag_name": f"desktop-main-{'b' * 40}"}
+        self.api.compare_status = "ahead"
+        publisher.publish(self.api, REVISION, self.assets)
+        self.assertEqual(self.api.latest["tag_name"], TAG)
 
     def test_rerun_never_overwrites_a_published_asset(self):
         publisher.publish(self.api, REVISION, self.assets)
@@ -118,7 +152,7 @@ class ReleaseTests(unittest.TestCase):
         self.api.assets = self.api.assets[:4]
         self.api.calls.clear()
         publisher.publish(self.api, REVISION, self.assets)
-        self.assertEqual(sum(call[0] == "upload" for call in self.api.calls), 6)
+        self.assertEqual(sum(call[0] == "upload" for call in self.api.calls), 12)
         self.assertFalse(self.api.release["draft"])
 
     def test_failed_upload_never_publishes_the_draft(self):
@@ -151,7 +185,7 @@ class ReleaseTests(unittest.TestCase):
             publisher.publish(self.api, REVISION, self.assets)
         self.assertEqual(self.api.calls, [])
         self.api.ref = {"object": {"type": "commit", "sha": REVISION}}
-        self.api.release = {"id": 123, "tag_name": TAG, "draft": True, "prerelease": True}
+        self.api.release = {"id": 123, "tag_name": TAG, "draft": True, "prerelease": False}
         self.api.assets = [{"name": "surprise.exe"}]
         with self.assertRaisesRegex(RuntimeError, "unexpected"):
             publisher.publish(self.api, REVISION, self.assets)
@@ -165,6 +199,11 @@ class ReleaseTests(unittest.TestCase):
         checksum.unlink()
         with self.assertRaisesRegex(RuntimeError, "Missing regular"):
             publisher.validate_assets(self.directory)
+
+    def test_rejects_tampered_legacy_binaries(self):
+        (self.legacy_directory / publisher.LEGACY_BINARIES[0]).write_bytes(b"changed")
+        with self.assertRaisesRegex(RuntimeError, "Legacy tm checksums do not match"):
+            publisher.validate_legacy_assets(self.legacy_directory)
 
     def test_streams_asset_with_declared_length(self):
         asset = self.directory / publisher.INSTALLERS[0]

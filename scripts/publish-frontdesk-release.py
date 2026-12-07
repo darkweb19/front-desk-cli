@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish an immutable, checksum-verified prerelease for one main commit."""
+"""Publish verified installers for a main commit and promote the newest build."""
 
 import argparse
 import hashlib
@@ -19,11 +19,27 @@ INSTALLERS = (
     "frontdesk-aarch64-apple-darwin.dmg",
     "frontdesk-x86_64-pc-windows-msvc-setup.exe",
 )
+LEGACY_BINARIES = (
+    "tm_darwin_amd64",
+    "tm_darwin_arm64",
+    "tm_linux_amd64",
+    "tm_linux_arm64",
+    "tm_windows_amd64.exe",
+)
 
 
 def file_digest(path):
     with path.open("rb") as file:
         return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def release_asset(path):
+    if not path.is_file() or path.is_symlink():
+        raise RuntimeError(f"Missing regular release asset: {path.name}")
+    size = path.stat().st_size
+    if size == 0:
+        raise RuntimeError(f"Release asset is empty: {path.name}.")
+    return path, size, file_digest(path)
 
 
 def validate_assets(directory):
@@ -32,16 +48,21 @@ def validate_assets(directory):
     for name in INSTALLERS:
         installer = directory / name
         checksum = directory / f"{name}.sha256"
-        for path in (installer, checksum):
-            if not path.is_file() or path.is_symlink():
-                raise RuntimeError(f"Missing regular release asset: {path.name}")
-        if installer.stat().st_size == 0:
-            raise RuntimeError(f"Release installer is empty: {name}.")
-        digest = file_digest(installer)
-        if checksum.stat().st_size > 1024 or checksum.read_bytes() != f"{digest}  {name}\n".encode("ascii"):
+        assets[name] = release_asset(installer)
+        assets[checksum.name] = release_asset(checksum)
+        digest = assets[name][2]
+        if assets[checksum.name][1] > 1024 or checksum.read_bytes() != f"{digest}  {name}\n".encode("ascii"):
             raise RuntimeError(f"Checksum does not match {name}.")
-        assets[name] = (installer, installer.stat().st_size, digest)
-        assets[checksum.name] = (checksum, checksum.stat().st_size, file_digest(checksum))
+    return assets
+
+
+def validate_legacy_assets(directory):
+    assets = {name: release_asset(directory / name) for name in LEGACY_BINARIES}
+    checksums = directory / "SHA256SUMS"
+    assets[checksums.name] = release_asset(checksums)
+    expected = "".join(f"{assets[name][2]}  {name}\n" for name in LEGACY_BINARIES)
+    if assets[checksums.name][1] != len(expected) or checksums.read_bytes() != expected.encode("ascii"):
+        raise RuntimeError("Legacy tm checksums do not match the release binaries.")
     return assets
 
 
@@ -104,7 +125,7 @@ def verify_tag(ref, tag, revision):
 
 
 def verify_release(release, tag):
-    if (release.get("tag_name") != tag or release.get("prerelease") is not True
+    if (release.get("tag_name") != tag or release.get("prerelease") is not False
             or not isinstance(release.get("draft"), bool) or not isinstance(release.get("id"), int)):
         raise RuntimeError(f"Existing release {tag} has unexpected metadata.")
 
@@ -161,9 +182,26 @@ def wait_for_rust_verification(api, revision):
     raise RuntimeError("Timed out waiting for FrontDesk Rust verification of this main commit.")
 
 
-def publish(api, revision, assets):
+def should_promote(api, revision):
+    latest = api.get("releases/latest", allow_missing=True)
+    match = re.fullmatch(r"desktop-main-([0-9a-f]{40})", (latest or {}).get("tag_name", ""))
+    if not match:
+        return True
+    previous = match.group(1)
+    if previous == revision:
+        return False
+    status = api.get(f"compare/{previous}...{revision}").get("status")
+    if status not in {"ahead", "behind"}:
+        raise RuntimeError("The candidate and Latest release commits are not on the same main history.")
+    # Package runs can finish out of order. Compare the commits under the
+    # publication job's shared concurrency group before changing Latest.
+    return status == "ahead"
+
+
+def publish(api, revision, assets, *, verify_push=True):
     tag = f"desktop-main-{revision}"
-    wait_for_rust_verification(api, revision)
+    if verify_push:
+        wait_for_rust_verification(api, revision)
     ensure_tag(api, tag, revision)
     release = api.get(f"releases/tags/{tag}", allow_missing=True)
     if release is None:
@@ -171,9 +209,9 @@ def publish(api, revision, assets):
             "tag_name": tag,
             "target_commitish": revision,
             "name": f"FrontDesk main {revision}",
-            "body": f"Automated FrontDesk installers for commit `{revision}`.",
+            "body": f"Verified FrontDesk installers for commit `{revision}`. Includes the legacy tm download files.",
             "draft": True,
-            "prerelease": True,
+            "prerelease": False,
             "make_latest": "false",
         })
     verify_release(release, tag)
@@ -182,22 +220,23 @@ def publish(api, revision, assets):
     if release["draft"]:
         for name in sorted(set(assets) - found):
             api.upload(release_id, assets[name][0])
-        wait_for_remote_assets(api, release_id, assets)
-        verify_tag(api.get(f"git/ref/tags/{tag}"), tag, revision)
+    wait_for_remote_assets(api, release_id, assets)
+    verify_tag(api.get(f"git/ref/tags/{tag}"), tag, revision)
+    promote = should_promote(api, revision)
+    if release["draft"] or promote:
         release = api.patch(f"releases/{release_id}", {
-            "draft": False, "prerelease": True, "make_latest": "false",
+            "draft": False, "prerelease": False, "make_latest": "true" if promote else "false",
         })
         verify_release(release, tag)
         if release["draft"]:
             raise RuntimeError("GitHub did not publish the completed release.")
-    wait_for_remote_assets(api, release_id, assets)
-    verify_tag(api.get(f"git/ref/tags/{tag}"), tag, revision)
-    print(f"Verified prerelease {tag} with {len(assets)} assets.")
+    print(f"Verified release {tag} with {len(assets)} assets." + (" Promoted to Latest." if promote else ""))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--assets", required=True, type=Path, help="Directory containing all matrix artifacts")
+    parser.add_argument("--legacy-assets", required=True, type=Path, help="Directory containing the original tm release files")
     args = parser.parse_args()
     revision = os.environ.get("FRONTDESK_BUILD_REVISION", "")
     repository = os.environ.get("GITHUB_REPOSITORY", "")
@@ -209,7 +248,14 @@ def main():
             raise RuntimeError("GITHUB_REPOSITORY must be an owner/repository name.")
         if not token:
             raise RuntimeError("GITHUB_TOKEN is required to publish the release.")
-        publish(GitHub(repository, token), revision, validate_assets(args.assets))
+        assets = validate_assets(args.assets)
+        assets.update(validate_legacy_assets(args.legacy_assets))
+        # Manual publication has already passed the reusable Rust workflow
+        # required by its publish job. Push verification runs separately.
+        publish(
+            GitHub(repository, token), revision, assets,
+            verify_push=os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch",
+        )
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"FrontDesk release failed: {exc}", file=sys.stderr)
         return 1
