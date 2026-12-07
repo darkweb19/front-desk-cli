@@ -4,7 +4,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use frontdesk_core::{
-    Activity, ImportOutcome, LegacyImport, Shift, ShiftLog, default_database_path,
+    Activity, ImportOutcome, LegacyImport, Shift, ShiftLog, backup, default_database_path,
 };
 
 mod history;
@@ -24,6 +24,7 @@ const HELP: &str = "Usage:
   frontdesk-cli --edit-template ID NAME MESSAGE | --delete-template ID
   frontdesk-cli --use-template ID
   frontdesk-cli --preview-import DIRECTORY | --import DIRECTORY
+  frontdesk-cli --export-backup FILE | --restore-backup FILE
   frontdesk-cli --report-preview
   frontdesk-cli --generate [DIRECTORY] | --generate-pdf [DIRECTORY]
   frontdesk-cli --publish-batch REPORT_ROOT ARCHIVE_ROOT FILE...
@@ -62,6 +63,22 @@ fn run() -> Result {
             return Err(format!("use {flag} DIRECTORY").into());
         };
         return import(flag, Path::new(directory), &mut output);
+    }
+    if let Some(flag) = raw.first().and_then(|word| word.to_str())
+        && matches!(flag, "--export-backup" | "--restore-backup")
+    {
+        let [_, file] = raw.as_slice() else {
+            return Err(format!("use {flag} FILE").into());
+        };
+        let database = default_database_path()?;
+        if flag == "--export-backup" {
+            backup::export(&database, Path::new(file))?;
+            writeln!(output, "Backup saved.")?;
+        } else {
+            backup::restore(&database, Path::new(file))?;
+            writeln!(output, "Backup restored.")?;
+        }
+        return Ok(());
     }
 
     let args = raw

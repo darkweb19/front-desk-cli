@@ -100,6 +100,8 @@ export const api = {
     invoke<{ path: string; opened: boolean }>("install_desktop_update", { revision }),
   info: () => invoke<AppInfo>("get_app_info"),
   openFullLog: () => invoke<void>("open_full_log"),
+  exportBackup: (path: string) => invoke<void>("export_backup", { path }),
+  restoreBackup: (path: string) => invoke<void>("restore_backup", { path }),
   loadShift: (shift?: Shift) =>
     invoke<ShiftView>("load_shift", {
       date: shift?.date ?? null,

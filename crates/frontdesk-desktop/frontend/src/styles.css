@@ -1390,6 +1390,9 @@ dialog {
   .calendar-icon {
     display: none;
   }
+  .backup-button span {
+    display: none;
+  }
   .current-shift {
     min-width: 0;
   }

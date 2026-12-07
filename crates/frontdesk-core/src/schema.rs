@@ -2,7 +2,7 @@ use rusqlite::{Connection, TransactionBehavior};
 
 use crate::Error;
 
-const CURRENT_VERSION: i64 = 4;
+pub(crate) const CURRENT_VERSION: i64 = 4;
 
 pub(super) fn migrate(connection: &mut Connection) -> Result<(), Error> {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;

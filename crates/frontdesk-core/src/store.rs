@@ -382,7 +382,7 @@ pub(crate) fn encode_timestamp(timestamp: DateTime<Utc>) -> Result<(i64, u32), E
     Ok((timestamp.timestamp_millis(), nanoseconds % 1_000_000))
 }
 
-fn decode_timestamp(millis: i64, fraction: u32) -> Result<DateTime<Utc>, Error> {
+pub(crate) fn decode_timestamp(millis: i64, fraction: u32) -> Result<DateTime<Utc>, Error> {
     DateTime::from_timestamp_millis(millis)
         .and_then(|timestamp| {
             timestamp.checked_add_signed(TimeDelta::nanoseconds(i64::from(fraction)))

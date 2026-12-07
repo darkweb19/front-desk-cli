@@ -1,4 +1,5 @@
 pub(crate) mod app;
+pub(crate) mod backup;
 pub(crate) mod history;
 pub(crate) mod mutations;
 pub(crate) mod reports;

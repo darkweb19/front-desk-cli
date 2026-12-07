@@ -65,6 +65,14 @@ Open **About FrontDesk → Check for updates**. FrontDesk compares its installed
 
 If your installed updater checks the tip of `main`, download the current installer manually from GitHub Latest once to switch to the new update channel. Portable users can run the native installer to switch to an installed copy, or replace their portable package from the matching Actions run. [FrontDesk releases](https://github.com/darkweb19/front-desk-cli/releases)
 
+## Back up your shift records
+
+Before uninstalling FrontDesk, open **Backup → Export backup** and save the file somewhere you can find again. It includes your saved activities, handover notes, templates, selected shift, and publication queue. Keep any Word and PDF reports you’ve already saved or published separately.
+
+After reinstalling, open **Backup → Choose backup to restore**, select the file, and click **Restore backup**. Restore requires an empty FrontDesk installation, so it can’t overwrite work you’ve already saved. Save any drafts before exporting. Keep the backup somewhere private.
+
+From the command line, use `frontdesk-cli --export-backup FrontDesk.frontdesk-backup` or `frontdesk-cli --restore-backup FrontDesk.frontdesk-backup`.
+
 ## Use the desktop app
 
 FrontDesk follows today's date in the America/Toronto timezone with shift code `2` by default. Use **Change shift** to open another report date and a one-digit shift code from `0` to `9`. A manually selected shift persists across restarts and midnight. Choose **Today** in the same dialog to resume following the current Toronto date. A saved or edited activity remains bound to the shift shown when you started the action.

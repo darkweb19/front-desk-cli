@@ -1,3 +1,4 @@
+pub mod backup;
 pub mod bulk;
 mod dropbox;
 pub mod file_install;

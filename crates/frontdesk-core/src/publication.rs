@@ -444,11 +444,7 @@ impl<'a> PublicationQueue<'a> {
             .ok_or(PublicationError::UnknownJob(id))?;
         let (file, spool_name, report_root, archive_root, stage, archive_name) = row;
         let name = ReportName::parse(Path::new(&file)).ok_or(PublicationError::InvalidJob)?;
-        if !spool_name.starts_with("job-")
-            || !spool_name
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-        {
+        if !is_spool_name(&spool_name) {
             return Err(PublicationError::InvalidJob);
         }
         Ok(Job {
@@ -474,6 +470,13 @@ impl<'a> PublicationQueue<'a> {
         job.stage = stage;
         Ok(())
     }
+}
+
+pub(crate) fn is_spool_name(name: &str) -> bool {
+    name.starts_with("job-")
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
 }
 
 impl Job {

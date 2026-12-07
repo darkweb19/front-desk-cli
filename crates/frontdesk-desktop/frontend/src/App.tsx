@@ -1,4 +1,4 @@
-import { CalendarDays, ChevronDown, Expand, FileStack, Info, RefreshCw } from "lucide-react";
+import { CalendarDays, ChevronDown, DatabaseBackup, Expand, FileStack, Info, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   api,
@@ -25,6 +25,7 @@ import { Reports } from "./components/Reports";
 import { Sidebar, workspaceItems, type Page } from "./components/Sidebar";
 import { Modal } from "./components/Modal";
 import { About } from "./components/About";
+import { Backup } from "./components/Backup";
 
 export default function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
@@ -72,6 +73,7 @@ export default function App() {
   const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
   const [dialogError, setDialogError] = useState("");
   const [about, setAbout] = useState(false);
+  const [backupOpen, setBackupOpen] = useState(false);
   const [shiftPickerOpen, setShiftPickerOpen] = useState(false);
   const [shiftPickerError, setShiftPickerError] = useState("");
   const [reportsVisited, setReportsVisited] = useState(false);
@@ -130,6 +132,36 @@ export default function App() {
       setReady(false);
       setError(`${errorText(err)} Your unsaved text is still here.`);
       setStatus("Could not load the shift.");
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  async function restoreBackup(path: string) {
+    if (busyRef.current || hasDraft) {
+      throw new Error("Finish your changes before restoring a backup.");
+    }
+    invalidateProbe();
+    busyRef.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await api.restoreBackup(path);
+      setReportsVisited(false);
+      setHistoryVisited(false);
+      setPage("activity");
+      setStatus("Backup restored.");
+      try {
+        applyView(await api.loadShift(), true);
+        return "Backup restored.";
+      } catch (err) {
+        setView(null);
+        setReady(false);
+        const warning = "Backup restored. Close this dialog and reload the shift to see your records.";
+        setError(`${warning} ${errorText(err)}`);
+        return warning;
+      }
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -483,6 +515,17 @@ export default function App() {
             Change shift <ChevronDown size={15} aria-hidden="true" />
           </button>
           <button
+            type="button"
+            className="button small backup-button"
+            aria-label="Backup and restore"
+            aria-haspopup="dialog"
+            title="Backup and restore"
+            onClick={() => setBackupOpen(true)}
+          >
+            <DatabaseBackup size={16} aria-hidden="true" />
+            <span>Backup</span>
+          </button>
+          <button
             className="icon-button about-button"
             aria-label="About FrontDesk"
             title="About FrontDesk"
@@ -704,6 +747,13 @@ export default function App() {
           revision={info.buildRevision}
           hasUnsavedWork={busy || hasDraft}
           onClose={() => setAbout(false)}
+        />
+      )}
+      {backupOpen && (
+        <Backup
+          hasUnsavedWork={busy || hasDraft}
+          onRestore={restoreBackup}
+          onClose={() => setBackupOpen(false)}
         />
       )}
     </div>

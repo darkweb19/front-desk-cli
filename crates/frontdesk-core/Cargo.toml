@@ -9,7 +9,7 @@ publish.workspace = true
 chrono = { workspace = true, features = ["serde"] }
 chrono-tz.workspace = true
 directories = "6.0.0"
-rusqlite = { version = "0.37.0", features = ["bundled"] }
+rusqlite = { version = "0.37.0", features = ["blob", "bundled"] }
 thiserror = "2.0"
 tempfile = "3"
 serde = { version = "1", features = ["derive"] }
