@@ -30,9 +30,24 @@ export default function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [page, setPage] = useState<Page>("activity");
   const [activityPane, setActivityPane] = useState<"compose" | "saved">("compose");
-  const [dark, setDark] = useState(
-    () => window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false,
+  const [appearance, setAppearance] = useState(
+    () => window.localStorage.getItem("frontdesk.appearance"),
   );
+  const [systemDark, setSystemDark] = useState(
+    () => window.matchMedia("(prefers-color-scheme: dark)").matches,
+  );
+  const dark = appearance ? appearance === "dark" : systemDark;
+  useEffect(() => {
+    const preference = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => setSystemDark(preference.matches);
+    preference.addEventListener("change", onChange);
+    return () => preference.removeEventListener("change", onChange);
+  }, []);
+  function toggleTheme() {
+    const next = dark ? "light" : "dark";
+    window.localStorage.setItem("frontdesk.appearance", next);
+    setAppearance(next);
+  }
   const [view, setView] = useState<ShiftView | null>(null);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -433,7 +448,7 @@ export default function App() {
         page={page}
         setPage={navigate}
         dark={dark}
-        toggleTheme={() => setDark(!dark)}
+        toggleTheme={toggleTheme}
       />
       <div className="main-shell">
         <header className="topbar">
