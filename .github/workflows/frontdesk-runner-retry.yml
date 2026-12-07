@@ -1,0 +1,49 @@
+name: Retry unavailable Apple silicon runner
+
+on:
+  workflow_run:
+    workflows: [FrontDesk packages]
+    branches: [main]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.event == 'push'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && github.event.workflow_run.conclusion == 'failure'
+      && github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Retry a job that GitHub could not assign
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
+          job_id=$(
+            gh api "$run/attempts/1/jobs" --paginate |
+              jq -sr '
+                [.[].jobs[] | select(.conclusion != "success" and .conclusion != "skipped")]
+                | if length == 1 then .[0] else empty end
+                | select(.name == "Package aarch64-apple-darwin")
+                | select(.conclusion == "cancelled" and (.runner_name // "") == "" and (.steps | length) == 0)
+                | .id
+              '
+          )
+          if [[ -z "$job_id" ]]; then
+            exit 0
+          fi
+          annotations=$(gh api "repos/$GITHUB_REPOSITORY/check-runs/$job_id/annotations" --paginate --jq '.[].message')
+          if [[ "$annotations" != *"The job was not acquired by Runner of type hosted"* ]]; then
+            exit 0
+          fi
+          if [[ "$(gh api "$run" --jq '.run_attempt')" == 1 ]]; then
+            gh api --method POST "$run/rerun-failed-jobs"
+          fi

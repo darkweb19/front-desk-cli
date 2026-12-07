@@ -52,6 +52,8 @@ FrontDesk source, dependency and toolchain changes, the embedded Word report tem
 
 A qualifying push to `main` publishes after all five package checks and the matching **FrontDesk Rust** run pass. The publication job verifies the installer and legacy file checksums, uploads them to a draft, and verifies the remote file sizes and SHA-256 digests. It resumes matching drafts and preserves published assets. Publication compares the candidate commit with the current desktop release before promoting it. If an older build finishes later, it gets its own release and the newer build keeps Latest.
 
+GitHub Actions retries a failed `main` package build once if its Apple silicon job was the only job that failed and GitHub never assigned it a runner. If capacity is still unavailable, use **Re-run failed jobs** when runners are available again.
+
 GitHub Latest includes the original `tm` binaries and their checksum file for older clients. The compatibility source defaults to `v1.0.4` and can be set with the `FRONTDESK_LEGACY_TM_TAG` Actions variable. Go releases keep their own `v*` tags. An older `tm --upgrade` compares its version to the desktop commit tag and can reinstall the same binary. Use the Go version's direct tag to install a specific legacy release.
 
 ## Publish a versioned release
