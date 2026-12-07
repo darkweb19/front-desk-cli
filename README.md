@@ -2,7 +2,7 @@
 
 FrontDesk is a local desktop app for recording shift activities, handover notes, and reports. It is built with Tauri and uses the shared Rust core for storage and report operations. The repository also contains the older Go command-line app, `tm`, with its own releases and data files.
 
-![FrontDesk activity log showing the shift selector, activity entry form, and a timeline with five sample entries](docs/images/frontdesk-activity-log.png)
+![FrontDesk activity log showing Change shift, Preview report, and a searchable timeline with five sample entries](docs/images/frontdesk-activity-log.png)
 
 ## Download and install FrontDesk
 
