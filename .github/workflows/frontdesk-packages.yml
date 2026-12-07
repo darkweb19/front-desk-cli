@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: Publish a FrontDesk GitHub release from main
+        description: Publish the main commit build and a versioned FrontDesk release
         type: boolean
         default: false
       release_notes:
@@ -12,7 +12,7 @@ on:
         type: string
         required: false
       legacy_tm_tag:
-        description: Include compatibility assets from this Go release and mark FrontDesk as Latest
+        description: Override the legacy tm release used for compatibility downloads
         type: string
         required: false
   push:
@@ -130,18 +130,25 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  verify_manual:
+    name: Verify a manually requested release
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release
+    uses: ./.github/workflows/frontdesk-rust.yml
+
   publish:
     name: Publish main installers
-    needs: package
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [package, verify_manual]
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.package.result == 'success'
+      && (github.event_name == 'push' || needs.verify_manual.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: write
       actions: read
     concurrency:
-      group: frontdesk-publish-${{ github.sha }}
-      cancel-in-progress: false
+      group: frontdesk-publish-main
+      queue: max
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -155,16 +162,27 @@ jobs:
           pattern: frontdesk-*
           path: target/release-assets
           merge-multiple: true
-      - name: Verify and publish the prerelease
+      - name: Download legacy tm compatibility files
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEGACY_TM_TAG: ${{ inputs.legacy_tm_tag || vars.FRONTDESK_LEGACY_TM_TAG || 'v1.0.4' }}
+        run: |
+          [[ "$LEGACY_TM_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh release download "$LEGACY_TM_TAG" --repo "$GITHUB_REPOSITORY" \
+            --dir target/legacy-assets --pattern 'tm_*' --pattern SHA256SUMS
+      - name: Verify and publish the commit release
         env:
           GITHUB_TOKEN: ${{ github.token }}
           FRONTDESK_BUILD_REVISION: ${{ github.sha }}
-        run: python scripts/publish-frontdesk-release.py --assets target/release-assets
+        run: >-
+          python scripts/publish-frontdesk-release.py
+          --assets target/release-assets --legacy-assets target/legacy-assets
 
   publish_stable:
     name: Publish FrontDesk release
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release
-    needs: package
+    needs: publish
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -211,7 +229,6 @@ jobs:
             assets+=("$package" "$package.sha256")
           done
 
-          latest_flag=--latest=false
           if [[ -n "$LEGACY_TM_TAG" ]]; then
             [[ "$LEGACY_TM_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
             tm_binaries=(tm_darwin_amd64 tm_darwin_arm64 tm_linux_amd64 tm_linux_arm64 tm_windows_amd64.exe)
@@ -224,11 +241,10 @@ jobs:
               assets+=("legacy-tm/$binary")
             done
             assets+=(legacy-tm/SHA256SUMS)
-            latest_flag=--latest
           fi
 
           gh release create "$tag" "${assets[@]}" \
             --target "$GITHUB_SHA" \
             --title "FrontDesk $version" \
             --notes "${RELEASE_NOTES:-Native installers and portable packages with SHA-256 checksums.}" \
-            "$latest_flag"
+            --latest=false
