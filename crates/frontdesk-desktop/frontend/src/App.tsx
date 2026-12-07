@@ -1,4 +1,4 @@
-import { CalendarDays, ChevronDown, Expand, Info, RefreshCw } from "lucide-react";
+import { CalendarDays, ChevronDown, Expand, FileStack, Info, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   api,
@@ -482,11 +482,19 @@ export default function App() {
               <header className="page-heading">
                 <div>
                   <h1>Activity log</h1>
-                  <p>A clear record of the shift, as it happens.</p>
+                  <p>Record what happened during the selected shift.</p>
                 </div>
-                <span className="live-label">
-                  <span /> Shift log
-                </span>
+                <button
+                  type="button"
+                  className="button review-report-button"
+                  disabled={!ready}
+                  onClick={() => {
+                    navigate("reports");
+                    window.requestAnimationFrame(() => document.getElementById("main-content")?.focus());
+                  }}
+                >
+                  <FileStack size={16} aria-hidden="true" /> <span>Preview report</span>
+                </button>
               </header>
               <div className="compact-pane-tabs" aria-label="Activity views">
                 <button type="button" aria-pressed={activityPane === "compose"} onClick={() => setActivityPane("compose")}>Add activity</button>
