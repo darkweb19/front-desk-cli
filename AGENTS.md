@@ -47,7 +47,7 @@
   ```
 
 - Tauri development and native package builds run the configured frontend hooks from `crates/frontdesk-desktop/frontend`.
-- `frontdesk-rust.yml` verifies Rust and frontend builds on Linux, macOS 15, and Windows. Check the run attempt and failed step before changing the workflow. A runner cancellation before job setup has no test result.
+- `frontdesk-rust.yml` verifies Rust and frontend builds on Linux, macOS 26 on Apple silicon, and Windows. Check the run attempt and failed step before changing the workflow. A runner cancellation before job setup has no test result.
 - For a local package check, use a supported native target and `python3 scripts/package-frontdesk.py --check-pdf` from the repository root. The package script expects the target to match the host. PDF and publication checks require LibreOffice. Linux and Windows also use Poppler `pdftotext`, while macOS uses Swift/PDFKit. Linux packaging needs Tauri's GTK/WebKitGTK 4.1 and related development libraries. Windows packaging needs MSVC tools. macOS packaging needs Xcode command-line tools.
 
 ## FrontDesk releases
