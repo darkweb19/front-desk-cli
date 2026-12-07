@@ -49,7 +49,7 @@ Use the matching filenames from the table for Linux ARM64 and macOS Intel. The C
 
 Portable packages contain the desktop app and the `frontdesk-cli` Rust command-line tool. Linux uses a `.tar.gz`. macOS and Windows use `.zip`. The macOS archive includes the actual `FrontDesk.app` bundle. Run `./frontdesk-cli --help` on Linux and macOS or `.\frontdesk-cli.exe --help` in PowerShell on Windows.
 
-LibreOffice is required for PDF export and publication. Word export uses the embedded template.
+LibreOffice is required for PDF preview, PDF export, and publication. The text preview and Word export are available without it.
 
 ## Update an installed copy
 
@@ -59,11 +59,11 @@ For an older installation that lacks this button, install the first update-enabl
 
 ## Use the desktop app
 
-FrontDesk follows today's date in the America/Toronto timezone with shift code `2` by default. Choose a report date and a one-digit shift code from `0` to `9` to open another shift. A manually selected shift persists across restarts and midnight. Choose **Today** to resume following the current Toronto date. A saved or edited activity remains bound to the shift shown when you started the action.
+FrontDesk follows today's date in the America/Toronto timezone with shift code `2` by default. Use **Change shift** to open another report date and a one-digit shift code from `0` to `9`. A manually selected shift persists across restarts and midnight. Choose **Today** in the same dialog to resume following the current Toronto date. A saved or edited activity remains bound to the shift shown when you started the action.
 
-When the window is narrow, hover over a sidebar icon to see its name. In a short window, use **Add activity** and **Timeline** to switch between capture and saved records.
+When the window is narrow, hover over a sidebar icon to see its name and keyboard shortcut. Press Tab and choose **Skip to workspace** to move past the navigation. In a short window, use **Add activity** and **Timeline** to switch between capture and saved records.
 
-Use the Activity Log to record, edit, and delete activities. Enter saves an activity. Scroll within the Activity timeline to see more entries while keeping its heading in place. Tab to the timeline to scroll using the keyboard. Use these shortcuts to capture entries and switch views.
+Use the Activity Log to record, edit, and delete activities. Enter saves an activity. Use **Find an activity** to filter the selected shift by time or description. Scroll within the Activity timeline to see more entries while keeping its heading and search field in place. Tab to the timeline to scroll using the keyboard. Use these shortcuts to capture entries and switch views.
 
 - **Ctrl+K** or **Command+K** focuses the activity entry.
 - **Ctrl+Enter** or **Command+Enter** saves from the Activity Log or quick-capture window.
@@ -83,7 +83,9 @@ In PowerShell on Windows, run `.\frontdesk-desktop.exe --quick-capture` from the
 
 The Handover page keeps separate notes for the selected shift. Templates store reusable activity text that you can fill into a new activity. History searches activity and note text by date range, shift code, and publication status. Selecting a result shows the shift's records and publication jobs.
 
-Open **Reports** to preview the selected shift’s saved activity text, handoff notes, and Toronto weather. Save drafts before exporting. If records change after preview, review the refreshed preview before exporting Word or PDF. Each report supports up to 24 activities. If the weather service is unavailable, the report uses “Weather unavailable.”
+Choose **Preview report** in the Activity log or open **Reports** to see the PDF for the selected shift. It includes saved activities, handover notes, and Toronto weather. Use the page arrows and **Fit page** or **Fit width** to review the layout. **Export PDF** saves the same file shown in the preview. **Read text** opens the report summary, which also appears if LibreOffice is unavailable.
+
+Save drafts before previewing. Use **Refresh preview** to include changes made in the CLI, then review the updated document before export. Each report supports up to 24 activities. If the weather service is unavailable, the report uses “Weather unavailable.”
 
 Publishing looks for the synced Dropbox folder `Family Room/Security Reports/Daily Reports`. For a December 2026 report it creates or reuses `2026 Shift Reports/SHIFT REPORT - DECEMBER 2026`. Choose the Daily Reports folder manually if discovery cannot identify it. To publish several saved Word reports, select the files together. Each PDF is routed by its report filename, and Word originals are preserved. A failed file can be retried independently. PDF export and publication require LibreOffice.
 
