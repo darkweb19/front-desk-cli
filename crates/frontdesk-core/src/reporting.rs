@@ -1,5 +1,5 @@
-use std::fs::File;
-use std::io;
+use std::fs::{self, File};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use tempfile::NamedTempFile;
@@ -38,6 +38,31 @@ pub enum ExportError {
         #[source]
         source: io::Error,
     },
+}
+
+/// A validated PDF rendered from a report snapshot.
+///
+/// Keeping this artifact lets the desktop show and export identical PDF bytes.
+pub struct RenderedPdf {
+    name: ReportName,
+    bytes: Vec<u8>,
+}
+
+impl RenderedPdf {
+    /// Return the validated PDF bytes for an embedded viewer.
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
+    /// Install these exact bytes under the snapshot's canonical report name.
+    pub fn export(&self, directory: &Path) -> Result<PathBuf, ExportError> {
+        let destination = directory.join(self.name.pdf_basename());
+        let mut staged = NamedTempFile::new_in(directory)?;
+        staged.write_all(&self.bytes)?;
+        staged.as_file().sync_all()?;
+        let staged = staged.into_temp_path();
+        install(&staged, destination)
+    }
 }
 
 impl ReportSnapshot {
@@ -88,15 +113,20 @@ impl ReportSnapshot {
     }
 
     pub fn export_pdf(&self, directory: &Path) -> Result<PathBuf, ExportError> {
+        self.render_pdf()?.export(directory)
+    }
+
+    /// Render and validate a PDF while retaining its bytes for display or export.
+    pub fn render_pdf(&self) -> Result<RenderedPdf, ExportError> {
         let name = self.report_name()?;
-        let destination = directory.join(name.pdf_basename());
         let work = tempfile::tempdir()?;
         let word = work.path().join(name.word_basename());
         self.write_word(&word)?;
         let pdf_dir = work.path().join("pdf");
         std::fs::create_dir(&pdf_dir)?;
         let pdf = LibreOffice::discover()?.convert(&word, &pdf_dir)?;
-        install(&pdf, destination)
+        let bytes = fs::read(pdf)?;
+        Ok(RenderedPdf { name, bytes })
     }
 
     pub(crate) fn report_name(&self) -> Result<ReportName, ExportError> {
