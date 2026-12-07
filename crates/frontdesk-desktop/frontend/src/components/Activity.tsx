@@ -123,7 +123,7 @@ export function ActivityTimeline({
           <h2 id="timeline-heading">Activity timeline</h2>
           <p>Entries for the selected shift, in time order.</p>
         </div>
-        <span className="count-pill">
+        <span className="count-pill" aria-live="polite" aria-atomic="true">
           {search ? `${visibleActivities.length} of ` : ""}{activities.length} {activities.length === 1 ? "entry" : "entries"}
         </span>
       </div>

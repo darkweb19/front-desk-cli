@@ -87,6 +87,65 @@
   font-weight: 700;
 }
 
+.activity-timeline .timeline {
+  flex: 1 1 auto;
+  max-height: none;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.activity-timeline .timeline:focus-visible {
+  outline: 3px solid #56bfa3;
+  outline-offset: 2px;
+}
+
+.activity-timeline .timeline-row {
+  grid-template-columns: 70px 20px minmax(0, 1fr) auto;
+  gap: 12px;
+}
+
+.activity-timeline .timeline-row:last-child {
+  border-bottom: 0;
+}
+
+.activity-timeline .timeline-time {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.activity-timeline .timeline-marker span {
+  background: var(--surface);
+}
+
+.activity-timeline .timeline-row p {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.activity-timeline .timeline-row .row-actions {
+  opacity: 1;
+}
+
+.activity-timeline .timeline-empty,
+.activity-timeline > .empty-state {
+  border: 1px dashed var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+@media (max-width: 540px) {
+  .activity-timeline .timeline {
+    padding-inline: 10px;
+  }
+
+  .activity-timeline .timeline-row {
+    grid-template-columns: 52px 14px minmax(0, 1fr);
+    gap: 6px;
+  }
+}
+
 @media (max-height: 620px) {
   .activity-timeline .timeline-filter {
     margin-bottom: 6px;
