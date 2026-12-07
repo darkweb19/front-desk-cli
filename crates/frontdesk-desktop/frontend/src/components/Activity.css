@@ -1,0 +1,38 @@
+/* Activity-specific surfaces use the application palette in both themes. */
+.capture.activity-capture {
+  border-color: var(--line-strong);
+  border-radius: 12px;
+  box-shadow: 0 4px 18px #15354a0a;
+}
+
+.activity-capture .capture-title h2 {
+  font-size: 17px;
+}
+
+.activity-capture .shortcut {
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-soft);
+  white-space: nowrap;
+}
+
+.activity-capture .capture-message input,
+.activity-capture .capture-time {
+  background: var(--surface-soft);
+}
+
+.activity-capture .capture-time {
+  width: 126px;
+}
+
+.activity-capture .capture-foot span:first-child {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+@media (max-width: 540px) {
+  .activity-capture .capture-time {
+    width: auto;
+  }
+}

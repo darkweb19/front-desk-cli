@@ -1,6 +1,7 @@
 import { Clock3, Pencil, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, type RefObject } from "react";
 import type { Activity as ActivityRow, ShiftView } from "../api";
+import "./Activity.css";
 
 interface CaptureProps {
   view: ShiftView | null;
@@ -33,14 +34,14 @@ export function Capture({
   }
   return (
     <section
-      className={`capture ${quick ? "capture-quick" : ""}`}
+      className={`capture activity-capture ${quick ? "capture-quick" : ""}`}
       aria-labelledby="capture-heading"
     >
       {!quick && (
         <div className="capture-title">
           <div>
             <h2 id="capture-heading">Add an activity</h2>
-            <p>Record what happened during this shift.</p>
+            <p>Capture the details while they’re fresh.</p>
           </div>
           <span className="shortcut">Enter to save</span>
         </div>
@@ -57,19 +58,20 @@ export function Capture({
             ref={inputRef}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            placeholder="What happened?"
+            placeholder="What happened during the shift?"
             disabled={!ready || busy}
             autoComplete="off"
           />
         </label>
         <label className="capture-time">
           <Clock3 size={17} aria-hidden="true" />
-          <span className="sr-only">Optional activity time</span>
+          <span className="sr-only">Optional activity time, in HH:MM format</span>
           <input
             value={time}
             onChange={(event) => setTime(event.target.value)}
-            placeholder="Time"
+            placeholder="HH:MM"
             title="Optional time, for example 14:30"
+            aria-describedby="capture-time-help"
             disabled={!ready || busy}
             autoComplete="off"
           />
@@ -87,7 +89,7 @@ export function Capture({
         <span>
           {view ? `Saving to ${view.label}` : "Loading the selected shift…"}
         </span>
-        <span>Time is optional · HH:MM or date and time with offset</span>
+        <span id="capture-time-help">Optional time · HH:MM or date and time with offset</span>
       </div>
     </section>
   );
