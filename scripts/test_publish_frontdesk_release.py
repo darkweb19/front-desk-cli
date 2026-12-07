@@ -46,6 +46,8 @@ class FakeGitHub:
             return self.release
         if path == "releases/latest":
             return self.latest
+        if path == "releases?per_page=100&page=1":
+            return []
         if path.startswith("compare/"):
             return {"status": self.compare_status}
         if path == "releases/123/assets?per_page=100":
@@ -107,6 +109,19 @@ class ReleaseTests(unittest.TestCase):
     def test_release_names_match_every_packager_target(self):
         self.assertEqual(set(publisher.INSTALLERS),
                          {packager.native_installer_name(target) for target in packager.TARGETS})
+
+    def test_next_title_advances_the_highest_published_frontdesk_number(self):
+        first_page = [
+            {"tag_name": "desktop-main-new", "name": "FrontDesk v0.2.9", "draft": False},
+            {"tag_name": "frontdesk-v0.2.0", "name": "FrontDesk v0.2.8", "draft": False},
+            {"tag_name": "desktop-main-draft", "name": "FrontDesk v9.9.9", "draft": True},
+        ] + [{"tag_name": "v1.0.4", "name": "v1.0.4", "draft": False}] * 97
+        second_page = [{"tag_name": "desktop-main-old", "name": "FrontDesk v0.2.10", "draft": False}]
+        with patch.object(self.api, "get", side_effect=[first_page, second_page]) as get:
+            self.assertEqual(publisher.next_release_title(self.api, "0.2.0"), "FrontDesk v0.2.11")
+            self.assertEqual(get.call_count, 2)
+        with patch.object(self.api, "get", return_value=second_page):
+            self.assertEqual(publisher.next_release_title(self.api, "0.3.0"), "FrontDesk v0.3.0")
 
     def test_publish_uses_a_draft_until_every_remote_digest_matches(self):
         publisher.publish(self.api, REVISION, self.assets, version=VERSION)

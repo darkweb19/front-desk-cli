@@ -188,8 +188,8 @@ jobs:
     permissions:
       contents: write
     concurrency:
-      group: frontdesk-release
-      cancel-in-progress: false
+      group: frontdesk-publish-main
+      queue: max
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -208,6 +208,7 @@ jobs:
         run: |
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
           tag="frontdesk-v$version"
+          title=$(GITHUB_TOKEN="$GH_TOKEN" python3 scripts/publish-frontdesk-release.py --next-title)
           cd target/release-assets
 
           packages=(
@@ -245,6 +246,6 @@ jobs:
 
           gh release create "$tag" "${assets[@]}" \
             --target "$GITHUB_SHA" \
-            --title "FrontDesk v$version" \
+            --title "$title" \
             --notes "${RELEASE_NOTES:-Native installers and portable packages with SHA-256 checksums.}" \
             --latest=false

@@ -199,6 +199,27 @@ def should_promote(api, revision):
     return status == "ahead"
 
 
+def next_release_title(api, version):
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise ValueError("The FrontDesk package version must be in X.Y.Z format.")
+    next_version = tuple(map(int, version.split(".")))
+    page = 1
+    while True:
+        releases = api.get(f"releases?per_page=100&page={page}")
+        for release in releases:
+            if release["draft"] or not release["tag_name"].startswith(("desktop-main-", "frontdesk-v")):
+                continue
+            match = re.fullmatch(r"FrontDesk v?([0-9]+)\.([0-9]+)\.([0-9]+)", release.get("name") or "")
+            if match:
+                major, minor, patch = map(int, match.groups())
+                next_version = max(next_version, (major, minor, patch + 1))
+        if len(releases) < 100:
+            break
+        page += 1
+    major, minor, patch = next_version
+    return f"FrontDesk v{major}.{minor}.{patch}"
+
+
 def publish(api, revision, assets, *, version, verify_push=True):
     tag = f"desktop-main-{revision}"
     title = f"FrontDesk v{version}"
@@ -226,10 +247,13 @@ def publish(api, revision, assets, *, version, verify_push=True):
     verify_tag(api.get(f"git/ref/tags/{tag}"), tag, revision)
     promote = should_promote(api, revision)
     if release["draft"] or promote:
-        release = api.patch(f"releases/{release_id}", {
-            "name": title, "draft": False, "prerelease": False,
+        changes = {
+            "draft": False, "prerelease": False,
             "make_latest": "true" if promote else "false",
-        })
+        }
+        if release["draft"]:
+            changes["name"] = next_release_title(api, version)
+        release = api.patch(f"releases/{release_id}", changes)
         verify_release(release, tag)
         if release["draft"]:
             raise RuntimeError("GitHub did not publish the completed release.")
@@ -238,15 +262,16 @@ def publish(api, revision, assets, *, version, verify_push=True):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--assets", required=True, type=Path, help="Directory containing all matrix artifacts")
-    parser.add_argument("--legacy-assets", required=True, type=Path, help="Directory containing the original tm release files")
+    parser.add_argument("--assets", type=Path, help="Directory containing all matrix artifacts")
+    parser.add_argument("--legacy-assets", type=Path, help="Directory containing the original tm release files")
+    parser.add_argument("--next-title", action="store_true", help="Print the next FrontDesk release title")
     args = parser.parse_args()
+    if not args.next_title and (args.assets is None or args.legacy_assets is None):
+        parser.error("--assets and --legacy-assets are required when publishing installers")
     revision = os.environ.get("FRONTDESK_BUILD_REVISION", "")
     repository = os.environ.get("GITHUB_REPOSITORY", "")
     token = os.environ.get("GITHUB_TOKEN", "")
     try:
-        if not re.fullmatch(r"[0-9a-f]{40}", revision):
-            raise RuntimeError("FRONTDESK_BUILD_REVISION must be a full lowercase Git commit SHA.")
         if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
             raise RuntimeError("GITHUB_REPOSITORY must be an owner/repository name.")
         if not token:
@@ -254,12 +279,18 @@ def main():
         manifest_path = Path(__file__).resolve().parents[1] / "Cargo.toml"
         with manifest_path.open("rb") as manifest:
             version = tomllib.load(manifest)["workspace"]["package"]["version"]
+        api = GitHub(repository, token)
+        if args.next_title:
+            print(next_release_title(api, version))
+            return 0
+        if not re.fullmatch(r"[0-9a-f]{40}", revision):
+            raise RuntimeError("FRONTDESK_BUILD_REVISION must be a full lowercase Git commit SHA.")
         assets = validate_assets(args.assets)
         assets.update(validate_legacy_assets(args.legacy_assets))
         # Manual publication has already passed the reusable Rust workflow
         # required by its publish job. Push verification runs separately.
         publish(
-            GitHub(repository, token), revision, assets, version=version,
+            api, revision, assets, version=version,
             verify_push=os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch",
         )
     except (OSError, RuntimeError, ValueError) as exc:
