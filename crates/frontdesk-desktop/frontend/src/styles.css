@@ -661,9 +661,6 @@ p {
 .report-context strong {
   color: var(--ink);
 }
-.report-context span:last-child {
-  margin-left: auto;
-}
 .tabs {
   display: flex;
   gap: 23px;
@@ -1170,10 +1167,6 @@ dialog::backdrop {
   .report-context {
     flex-wrap: wrap;
   }
-  .report-context span:last-child {
-    width: 100%;
-    margin-left: 0;
-  }
   .publish-action {
     align-items: flex-start;
     flex-direction: column;
@@ -1618,7 +1611,6 @@ dialog {
   .report-context {
     margin-bottom: 5px;
   }
-  .report-context span:last-child,
   .subheading p,
   .report-actions > p,
   .publish-action p {

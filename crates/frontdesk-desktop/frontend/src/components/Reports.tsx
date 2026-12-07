@@ -1,6 +1,6 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { FileDown, FilePlus2, RefreshCw, RotateCw, Send, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
   api,
   errorText,
@@ -16,7 +16,13 @@ import { PaginatedList } from "./PaginatedList";
 import { PreviewEmpty, PreviewLoading, ReportPreviewPane } from "./ReportPreviewPane";
 import "./report-workspace.css";
 
-type ReportTab = "preview" | "export" | "publish" | "jobs";
+const reportTabs = [
+  { id: "preview", label: "Preview" },
+  { id: "export", label: "Export" },
+  { id: "publish", label: "Publish" },
+  { id: "jobs", label: "Jobs" },
+] as const;
+type ReportTab = (typeof reportTabs)[number]["id"];
 type BatchResult = BatchPublicationResult & {
   state: "pending" | "published" | "failed";
 };
@@ -328,6 +334,20 @@ export function Reports({
   const snapshotReady = Boolean(
     preview && sameShift(preview.shift, shift) && preview.canGenerate,
   );
+  function navigateTabs(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const last = reportTabs.length - 1;
+    const next = event.key === "Home" ? 0
+      : event.key === "End" ? last
+      : event.key === "ArrowRight" ? (index + 1) % reportTabs.length
+      : event.key === "ArrowLeft" ? (index + last) % reportTabs.length
+      : undefined;
+    if (next === undefined) return;
+    event.preventDefault();
+    const { id } = reportTabs[next];
+    setTab(id);
+    document.getElementById(`report-tab-${id}`)?.focus();
+  }
+
   const filteredJobs = jobs.filter(
     (job) =>
       jobFilter === "all" ||
@@ -339,39 +359,40 @@ export function Reports({
       <header className="page-heading">
         <div>
           <h1>Reports</h1>
-          <p>Review, export and publish shift reports.</p>
+          <p>Review the saved shift, then export or publish its report.</p>
         </div>
         <button className="button" onClick={() => void refresh(shift)} disabled={busy}>
-          <RefreshCw size={16} /> Refresh
+          <RefreshCw size={16} aria-hidden="true" /> Refresh preview
         </button>
       </header>
       <div className="report-context">
         <span>Report for</span>
         <strong>{shiftName(preview?.shift ?? shift)}</strong>
-        <span>Refresh to include recent changes.</span>
       </div>
       <div className="tabs" role="tablist" aria-label="Report sections">
-        {(["preview", "export", "publish", "jobs"] as ReportTab[]).map((item) => (
+        {reportTabs.map(({ id, label }, index) => (
           <button
-            key={item}
+            key={id}
+            id={`report-tab-${id}`}
+            type="button"
             role="tab"
-            aria-selected={tab === item}
-            onClick={() => setTab(item)}
+            aria-selected={tab === id}
+            aria-controls="report-tab-panel"
+            tabIndex={tab === id ? 0 : -1}
+            onClick={() => setTab(id)}
+            onKeyDown={(event) => navigateTabs(event, index)}
           >
-            {item === "preview"
-              ? "Preview"
-              : item === "export"
-                ? "Export"
-                : item === "publish"
-                  ? "Publish"
-                  : "Jobs"}
+            {label}
           </button>
         ))}
       </div>
-      <div className="report-body">
+      <div className="report-body" id="report-tab-panel" role="tabpanel" aria-labelledby={`report-tab-${tab}`}>
         {tab === "preview" && (
           preview
-            ? <ReportPreviewPane key={preview.previewId} preview={preview} onExport={() => setTab("export")} />
+            ? <ReportPreviewPane key={preview.previewId} preview={preview} onExport={() => {
+              setTab("export");
+              document.getElementById("report-tab-export")?.focus();
+            }} />
             : busy
               ? <PreviewLoading />
               : <PreviewEmpty onRefresh={() => void refresh(shift)} />
