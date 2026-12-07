@@ -326,6 +326,42 @@ mod tests {
     }
 
     #[test]
+    fn prior_preview_id_is_rejected_after_refresh() {
+        let directory = tempfile::tempdir().unwrap();
+        let database_path = directory.path().join("frontdesk.sqlite3");
+        let shift = Shift::parse("2026-08-15", 2).unwrap();
+        let mut session = ReportsSession::new(database_path, shift);
+
+        let previous = refresh(&mut session).unwrap();
+        let current = refresh(&mut session).unwrap();
+        assert_ne!(previous.preview_id, current.preview_id);
+
+        let error = session.preview_pdf(previous.preview_id).unwrap_err();
+        assert_eq!(error, "Refresh the report preview before loading its PDF.");
+    }
+
+    #[test]
+    fn saved_data_changes_reject_the_pdf_for_the_old_preview() {
+        let directory = tempfile::tempdir().unwrap();
+        let database_path = directory.path().join("frontdesk.sqlite3");
+        let shift = Shift::parse("2026-08-15", 2).unwrap();
+        let mut session = ReportsSession::new(database_path.clone(), shift);
+        let preview = refresh(&mut session).unwrap();
+
+        let log = ShiftLog::open(&database_path).unwrap();
+        log.add_note(shift, "Updated handover").unwrap();
+        drop(log);
+
+        let error = session.preview_pdf(preview.preview_id).unwrap_err();
+        assert!(error.starts_with(
+            "The saved activities or handover notes have changed since this preview."
+        ));
+        assert!(session.snapshot.is_none());
+        assert!(session.preview_id.is_none());
+        assert!(session.preview_pdf.is_none());
+    }
+
+    #[test]
     fn changed_data_requires_a_new_preview_before_export() {
         let directory = tempfile::tempdir().unwrap();
         let database_path = directory.path().join("frontdesk.sqlite3");
@@ -433,7 +469,7 @@ mod tests {
         let database_path = directory.path().join("frontdesk.sqlite3");
         let shift = Shift::parse("2026-08-15", 2).unwrap();
         let mut session = ReportsSession::new(database_path.clone(), shift);
-        refresh(&mut session).unwrap();
+        let preview = refresh(&mut session).unwrap();
         std::fs::remove_file(&database_path).unwrap();
         std::fs::create_dir(&database_path).unwrap();
 
@@ -442,6 +478,10 @@ mod tests {
             .unwrap_err();
         assert!(error.contains("Refresh the report preview"));
         assert!(session.snapshot.is_none());
+        assert_eq!(
+            session.preview_pdf(preview.preview_id).unwrap_err(),
+            "Refresh the report preview before loading its PDF."
+        );
     }
 
     #[test]

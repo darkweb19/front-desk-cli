@@ -166,6 +166,75 @@ fn weather_or_unavailable<E>(fetch_weather: impl FnOnce() -> Result<String, E>) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chrono::NaiveDate;
+
+    fn pdf_fixture(page_count: usize) -> Vec<u8> {
+        let mut bytes = b"%PDF-1.7\n".to_vec();
+        let mut offsets = vec![0usize];
+        let mut objects = vec![
+            b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+            format!(
+                "<< /Type /Pages /Kids [{}] /Count {page_count} >>",
+                (0..page_count)
+                    .map(|page| format!("{} 0 R", page + 3))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            )
+            .into_bytes(),
+        ];
+        for page in 0..page_count {
+            objects.push(
+                format!(
+                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << >> /Contents {} 0 R >>",
+                    page_count + page + 3
+                )
+                .into_bytes(),
+            );
+        }
+        for _ in 0..page_count {
+            objects.push(b"<< /Length 0 >>\nstream\n\nendstream".to_vec());
+        }
+
+        for (index, object) in objects.iter().enumerate() {
+            offsets.push(bytes.len());
+            bytes.extend_from_slice(format!("{} 0 obj\n", index + 1).as_bytes());
+            bytes.extend_from_slice(object);
+            bytes.extend_from_slice(b"\nendobj\n");
+        }
+        let xref_offset = bytes.len();
+        bytes.extend_from_slice(format!("xref\n0 {}\n", objects.len() + 1).as_bytes());
+        bytes.extend_from_slice(b"0000000000 65535 f \n");
+        for offset in offsets.iter().skip(1) {
+            bytes.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+        }
+        bytes.extend_from_slice(
+            format!(
+                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref_offset}\n%%EOF\n",
+                objects.len() + 1
+            )
+            .as_bytes(),
+        );
+        bytes
+    }
+
+    #[test]
+    fn exporting_the_retained_pdf_preserves_its_validated_bytes() {
+        let directory = tempfile::tempdir().unwrap();
+        let bytes = pdf_fixture(1);
+        let fixture = directory.path().join("fixture.pdf");
+        std::fs::write(&fixture, &bytes).unwrap();
+        crate::pdf::validate_pdf(&fixture).unwrap();
+
+        let rendered = RenderedPdf {
+            name: ReportName::new(NaiveDate::from_ymd_opt(2026, 8, 15).unwrap(), 2).unwrap(),
+            bytes: bytes.clone(),
+        };
+        let exported = rendered.export(directory.path()).unwrap();
+
+        assert_eq!(exported.file_name().unwrap(), "202608152.pdf");
+        assert_eq!(std::fs::read(&exported).unwrap(), bytes);
+        crate::pdf::validate_pdf(&exported).unwrap();
+    }
 
     #[test]
     fn snapshot_keeps_weather_and_detects_changes_to_saved_rows() {
