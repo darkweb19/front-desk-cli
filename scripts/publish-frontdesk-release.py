@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import sys
 import time
+import tomllib
 from urllib import error, parse, request
 
 
@@ -198,8 +199,9 @@ def should_promote(api, revision):
     return status == "ahead"
 
 
-def publish(api, revision, assets, *, verify_push=True):
+def publish(api, revision, assets, *, version, verify_push=True):
     tag = f"desktop-main-{revision}"
+    title = f"FrontDesk v{version}"
     if verify_push:
         wait_for_rust_verification(api, revision)
     ensure_tag(api, tag, revision)
@@ -208,7 +210,7 @@ def publish(api, revision, assets, *, verify_push=True):
         release = api.post("releases", {
             "tag_name": tag,
             "target_commitish": revision,
-            "name": f"FrontDesk main {revision}",
+            "name": title,
             "body": f"Verified FrontDesk installers for commit `{revision}`. Includes the legacy tm download files.",
             "draft": True,
             "prerelease": False,
@@ -225,7 +227,8 @@ def publish(api, revision, assets, *, verify_push=True):
     promote = should_promote(api, revision)
     if release["draft"] or promote:
         release = api.patch(f"releases/{release_id}", {
-            "draft": False, "prerelease": False, "make_latest": "true" if promote else "false",
+            "name": title, "draft": False, "prerelease": False,
+            "make_latest": "true" if promote else "false",
         })
         verify_release(release, tag)
         if release["draft"]:
@@ -248,12 +251,15 @@ def main():
             raise RuntimeError("GITHUB_REPOSITORY must be an owner/repository name.")
         if not token:
             raise RuntimeError("GITHUB_TOKEN is required to publish the release.")
+        manifest_path = Path(__file__).resolve().parents[1] / "Cargo.toml"
+        with manifest_path.open("rb") as manifest:
+            version = tomllib.load(manifest)["workspace"]["package"]["version"]
         assets = validate_assets(args.assets)
         assets.update(validate_legacy_assets(args.legacy_assets))
         # Manual publication has already passed the reusable Rust workflow
         # required by its publish job. Push verification runs separately.
         publish(
-            GitHub(repository, token), revision, assets,
+            GitHub(repository, token), revision, assets, version=version,
             verify_push=os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch",
         )
     except (OSError, RuntimeError, ValueError) as exc:

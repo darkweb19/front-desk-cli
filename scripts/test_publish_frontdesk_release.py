@@ -22,6 +22,7 @@ sys.modules[package_spec.name] = packager
 package_spec.loader.exec_module(packager)
 REVISION = "1a" * 20
 TAG = f"desktop-main-{REVISION}"
+VERSION = "1.2.3"
 
 
 class FakeGitHub:
@@ -108,11 +109,12 @@ class ReleaseTests(unittest.TestCase):
                          {packager.native_installer_name(target) for target in packager.TARGETS})
 
     def test_publish_uses_a_draft_until_every_remote_digest_matches(self):
-        publisher.publish(self.api, REVISION, self.assets)
+        publisher.publish(self.api, REVISION, self.assets, version=VERSION)
         self.assertEqual(len(self.api.assets), 16)
         self.assertEqual(self.api.calls[0][1], "git/refs")
         create = self.api.calls[1]
         self.assertEqual(create[1], "releases")
+        self.assertEqual(create[2]["name"], "FrontDesk v1.2.3")
         self.assertTrue(create[2]["draft"])
         self.assertFalse(create[2]["prerelease"])
         self.assertEqual(create[2]["make_latest"], "false")
@@ -125,7 +127,7 @@ class ReleaseTests(unittest.TestCase):
         latest_tag = f"desktop-main-{'b' * 40}"
         self.api.latest = {"tag_name": latest_tag}
         self.api.compare_status = "behind"
-        publisher.publish(self.api, REVISION, self.assets)
+        publisher.publish(self.api, REVISION, self.assets, version=VERSION)
         self.assertFalse(self.api.release["draft"])
         self.assertEqual(self.api.release["make_latest"], "false")
         self.assertEqual(self.api.latest["tag_name"], latest_tag)
@@ -133,39 +135,41 @@ class ReleaseTests(unittest.TestCase):
     def test_newer_commit_replaces_the_previous_latest_release(self):
         self.api.latest = {"tag_name": f"desktop-main-{'b' * 40}"}
         self.api.compare_status = "ahead"
-        publisher.publish(self.api, REVISION, self.assets)
+        publisher.publish(self.api, REVISION, self.assets, version=VERSION)
         self.assertEqual(self.api.latest["tag_name"], TAG)
 
     def test_rerun_never_overwrites_a_published_asset(self):
-        publisher.publish(self.api, REVISION, self.assets)
+        publisher.publish(self.api, REVISION, self.assets, version=VERSION)
         self.api.calls.clear()
-        publisher.publish(self.api, REVISION, self.assets)
+        publisher.publish(self.api, REVISION, self.assets, version=VERSION)
         self.assertEqual(self.api.calls, [])
         self.api.assets[0]["digest"] = f"sha256:{'0' * 64}"
         with self.assertRaisesRegex(RuntimeError, "digest differs"):
-            publisher.publish(self.api, REVISION, self.assets)
+            publisher.publish(self.api, REVISION, self.assets, version=VERSION)
         self.assertEqual(self.api.calls, [])
 
     def test_draft_resumes_only_missing_verified_assets(self):
-        publisher.publish(self.api, REVISION, self.assets)
+        publisher.publish(self.api, REVISION, self.assets, version=VERSION)
         self.api.release["draft"] = True
+        self.api.release["name"] = f"FrontDesk main {REVISION}"
         self.api.assets = self.api.assets[:4]
         self.api.calls.clear()
-        publisher.publish(self.api, REVISION, self.assets)
+        publisher.publish(self.api, REVISION, self.assets, version=VERSION)
         self.assertEqual(sum(call[0] == "upload" for call in self.api.calls), 12)
+        self.assertEqual(self.api.release["name"], "FrontDesk v1.2.3")
         self.assertFalse(self.api.release["draft"])
 
     def test_failed_upload_never_publishes_the_draft(self):
         self.api.fail_upload = True
         with self.assertRaisesRegex(RuntimeError, "upload failed"):
-            publisher.publish(self.api, REVISION, self.assets)
+            publisher.publish(self.api, REVISION, self.assets, version=VERSION)
         self.assertTrue(self.api.release["draft"])
         self.assertFalse(any(call[0] == "patch" for call in self.api.calls))
 
     def test_failed_rust_workflow_never_creates_a_tag_or_release(self):
         self.api.runs[0]["conclusion"] = "failure"
         with self.assertRaisesRegex(RuntimeError, "Rust workflow did not pass"):
-            publisher.publish(self.api, REVISION, self.assets)
+            publisher.publish(self.api, REVISION, self.assets, version=VERSION)
         self.assertEqual(self.api.calls, [])
 
     def test_waits_for_matching_main_push_and_ignores_other_runs(self):
@@ -182,13 +186,13 @@ class ReleaseTests(unittest.TestCase):
     def test_wrong_tag_or_unexpected_asset_stops_publication(self):
         self.api.ref = {"object": {"type": "commit", "sha": "f" * 40}}
         with self.assertRaisesRegex(RuntimeError, "does not point"):
-            publisher.publish(self.api, REVISION, self.assets)
+            publisher.publish(self.api, REVISION, self.assets, version=VERSION)
         self.assertEqual(self.api.calls, [])
         self.api.ref = {"object": {"type": "commit", "sha": REVISION}}
         self.api.release = {"id": 123, "tag_name": TAG, "draft": True, "prerelease": False}
         self.api.assets = [{"name": "surprise.exe"}]
         with self.assertRaisesRegex(RuntimeError, "unexpected"):
-            publisher.publish(self.api, REVISION, self.assets)
+            publisher.publish(self.api, REVISION, self.assets, version=VERSION)
         self.assertEqual(self.api.calls, [])
 
     def test_rejects_missing_tampered_or_misnamed_checksums(self):

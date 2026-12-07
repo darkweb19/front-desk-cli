@@ -245,6 +245,6 @@ jobs:
 
           gh release create "$tag" "${assets[@]}" \
             --target "$GITHUB_SHA" \
-            --title "FrontDesk $version" \
+            --title "FrontDesk v$version" \
             --notes "${RELEASE_NOTES:-Native installers and portable packages with SHA-256 checksums.}" \
             --latest=false

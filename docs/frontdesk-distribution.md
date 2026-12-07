@@ -2,7 +2,7 @@
 
 For stable packages, use the [FrontDesk download link](https://github.com/darkweb19/front-desk-cli#download-and-install-frontdesk).
 
-The **FrontDesk packages** workflow publishes a GitHub release named `desktop-main-<full-commit-sha>` for each eligible `main` build that passes verification. Download the installer and its matching `.sha256` file from that release. The workflow also retains native installers and portable packages as GitHub Actions artifacts for its runs.
+The **FrontDesk packages** workflow publishes a GitHub release tagged `desktop-main-<full-commit-sha>` for each eligible `main` build that passes verification. The title shows the app version, for example `FrontDesk v0.2.0`. Download the installer and its matching `.sha256` file from that release. The workflow also retains native installers and portable packages as GitHub Actions artifacts for its runs.
 
 | Platform | Native installer | Portable package |
 | --- | --- | --- |
