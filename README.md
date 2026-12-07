@@ -6,9 +6,9 @@ FrontDesk is a local desktop app for recording shift activities, handover notes,
 
 ## Download and install FrontDesk
 
-For the current stable build, download [FrontDesk 0.2.0](https://github.com/darkweb19/front-desk-cli/releases/tag/frontdesk-v0.2.0). It includes native installers and portable archives.
+Download the installer for your operating system and processor from [GitHub Latest](https://github.com/darkweb19/front-desk-cli/releases/latest). Latest points to the newest eligible `main` commit whose build and verification succeeded.
 
-For a commit-specific build, find the main commit you want to install and open its `desktop-main-<commit>` prerelease. Download the installer for your operating system and processor and its matching checksum. For a portable copy, open the successful **FrontDesk packages** Actions run for that commit, download the matching artifact, and extract it. [Desktop releases](https://github.com/darkweb19/front-desk-cli/releases) · [Package builds](https://github.com/darkweb19/front-desk-cli/actions/workflows/frontdesk-packages.yml)
+Each published commit build has a `desktop-main-<commit>` tag. Download its installer and matching checksum from that release. For a portable copy, download the matching artifact from its successful **FrontDesk packages** Actions run and extract it. [Desktop releases](https://github.com/darkweb19/front-desk-cli/releases) · [Package builds](https://github.com/darkweb19/front-desk-cli/actions/workflows/frontdesk-packages.yml)
 
 | Operating system | Architecture | Actions artifact | Native installer | Portable archive |
 | --- | --- | --- | --- | --- |
@@ -53,9 +53,9 @@ LibreOffice is required for PDF preview, PDF export, and publication. The text p
 
 ## Update an installed copy
 
-Open **About FrontDesk → Check for updates**. FrontDesk compares its build revision with GitHub `main`, so it can find changes that share a version number. When the installer for that commit is ready, save your drafts, choose **Download and open installer**, and follow your operating system’s prompts. Reopen FrontDesk from the application menu after installation. Your shift records stay in the application-data folder.
+Open **About FrontDesk → Check for updates**. FrontDesk compares its installed build revision with the published build at GitHub Latest, so it can find updates that share a version number. Save your drafts, choose **Download and open installer**, and follow your operating system’s prompts. Reopen FrontDesk from the application menu after installation. Your shift records stay in the application-data folder.
 
-For an older installation that lacks this button, install the first update-enabled build manually. The package workflow publishes native installers under the prerelease tag `desktop-main-<commit>` after verification. Portable users can run the native installer to switch to an installed copy, or replace their portable package from the matching Actions run. [FrontDesk releases](https://github.com/darkweb19/front-desk-cli/releases)
+If your installed updater checks the tip of `main`, download the current installer manually from GitHub Latest once to switch to the new update channel. Portable users can run the native installer to switch to an installed copy, or replace their portable package from the matching Actions run. [FrontDesk releases](https://github.com/darkweb19/front-desk-cli/releases)
 
 ## Use the desktop app
 
@@ -145,5 +145,7 @@ Run `tm --generate` from the folder where you want the Word report. It uses the 
 Legacy `tm` data remains in its OS configuration directory: `%APPDATA%\tm` on Windows, `~/Library/Application Support/tm` on macOS, and `~/.config/tm` or `$XDG_CONFIG_HOME/tm` on Linux. The Go CLI stores activities and handover notes in its own `tasks.json` and `notes.json` files. FrontDesk stores records in SQLite.
 
 ## Development
+
+Automatic FrontDesk builds watch the Rust and desktop app sources, dependency and toolchain files, the shared Word report template, and packaging or CI changes. README and other documentation changes, unrelated files, and Go-only changes skip FrontDesk packaging. A failed build leaves GitHub Latest on the last verified desktop build.
 
 The legacy `tm` CLI is a standalone Go module in `legacy/tm`; the FrontDesk app and Rust CLI use the Rust workspace. See the [FrontDesk development guide](docs/frontdesk-development.md) for toolchains, build and verification commands, data isolation, and migration workflow. The [distribution guide](docs/frontdesk-distribution.md) covers native and portable package details.

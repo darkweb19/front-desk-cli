@@ -2,7 +2,7 @@
 
 For stable packages, use the [FrontDesk download link](https://github.com/darkweb19/front-desk-cli#download-and-install-frontdesk).
 
-For each successfully verified commit on `main`, the **FrontDesk packages** workflow publishes a GitHub prerelease named `desktop-main-<full-commit-sha>`. Download the installer and its matching `.sha256` file from that prerelease. The workflow also retains native installers and portable packages as GitHub Actions artifacts for its runs.
+The **FrontDesk packages** workflow publishes a GitHub release named `desktop-main-<full-commit-sha>` for each eligible `main` build that passes verification. Download the installer and its matching `.sha256` file from that release. The workflow also retains native installers and portable packages as GitHub Actions artifacts for its runs.
 
 | Platform | Native installer | Portable package |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ The desktop app needs a supported graphical session. Linux needs WebKitGTK 4.1, 
 
 Check the SHA-256 file before installing. From the folder containing the artifact and checksum file, run `sha256sum -c <artifact>.sha256` on Linux, `shasum -a 256 -c <artifact>.sha256` on macOS, or compare `(Get-FileHash -Algorithm SHA256 <artifact>).Hash` with the first value in `<artifact>.sha256` in PowerShell.
 
-In versions that include the update feature, use **About → Check for updates**. FrontDesk checks the current `main` commit and offers its installer only when that exact commit's prerelease is ready; it does not fall back to an older build. **Download and open installer** verifies the download's SHA-256 and length before opening it. If the operating system cannot open the installer, FrontDesk shows its cached path. The check uses the operating system's `curl` over HTTPS; Linux needs `/usr/bin/curl`. An older installation without this feature must first be upgraded manually. A locally built app with an unknown revision can switch to the `main` build. On Debian, if the installer has the same package version as the installed app, reinstall it with `sudo apt install --reinstall /absolute/path/to/the.deb`.
+Use **About → Check for updates** to look for the desktop commit build marked Latest on GitHub. **Download and open installer** verifies the download's SHA-256 and length before opening it. If the operating system cannot open the installer, FrontDesk shows its cached path. The check uses the operating system's `curl` over HTTPS; Linux needs `/usr/bin/curl`. Earlier versions that check the tip of `main` can install the release marked Latest manually. A locally built app with an unknown revision can switch to the published build. On Debian, if the installer has the same package version as the installed app, reinstall it with `sudo apt install --reinstall /absolute/path/to/the.deb`.
 
 Close FrontDesk before replacing a portable package. Install the new version and confirm the desktop opens your existing shift. FrontDesk keeps its database and publication queue in the per-user application data folder. Preserve that folder during an upgrade. A database upgraded by a later version may also require a matching backup if you return to an earlier app version.
 
@@ -48,12 +48,12 @@ The archives, native installers, and checksum files go to `target/dist`. Use `--
 
 ## CI publication and recovery
 
-Every `main` push builds all five native targets. Publication waits for all package smoke checks and a successful **FrontDesk Rust** push run for the same commit. CI embeds that exact commit SHA during the build. A failed, cancelled, or still-running verification does not produce a published prerelease. Branch and manual package runs upload Actions artifacts. Commit prereleases are published on pushes to `main`.
+FrontDesk source, dependency and toolchain changes, the embedded Word report template, and changes to the packaging or FrontDesk workflow files trigger the native package matrix. Verification can also run for Rust workspace tests and release tests. Docs and other unrelated changes skip the package matrix. A manual run can still build any selected branch for its Actions artifacts.
 
-The publication job validates each local installer against its checksum, creates the commit tag and a draft prerelease, uploads the five installers and their five checksum files, and compares GitHub's recorded SHA-256 digest and size for every uploaded file before publishing. It uses only the built-in GitHub Actions token. It never replaces an existing asset: a rerun can resume a draft only when existing assets match, or verify an already published release when every asset matches. If a rerun finds a different digest, unexpected asset, or tag pointing to a different commit, it fails for investigation rather than changing the release.
+A qualifying push to `main` publishes after all five package checks and the matching **FrontDesk Rust** run pass. The publication job verifies the installer and legacy file checksums, uploads them to a draft, and verifies the remote file sizes and SHA-256 digests. It resumes matching drafts and preserves published assets. Publication compares the candidate commit with the current desktop release before promoting it. If an older build finishes later, it gets its own release and the newer build keeps Latest.
 
-These commit releases are marked as prereleases and explicitly excluded from the latest stable release. The separate Go `tm` release workflow continues to publish command-line releases from `v*` tags, and its `latest` installers continue to use the latest stable release.
+GitHub Latest includes the original `tm` binaries and their checksum file for older clients. The compatibility source defaults to `v1.0.4` and can be set with the `FRONTDESK_LEGACY_TM_TAG` Actions variable. Go releases keep their own `v*` tags. An older `tm --upgrade` compares its version to the desktop commit tag and can reinstall the same binary. Use the Go version's direct tag to install a specific legacy release.
 
-## Publish a stable release
+## Publish a versioned release
 
-Dispatch `frontdesk-packages.yml` on `main` with `publish_release` enabled and optional `release_notes`. After all five package jobs pass, the workflow verifies their checksums and publishes the installers and portable archives under `frontdesk-v<version>`. To mark FrontDesk as GitHub’s **Latest** release, set `legacy_tm_tag` to a published Go `tm` stable release such as `v1.0.4`. The job verifies and adds those Go binaries and their `SHA256SUMS` so legacy download links continue to work.
+Dispatch `frontdesk-packages.yml` on `main` with `publish_release` enabled and optional `release_notes`. After the package and Rust checks pass, the workflow publishes the commit build and the installers and portable archives under `frontdesk-v<version>`. The commit tag is eligible for GitHub Latest. The optional `legacy_tm_tag` input selects another published Go version for compatibility.

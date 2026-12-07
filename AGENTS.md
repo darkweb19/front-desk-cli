@@ -54,9 +54,9 @@
 
 - Keep the Rust workspace, desktop crate, Tauri, and frontend versions and lockfiles in sync.
 - Run `frontdesk-packages.yml` on the release commit from `main`. It builds on native runners for Linux x86-64 and ARM64, macOS Intel and Apple silicon, and Windows x86-64.
-- Pushes to `main` publish a commit-specific `desktop-main-<sha>` prerelease after Rust and package verification. The in-app updater uses these prereleases.
+- Package-affecting pushes to `main` publish `desktop-main-<sha>` after Rust and package verification. The newest verified main commit build is GitHub Latest and is the release the desktop updater checks. Keep the package push paths covered by the Rust push paths.
 - Enable `publish_release` on the workflow dispatch to publish a stable version. The job verifies the SHA-256 files from all five builds and attaches the installers and portable archives to a `frontdesk-v<version>` GitHub release for the built commit.
-- When a FrontDesk release should be GitHub's **Latest**, set `legacy_tm_tag` on the dispatch to a published Go `tm` stable tag. The job adds the original verified `tm` binaries and `SHA256SUMS` for legacy clients that use the repository's Latest endpoint. Link directly to the two releases in the README.
+- Keep the original, checksum-verified `tm` files on each published commit release for legacy clients using the Latest endpoint. Configure their source with `FRONTDESK_LEGACY_TM_TAG` or the manual `legacy_tm_tag` override. Preserve separately versioned FrontDesk and Go tags.
 
 ## Local data and test isolation
 
