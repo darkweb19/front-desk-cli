@@ -148,17 +148,17 @@ impl ReportsSession {
             }
             ReportAction::ExportPdf(directory) => {
                 self.snapshot_for_generation()?;
-                let path = match self.preview_pdf.as_ref() {
-                    Some(pdf) => pdf.export(&directory),
-                    None => self
-                        .snapshot
-                        .as_ref()
-                        .ok_or_else(|| {
-                            "Refresh the report preview before generating a report.".to_owned()
-                        })?
-                        .export_pdf(&directory),
-                }
-                .map_err(|error| format!("Could not create the PDF report: {error}"))?;
+                let pdf = self.preview_pdf.as_ref().ok_or_else(|| {
+                    let detail = self.preview_pdf_error.as_deref().unwrap_or(
+                        "The PDF preview is unavailable. Refresh the report preview and try again.",
+                    );
+                    format!(
+                        "Could not create the PDF report: {detail} Refresh the report preview after resolving this issue."
+                    )
+                })?;
+                let path = pdf
+                    .export(&directory)
+                    .map_err(|error| format!("Could not create the PDF report: {error}"))?;
                 Ok(format!("Created PDF report: {}", path.display()))
             }
             ReportAction::GenerateAndPublish { reports, archive } => {
@@ -359,6 +359,27 @@ mod tests {
         assert!(session.snapshot.is_none());
         assert!(session.preview_id.is_none());
         assert!(session.preview_pdf.is_none());
+    }
+
+    #[test]
+    fn pdf_export_uses_the_saved_preview_error_instead_of_rerendering() {
+        let directory = tempfile::tempdir().unwrap();
+        let database_path = directory.path().join("frontdesk.sqlite3");
+        let shift = Shift::parse("2026-08-15", 2).unwrap();
+        let mut session = ReportsSession::new(database_path, shift);
+        refresh(&mut session).unwrap();
+        session.preview_pdf_error = Some(
+            "Could not render the PDF preview: Install LibreOffice or set FRONTDESK_SOFFICE to its executable"
+                .to_owned(),
+        );
+
+        let error = session
+            .perform(ReportAction::ExportPdf(directory.path().to_path_buf()))
+            .unwrap_err();
+
+        assert!(error.contains("Install LibreOffice"));
+        assert!(error.contains("Refresh the report preview after resolving this issue."));
+        assert!(!directory.path().join("202608152.pdf").exists());
     }
 
     #[test]
