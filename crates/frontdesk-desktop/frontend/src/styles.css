@@ -30,7 +30,7 @@ button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: 3px solid #56bfa3;
+  outline: 3px solid var(--focus-ring, #218b74);
   outline-offset: 2px;
 }
 input,
@@ -69,7 +69,7 @@ h3 {
   color: var(--ink);
 }
 h1 {
-  font-size: 28px;
+  font-size: clamp(24px, 2.6vw, 34px);
   letter-spacing: -0.035em;
   line-height: 1.2;
   font-weight: 700;
@@ -102,7 +102,13 @@ p {
 }
 .app-shell,
 .quick-window {
-  --canvas: #f4f7f7;
+  --canvas: #f2f6f5;
+  --focus-ring: #218b74;
+  --radius-control: 8px;
+  --radius-panel: 12px;
+  --motion-fast: 140ms;
+  --nav-surface: #122f40;
+  --nav-highlight: #294d5b;
   --surface: #fff;
   --surface-soft: #f8faf9;
   --ink: #1b3441;
@@ -121,6 +127,7 @@ p {
 .app-shell.dark,
 .quick-window.dark {
   --canvas: #12232d;
+  --focus-ring: #77d4b4;
   --surface: #1a303b;
   --surface-soft: #203842;
   --ink: #eaf3f2;
@@ -145,7 +152,8 @@ p {
   flex-direction: column;
   padding: 29px 16px 19px;
   color: #d7e7e9;
-  background: #15354a;
+  background: var(--nav-surface);
+  --focus-ring: #77d4b4;
 }
 .brand {
   display: flex;
@@ -207,7 +215,7 @@ p {
   gap: 12px;
   padding: 0 11px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: #c3d6dc;
   text-align: left;
@@ -219,7 +227,8 @@ p {
   color: #fff;
 }
 .nav-item.active {
-  background: #2b5262;
+  background: var(--nav-highlight);
+  box-shadow: inset 3px 0 #77d4b4;
   color: #e7fff6;
 }
 .nav-item.active svg {
@@ -269,7 +278,7 @@ p {
   flex-direction: column;
 }
 .topbar {
-  min-height: 76px;
+  min-height: 68px;
   display: flex;
   align-items: center;
   gap: 18px;
@@ -335,10 +344,10 @@ p {
   gap: 7px;
   padding: 0 13px;
   border: 1px solid var(--line-strong);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--ink);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -441,7 +450,7 @@ p {
   color: var(--muted);
 }
 .capture-time:focus-within {
-  outline: 3px solid #56bfa3;
+  outline: 3px solid var(--focus-ring, #218b74);
   outline-offset: 2px;
 }
 .capture-time input {
@@ -731,7 +740,7 @@ p {
   background: var(--surface);
 }
 .path-input:focus-within {
-  outline: 3px solid #56bfa3;
+  outline: 3px solid var(--focus-ring, #218b74);
   outline-offset: 2px;
 }
 .path-input input {
@@ -2005,5 +2014,18 @@ dialog {
     height: 1px;
     overflow: hidden;
     clip: rect(0, 0, 0, 0);
+  }
+}
+
+.nav-item,
+.button,
+.icon-button {
+  transition: background-color var(--motion-fast), border-color var(--motion-fast),
+    color var(--motion-fast), box-shadow var(--motion-fast);
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell,
+  .quick-window {
+    --motion-fast: 0ms;
   }
 }
