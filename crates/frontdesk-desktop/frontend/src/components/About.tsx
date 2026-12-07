@@ -19,17 +19,17 @@ export function About({ version, revision, hasUnsavedWork, onClose }: AboutProps
     setWorking(true);
     setCheck(null);
     setInstallerPath("");
-    setMessage("Checking GitHub main…");
+    setMessage("Checking the latest published build…");
     try {
       const result = await api.checkUpdate();
       const revision = result.revision.slice(0, 8);
       setCheck(result);
       switch (result.status) {
         case "current":
-          setMessage(`You're running the current main build (${revision}).`);
+          setMessage(`You're running the latest published build (${revision}).`);
           break;
         case "pending":
-          setMessage(`The installer for main build ${revision} hasn't been published yet. Check again later.`);
+          setMessage(`The published build ${revision} has no installer for this platform.`);
           break;
         case "available":
           setMessage(`Main build ${revision} is available. The installer may ask you to close FrontDesk.`);
