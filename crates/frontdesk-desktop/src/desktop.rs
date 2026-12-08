@@ -34,6 +34,7 @@ pub(crate) fn run(quick_capture: bool) -> Result<(), Box<dyn Error>> {
         .invoke_handler(tauri::generate_handler![
             crate::updates::check_desktop_update,
             crate::updates::install_desktop_update,
+            crate::updates::get_installed_release,
             crate::commands::app::get_app_info,
             crate::commands::app::open_full_log,
             crate::commands::backup::export_backup,

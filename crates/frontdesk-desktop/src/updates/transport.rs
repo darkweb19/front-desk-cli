@@ -48,7 +48,15 @@ fn transfer_error() -> String {
 }
 
 pub(super) fn metadata(url: &str) -> Result<Option<Vec<u8>>, String> {
-    let output = curl("30")?
+    metadata_with_timeout(url, "30")
+}
+
+pub(super) fn installed_release_metadata(url: &str) -> Result<Option<Vec<u8>>, String> {
+    metadata_with_timeout(url, "8")
+}
+
+fn metadata_with_timeout(url: &str, timeout: &str) -> Result<Option<Vec<u8>>, String> {
+    let output = curl(timeout)?
         .args([
             "--header",
             "Accept: application/vnd.github+json",

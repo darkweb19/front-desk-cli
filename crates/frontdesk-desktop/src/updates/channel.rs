@@ -7,6 +7,15 @@ pub(super) fn latest_release_url() -> String {
     format!("https://api.github.com/repos/{REPOSITORY}/releases/latest")
 }
 
+pub(super) fn installed_release_url(revision: &str) -> Option<String> {
+    if !lowercase_hex(revision, 40) {
+        return None;
+    }
+    Some(format!(
+        "https://api.github.com/repos/{REPOSITORY}/releases/tags/desktop-main-{revision}"
+    ))
+}
+
 pub(super) fn asset_url(revision: &str, name: &str) -> String {
     format!("https://github.com/{REPOSITORY}/releases/download/desktop-main-{revision}/{name}")
 }
@@ -39,6 +48,48 @@ struct Release {
     draft: bool,
     prerelease: bool,
     assets: Vec<Asset>,
+}
+
+#[derive(Deserialize)]
+struct ReleaseIdentity {
+    tag_name: String,
+    target_commitish: String,
+    draft: bool,
+    prerelease: bool,
+    name: String,
+}
+
+/// A release title is assigned after packaging, so resolve it for the
+/// installed commit rather than using the potentially newer Latest release.
+pub(super) fn installed_release_title(json: &[u8], revision: &str) -> Option<String> {
+    if !lowercase_hex(revision, 40) {
+        return None;
+    }
+    let release: ReleaseIdentity = serde_json::from_slice(json).ok()?;
+    if release.tag_name != format!("desktop-main-{revision}")
+        || release.target_commitish != revision
+        || release.draft
+        || release.prerelease
+        || !is_release_title(&release.name)
+    {
+        return None;
+    }
+    Some(release.name)
+}
+
+fn is_release_title(title: &str) -> bool {
+    if title.len() > 80 {
+        return false;
+    }
+    let Some(version) = title.strip_prefix("FrontDesk ") else {
+        return false;
+    };
+    let version = version.strip_prefix('v').unwrap_or(version);
+    let parts: Vec<_> = version.split('.').collect();
+    parts.len() == 3
+        && parts
+            .iter()
+            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
 #[derive(Clone, Deserialize)]
@@ -170,6 +221,45 @@ mod tests {
         latest = release(&revision, json!([]));
         latest["draft"] = json!(true);
         assert!(latest_release(latest.to_string().as_bytes()).is_err());
+    }
+
+    #[test]
+    fn installed_title_belongs_to_the_exact_published_commit() {
+        let revision = "a".repeat(40);
+        let mut installed = release(&revision, json!([]));
+        installed["name"] = json!("FrontDesk v0.2.3");
+        assert_eq!(
+            installed_release_url(&revision).unwrap(),
+            format!(
+                "https://api.github.com/repos/darkweb19/front-desk-cli/releases/tags/desktop-main-{revision}"
+            )
+        );
+        assert_eq!(
+            installed_release_title(installed.to_string().as_bytes(), &revision).as_deref(),
+            Some("FrontDesk v0.2.3")
+        );
+
+        // Another release can be Latest, but its title must never identify
+        // this older binary. A failed check simply preserves the fallback.
+        let other_revision = "b".repeat(40);
+        assert!(
+            installed_release_title(installed.to_string().as_bytes(), &other_revision).is_none()
+        );
+        assert!(installed_release_url("not-a-full-commit").is_none());
+        assert!(installed_release_url(&"A".repeat(40)).is_none());
+
+        for (field, value) in [
+            ("target_commitish", json!(other_revision)),
+            ("draft", json!(true)),
+            ("prerelease", json!(true)),
+            ("name", json!("FrontDesk v0.2.3\nUnexpected")),
+            ("name", json!(null)),
+        ] {
+            let mut invalid = installed.clone();
+            invalid[field] = value;
+            assert!(installed_release_title(invalid.to_string().as_bytes(), &revision).is_none());
+        }
+        assert!(installed_release_title(b"not json", &revision).is_none());
     }
 
     #[test]

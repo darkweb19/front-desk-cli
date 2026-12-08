@@ -11,6 +11,31 @@ use tauri::Manager;
 use crate::build_info::BUILD_REVISION;
 
 #[derive(Serialize)]
+pub(crate) struct InstalledRelease {
+    title: String,
+    tag: String,
+}
+
+/// Resolve the published title without delaying app startup or the About dialog.
+/// Missing, offline, and invalid metadata all leave the package-version fallback.
+#[tauri::command]
+pub(crate) async fn get_installed_release() -> Option<InstalledRelease> {
+    let revision = BUILD_REVISION?;
+    let url = channel::installed_release_url(revision)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let json = transport::installed_release_metadata(&url).ok()??;
+        let title = channel::installed_release_title(&json, revision)?;
+        Some(InstalledRelease {
+            title,
+            tag: format!("desktop-main-{revision}"),
+        })
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+#[derive(Serialize)]
 #[serde(tag = "status", rename_all = "camelCase")]
 pub(crate) enum UpdateStatus {
     Current { revision: String },
