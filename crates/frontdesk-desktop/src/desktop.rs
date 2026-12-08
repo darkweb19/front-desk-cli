@@ -43,6 +43,7 @@ pub(crate) fn run(quick_capture: bool) -> Result<(), Box<dyn Error>> {
             crate::commands::shifts::select_shift,
             crate::commands::shifts::follow_today,
             crate::commands::shifts::probe_active_shift,
+            crate::commands::shifts::save_shift_draft,
             crate::commands::mutations::record_activity,
             crate::commands::mutations::edit_activity,
             crate::commands::mutations::delete_activity,

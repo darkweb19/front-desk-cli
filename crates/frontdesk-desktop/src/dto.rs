@@ -54,6 +54,7 @@ pub(crate) struct ShiftView {
     pub(crate) activities: Vec<ActivityView>,
     pub(crate) notes: Vec<NoteView>,
     pub(crate) templates: Vec<TemplateView>,
+    pub(crate) draft: frontdesk_core::ShiftDraft,
 }
 
 #[derive(Clone, Debug, Serialize)]

@@ -41,6 +41,9 @@ pub(crate) fn shift_view(log: &ShiftLog, shift: Shift) -> Result<ShiftView, Stri
         activities,
         notes,
         templates,
+        draft: log
+            .shift_draft(shift)
+            .map_err(|error| format!("Could not load the shift draft: {error}"))?,
     })
 }
 

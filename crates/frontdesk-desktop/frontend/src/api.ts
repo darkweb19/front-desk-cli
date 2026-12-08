@@ -18,12 +18,31 @@ export interface Template {
   name: string;
   message: string;
 }
+export interface DraftEdit {
+  kind: "activity" | "note" | "template";
+  id: number;
+  message: string;
+  time: string;
+  name: string;
+}
+export interface ShiftDraft {
+  activity: string;
+  time: string;
+  note: string;
+  templateName: string;
+  templateMessage: string;
+  edit: DraftEdit | null;
+}
+export function emptyDraft(): ShiftDraft {
+  return { activity: "", time: "", note: "", templateName: "", templateMessage: "", edit: null };
+}
 export interface ShiftView {
   shift: Shift;
   label: string;
   activities: Activity[];
   notes: Note[];
   templates: Template[];
+  draft: ShiftDraft;
 }
 export interface MutationResult {
   view: ShiftView | null;
