@@ -9,6 +9,7 @@ publish = false
 custom-protocol = ["tauri/custom-protocol"]
 
 [dependencies]
+chrono.workspace = true
 frontdesk-core.workspace = true
 log.workspace = true
 serde.workspace = true

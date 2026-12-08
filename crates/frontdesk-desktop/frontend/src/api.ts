@@ -140,26 +140,29 @@ export const api = {
       displayedDate: shift.date,
       displayedCode: shift.code,
     }),
-  record: (shift: Shift, message: string, time: string) =>
-    invoke<MutationResult>("record_activity", { shift, message, time }),
-  editActivity: (shift: Shift, id: number, message: string, time: string) =>
-    invoke<MutationResult>("edit_activity", { shift, id, message, time }),
-  deleteActivity: (shift: Shift, id: number) =>
-    invoke<MutationResult>("delete_activity", { shift, id }),
-  addNote: (shift: Shift, message: string) =>
-    invoke<MutationResult>("add_note", { shift, message }),
-  editNote: (shift: Shift, id: number, message: string) =>
-    invoke<MutationResult>("edit_note", { shift, id, message }),
-  deleteNote: (shift: Shift, id: number) =>
-    invoke<MutationResult>("delete_note", { shift, id }),
+  saveDraft: (shift: Shift, draft: ShiftDraft) =>
+    invoke<void>("save_shift_draft", { shift, draft }),
+  record: (shift: Shift, message: string, time: string, draft: ShiftDraft) =>
+    invoke<MutationResult>("record_activity", { shift, message, time, draft }),
+  editActivity: (shift: Shift, id: number, message: string, time: string, draft: ShiftDraft) =>
+    invoke<MutationResult>("edit_activity", { shift, id, message, time, draft }),
+  deleteActivity: (shift: Shift, id: number, draft: ShiftDraft) =>
+    invoke<MutationResult>("delete_activity", { shift, id, draft }),
+  addNote: (shift: Shift, message: string, draft: ShiftDraft) =>
+    invoke<MutationResult>("add_note", { shift, message, draft }),
+  editNote: (shift: Shift, id: number, message: string, draft: ShiftDraft) =>
+    invoke<MutationResult>("edit_note", { shift, id, message, draft }),
+  deleteNote: (shift: Shift, id: number, draft: ShiftDraft) =>
+    invoke<MutationResult>("delete_note", { shift, id, draft }),
   saveTemplate: (
     shift: Shift,
     id: number | null,
     name: string,
     message: string,
-  ) => invoke<MutationResult>("save_template", { shift, id, name, message }),
-  deleteTemplate: (shift: Shift, id: number) =>
-    invoke<MutationResult>("delete_template", { shift, id }),
+    draft: ShiftDraft,
+  ) => invoke<MutationResult>("save_template", { shift, id, name, message, draft }),
+  deleteTemplate: (shift: Shift, id: number, draft: ShiftDraft) =>
+    invoke<MutationResult>("delete_template", { shift, id, draft }),
   refreshReport: (shift: Shift, force: boolean) =>
     invoke<ReportPreview>("refresh_report", { shift, force }),
   reportPreviewPdf: (shift: Shift, previewId: number) =>

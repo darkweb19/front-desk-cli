@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import type { Activity, Note, Template } from "../api";
+import { type FormEvent } from "react";
+import type { Activity, DraftEdit, Note, Template } from "../api";
 import { Modal } from "./Modal";
 
 export type EditTarget =
@@ -12,23 +12,24 @@ export function EditDialog({
   target,
   busy,
   error,
+  onChange,
   onClose,
+  onDiscard,
+  onChangeShift,
   onSave,
 }: {
-  target: EditTarget;
+  target: DraftEdit;
   busy: boolean;
   error: string;
+  onChange: (target: DraftEdit) => void;
   onClose: () => void;
+  onDiscard: () => void;
+  onChangeShift: () => void;
   onSave: (message: string, time: string, name: string) => void;
 }) {
-  const [message, setMessage] = useState(target.row.message);
-  const [name, setName] = useState(
-    target.kind === "template" ? target.row.name : "",
-  );
-  const [time, setTime] = useState("");
   function submit(event: FormEvent) {
     event.preventDefault();
-    onSave(message, time, name);
+    onSave(target.message, target.time, target.name);
   }
   return (
     <Modal
@@ -43,8 +44,9 @@ export function EditDialog({
               <span>Template name</span>
               <input
                 autoFocus
-                value={name}
-                onChange={(event) => setName(event.target.value)}
+                value={target.name}
+                onChange={(event) => onChange({ ...target, name: event.target.value })}
+                disabled={busy}
               />
             </label>
           )}
@@ -66,8 +68,9 @@ export function EditDialog({
               }
               autoFocus={target.kind !== "template"}
               rows={3}
-              value={message}
-              onChange={(event) => setMessage(event.target.value)}
+              value={target.message}
+              onChange={(event) => onChange({ ...target, message: event.target.value })}
+              disabled={busy}
             />
           </label>
           {target.kind === "activity" && (
@@ -76,8 +79,9 @@ export function EditDialog({
                 Change time <span className="field-hint">(optional)</span>
               </span>
               <input
-                value={time}
-                onChange={(event) => setTime(event.target.value)}
+                value={target.time}
+                onChange={(event) => onChange({ ...target, time: event.target.value })}
+                disabled={busy}
                 placeholder="Leave blank to keep the current time"
               />
               <small>Use HH:MM or a date and time with an offset.</small>
@@ -93,17 +97,23 @@ export function EditDialog({
           <button
             type="button"
             className="button"
-            onClick={onClose}
+            onClick={onDiscard}
             disabled={busy}
           >
-            Cancel
+            Discard edit
+          </button>
+          <button type="button" className="button" onClick={onChangeShift} disabled={busy}>
+            Change shift
+          </button>
+          <button type="button" className="button" onClick={onClose} disabled={busy}>
+            Save for later
           </button>
           <button
             className="button primary"
             disabled={
               busy ||
-              !message.trim() ||
-              (target.kind === "template" && !name.trim())
+              !target.message.trim() ||
+              (target.kind === "template" && !target.name.trim())
             }
           >
             {busy ? "Saving…" : "Save changes"}
@@ -116,12 +126,14 @@ export function EditDialog({
 
 export function DeleteDialog({
   target,
+  hasEdit,
   busy,
   error,
   onClose,
   onConfirm,
 }: {
   target: DeleteTarget;
+  hasEdit: boolean;
   busy: boolean;
   error: string;
   onClose: () => void;
@@ -139,6 +151,7 @@ export function DeleteDialog({
         <div className="modal-fields">
           <p>This will permanently delete:</p>
           <blockquote>{label}</blockquote>
+          {hasEdit && <p>Deleting this item will also discard its saved edit.</p>}
           {error && (
             <p className="form-error" role="alert">
               {error}

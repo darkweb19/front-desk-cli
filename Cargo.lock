@@ -1073,6 +1073,7 @@ dependencies = [
 name = "frontdesk-desktop"
 version = "0.2.0"
 dependencies = [
+ "chrono",
  "frontdesk-core",
  "log",
  "serde",

@@ -3,12 +3,14 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   api,
   errorText,
+  emptyDraft,
   sameShift,
   type Activity,
   type AppInfo,
   type MutationResult,
   type Note,
   type Shift,
+  type ShiftDraft,
   type ShiftView,
   type Template,
 } from "./api";
@@ -64,12 +66,13 @@ export default function App() {
   const [status, setStatus] = useState("Loading shift…");
   const [date, setDate] = useState("");
   const [code, setCode] = useState("");
-  const [draft, setDraft] = useState("");
-  const [time, setTime] = useState("");
-  const [noteDraft, setNoteDraft] = useState("");
-  const [templateName, setTemplateName] = useState("");
-  const [templateMessage, setTemplateMessage] = useState("");
-  const [edit, setEdit] = useState<EditTarget | null>(null);
+  const [draftState, setDraftState] = useState<ShiftDraft>(emptyDraft);
+  const draftRef = useRef<{ shift: Shift | null; value: ShiftDraft }>({ shift: null, value: emptyDraft() });
+  const draftWrites = useRef<Promise<void>>(Promise.resolve());
+  const draftVersion = useRef(0);
+  const [draftSaving, setDraftSaving] = useState(false);
+  const [draftError, setDraftError] = useState("");
+  const [editOpen, setEditOpen] = useState(false);
   const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
   const [dialogError, setDialogError] = useState("");
   const [about, setAbout] = useState(false);
@@ -88,19 +91,13 @@ export default function App() {
   };
 
   const hasDraft = Boolean(
-    draft ||
-      time ||
-      noteDraft ||
-      templateName ||
-      templateMessage ||
-      edit ||
-      deleting,
+    draftState.activity || draftState.time || draftState.note ||
+      draftState.templateName || draftState.templateMessage || draftState.edit,
   );
   const canFollow = Boolean(
     view &&
       ready &&
       !busy &&
-      !hasDraft &&
       date === view.shift.date &&
       code === String(view.shift.code),
   );
@@ -108,7 +105,65 @@ export default function App() {
   latest.current = { canFollow, view };
   busyRef.current = busy;
 
+  // Queue writes in input order. Coalesce work that has not started yet, and
+  // retain the shift captured at the time of each edit.
+  function updateDraft(update: Partial<ShiftDraft>) {
+    const { shift, value } = draftRef.current;
+    if (!shift) return;
+    const next = { ...value, ...update };
+    draftRef.current = { shift, value: next };
+    setDraftState(next);
+    invalidateProbe();
+    const version = ++draftVersion.current;
+    setDraftSaving(true);
+    const write = draftWrites.current.catch(() => {}).then(async () => {
+      if (version === draftVersion.current) await api.saveDraft(shift, next);
+    });
+    draftWrites.current = write;
+    void write.then(() => {
+      if (version === draftVersion.current) {
+        setDraftSaving(false);
+        setDraftError("");
+      }
+    }, (err) => {
+      if (version === draftVersion.current) {
+        setDraftSaving(false);
+        setDraftError(`Draft could not be saved: ${errorText(err)} Your text is still here. Retry saving before closing or changing shifts.`);
+      }
+    });
+  }
+
+  async function flushDraft() {
+    for (;;) {
+      const pending = draftWrites.current;
+      try {
+        await pending;
+      } catch {
+        if (pending !== draftWrites.current) continue;
+        const { shift, value } = draftRef.current;
+        if (!shift) throw new Error("The draft has no selected shift.");
+        // Enqueue retries too, so a later keystroke cannot be overwritten by
+        // an older retry that completes out of order.
+        const retry = pending.catch(() => {}).then(() => api.saveDraft(shift, value));
+        draftWrites.current = retry;
+        await retry;
+        continue;
+      }
+      if (pending === draftWrites.current) {
+        setDraftError("");
+        setDraftSaving(false);
+        return;
+      }
+    }
+  }
+
   function applyView(next: ShiftView, updatePicker = false) {
+    if (!draftRef.current.shift || !sameShift(draftRef.current.shift, next.shift)) {
+      setEditOpen(false);
+      setDeleting(null);
+    }
+    draftRef.current = { shift: next.shift, value: next.draft };
+    setDraftState(next.draft);
     setView(next);
     setReady(true);
     if (updatePicker) {
@@ -125,6 +180,7 @@ export default function App() {
     setError("");
     setStatus("Loading shift…");
     try {
+      await flushDraft();
       const result = await api.loadShift(shift);
       applyView(result, true);
       setStatus("Shift loaded.");
@@ -198,7 +254,7 @@ export default function App() {
       probePending.current = true;
       void api
         .probeShift(original)
-        .then((next) => {
+        .then(async (next) => {
           const current = latest.current;
           if (
             next &&
@@ -208,8 +264,20 @@ export default function App() {
             current.view &&
             sameShift(current.view.shift, original)
           ) {
-            applyView(next, true);
-            setStatus("Active shift updated.");
+            busyRef.current = true;
+            setBusy(true);
+            try {
+              await flushDraft();
+              if (version === probeVersion.current) {
+                applyView(next, true);
+                setStatus("Active shift updated.");
+              }
+            } catch (err) {
+              setDraftError(`Draft could not be saved: ${errorText(err)} Your text is still here.`);
+            } finally {
+              busyRef.current = false;
+              setBusy(false);
+            }
           }
         })
         .catch(() => {
@@ -223,7 +291,7 @@ export default function App() {
   }, []);
 
   async function changeShift(action: () => Promise<ShiftView>) {
-    if (busyRef.current || hasDraft) return;
+    if (busyRef.current) return;
     setShiftPickerError("");
     invalidateProbe();
     busyRef.current = true;
@@ -231,6 +299,7 @@ export default function App() {
     setError("");
     setStatus("Opening shift…");
     try {
+      await flushDraft();
       applyView(await action(), true);
       setShiftPickerOpen(false);
       setStatus("Shift opened.");
@@ -252,7 +321,8 @@ export default function App() {
   }
 
   async function mutate(
-    operation: (shift: Shift) => Promise<MutationResult>,
+    operation: (shift: Shift, draft: ShiftDraft) => Promise<MutationResult>,
+    clearDraft: (draft: ShiftDraft) => ShiftDraft,
     onSaved: () => void,
     label: string,
     { inDialog = false, affectsReport = true } = {},
@@ -266,9 +336,13 @@ export default function App() {
     setDialogError("");
     setStatus("Saving…");
     try {
-      const result = await operation(target);
+      await flushDraft();
+      const nextDraft = clearDraft(draftRef.current.value);
+      const result = await operation(target, nextDraft);
       // A committed mutation is never retried just because refreshing failed.
       if (affectsReport) setReportRevision((revision) => revision + 1);
+      draftRef.current = { shift: target, value: nextDraft };
+      setDraftState(nextDraft);
       onSaved();
       if (result.view) {
         applyView(result.view);
@@ -293,28 +367,28 @@ export default function App() {
   }
 
   function submitActivity() {
-    if (!draft.trim()) return;
+    if (!draftState.activity.trim()) return;
     void mutate(
-      (shift) => api.record(shift, draft, time),
+      (shift, next) => api.record(shift, draftState.activity, draftState.time, next),
+      (current) => ({ ...current, activity: "", time: "" }),
       () => {
-        setDraft("");
-        setTime("");
         window.setTimeout(() => inputRef.current?.focus(), 0);
       },
       "Activity saved.",
     );
   }
   function saveEdit(message: string, newTime: string, name: string) {
-    if (!edit) return;
-    const target = edit;
+    if (!draftState.edit) return;
+    const target = draftState.edit;
     void mutate(
-      (shift) =>
+      (shift, next) =>
         target.kind === "activity"
-          ? api.editActivity(shift, target.row.id, message, newTime)
+          ? api.editActivity(shift, target.id, message, newTime, next)
           : target.kind === "note"
-            ? api.editNote(shift, target.row.id, message)
-            : api.saveTemplate(shift, target.row.id, name, message),
-      () => setEdit(null),
+            ? api.editNote(shift, target.id, message, next)
+            : api.saveTemplate(shift, target.id, name, message, next),
+      (current) => ({ ...current, edit: null }),
+      () => setEditOpen(false),
       "Changes saved.",
       { inDialog: true, affectsReport: target.kind !== "template" },
     );
@@ -323,12 +397,14 @@ export default function App() {
     if (!deleting) return;
     const target = deleting;
     void mutate(
-      (shift) =>
+      (shift, next) =>
         target.kind === "activity"
-          ? api.deleteActivity(shift, target.row.id)
+          ? api.deleteActivity(shift, target.row.id, next)
           : target.kind === "note"
-            ? api.deleteNote(shift, target.row.id)
-            : api.deleteTemplate(shift, target.row.id),
+            ? api.deleteNote(shift, target.row.id, next)
+            : api.deleteTemplate(shift, target.row.id, next),
+      (current) => ({ ...current, edit:
+        current.edit?.kind === target.kind && current.edit.id === target.row.id ? null : current.edit }),
       () => setDeleting(null),
       "Item deleted.",
       { inDialog: true, affectsReport: target.kind !== "template" },
@@ -342,7 +418,18 @@ export default function App() {
   function openEdit(target: EditTarget) {
     invalidateProbe();
     setDialogError("");
-    setEdit(target);
+    if (draftState.edit && (draftState.edit.kind !== target.kind || draftState.edit.id !== target.row.id)) {
+      setError("Finish or discard the saved edit before editing another item.");
+      return;
+    }
+    if (!draftState.edit) updateDraft({ edit: {
+      kind: target.kind,
+      id: target.row.id,
+      message: target.row.message,
+      name: target.kind === "template" ? target.row.name : "",
+      time: "",
+    } });
+    setEditOpen(true);
   }
   function openDelete(target: DeleteTarget) {
     invalidateProbe();
@@ -350,12 +437,12 @@ export default function App() {
     setDeleting(target);
   }
   function useTemplate(template: Template) {
-    if (draft || time) {
+    if (draftState.activity || draftState.time) {
       setError("Save or clear the current activity before using a template.");
       return;
     }
     invalidateProbe();
-    setDraft(template.message);
+    updateDraft({ activity: template.message });
     setActivityPane("compose");
     setError("");
     navigate("activity");
@@ -402,7 +489,7 @@ export default function App() {
   });
 
   useEffect(() => {
-    if (ready && info && !edit && !deleting && !about) {
+    if (ready && info && !editOpen && !deleting && !about) {
       const timer = window.setTimeout(() => inputRef.current?.focus(), 0);
       return () => window.clearTimeout(timer);
     }
@@ -411,16 +498,10 @@ export default function App() {
   const capture = (
     <Capture
       view={view}
-      draft={draft}
-      setDraft={(value) => {
-        invalidateProbe();
-        setDraft(value);
-      }}
-      time={time}
-      setTime={(value) => {
-        invalidateProbe();
-        setTime(value);
-      }}
+      draft={draftState.activity}
+      setDraft={(value) => updateDraft({ activity: value })}
+      time={draftState.time}
+      setTime={(value) => updateDraft({ time: value })}
       onSubmit={submitActivity}
       busy={busy}
       ready={ready}
@@ -428,11 +509,11 @@ export default function App() {
       quick={info?.quickCapture}
     />
   );
-  const banner = error && (
+  const banner = (draftError || error) && (
     <div className="alert" role="alert">
       <div>
         <strong>Action needed</strong>
-        <span>{error}</span>
+        <span>{draftError || error}</span>
       </div>
       {!ready && (
         <button
@@ -443,13 +524,13 @@ export default function App() {
           <RefreshCw size={15} /> Reload shift
         </button>
       )}
-      <button
-        className="dismiss"
-        aria-label="Dismiss message"
-        onClick={() => setError("")}
-      >
-        ×
-      </button>
+      {draftError ? (
+        <button className="button small" onClick={() => void flushDraft().catch((err) => setDraftError(`Draft could not be saved: ${errorText(err)} Your text is still here.`))}>
+          Retry saving
+        </button>
+      ) : (
+        <button className="dismiss" aria-label="Dismiss message" onClick={() => setError("")}>×</button>
+      )}
     </div>
   );
 
@@ -536,11 +617,12 @@ export default function App() {
         </header>
         <main className="main-content" id="main-content" tabIndex={-1}>
           {banner}
-          {hasDraft && (
+          {(hasDraft || draftSaving) && (
             <div className="draft-indicator">
               <span className="draft-dot" />
-              <span className="draft-full">Draft stays with {view?.label || "the selected shift"}. Save or clear it to change shifts.</span>
-              <span className="draft-compact">Unsaved draft · shift selection locked.</span>
+              <span className="draft-full">{draftError ? "Draft needs saving." : draftSaving ? "Saving draft…" : `Draft saved with ${view?.label || "the selected shift"}. You can change shifts anytime.`}</span>
+              <span className="draft-compact">{draftError ? "Draft needs saving." : draftSaving ? "Saving draft…" : "Draft saved with this shift."}</span>
+              {draftState.edit && !editOpen && <button type="button" className="text-button" onClick={() => setEditOpen(true)}>Continue edit</button>}
             </div>
           )}
           {page === "activity" && (
@@ -582,17 +664,15 @@ export default function App() {
           {page === "handover" && (
             <Handover
               notes={view?.notes ?? []}
-              draft={noteDraft}
-              setDraft={(value) => {
-                invalidateProbe();
-                setNoteDraft(value);
-              }}
+              draft={draftState.note}
+              setDraft={(value) => updateDraft({ note: value })}
               busy={busy}
               ready={ready}
               onAdd={() =>
                 void mutate(
-                  (shift) => api.addNote(shift, noteDraft),
-                  () => setNoteDraft(""),
+                  (shift, next) => api.addNote(shift, draftState.note, next),
+                  (current) => ({ ...current, note: "" }),
+                  () => {},
                   "Handover note saved.",
                 )
               }
@@ -603,31 +683,24 @@ export default function App() {
           {page === "templates" && (
             <Templates
               templates={view?.templates ?? []}
-              name={templateName}
-              setName={(value) => {
-                invalidateProbe();
-                setTemplateName(value);
-              }}
-              message={templateMessage}
-              setMessage={(value) => {
-                invalidateProbe();
-                setTemplateMessage(value);
-              }}
+              name={draftState.templateName}
+              setName={(value) => updateDraft({ templateName: value })}
+              message={draftState.templateMessage}
+              setMessage={(value) => updateDraft({ templateMessage: value })}
               busy={busy}
               ready={ready}
               onAdd={() =>
                 void mutate(
-                  (shift) =>
+                  (shift, next) =>
                     api.saveTemplate(
                       shift,
                       null,
-                      templateName,
-                      templateMessage,
+                      draftState.templateName,
+                      draftState.templateMessage,
+                      next,
                     ),
-                  () => {
-                    setTemplateName("");
-                    setTemplateMessage("");
-                  },
+                  (current) => ({ ...current, templateName: "", templateMessage: "" }),
+                  () => {},
                   "Template saved.",
                   { affectsReport: false },
                 )
@@ -662,7 +735,8 @@ export default function App() {
           <span>
             <kbd>Ctrl</kbd> + <kbd>K</kbd> capture{" "}
             <span className="footer-separator">·</span> <kbd>Alt</kbd> +{" "}
-            <kbd>1–5</kbd> navigate
+            <kbd>1–5</kbd> navigate{" "}
+            <span className="footer-separator">·</span> <kbd>Ctrl/⌘</kbd> + <kbd>＋/−</kbd> text size
           </span>
         </footer>
       </div>
@@ -689,7 +763,7 @@ export default function App() {
                   invalidateProbe();
                   setDate(event.target.value);
                 }}
-                disabled={busy || hasDraft}
+                disabled={busy}
               />
             </label>
             <label className="field">
@@ -702,30 +776,40 @@ export default function App() {
                 }}
                 inputMode="numeric"
                 maxLength={1}
-                disabled={busy || hasDraft}
+                disabled={busy}
               />
             </label>
-            {hasDraft && <p>Save or clear your draft before changing shifts.</p>}
+            {hasDraft && <p>Your draft stays with this shift.</p>}
             {shiftPickerError && <p className="form-error" role="alert">{shiftPickerError}</p>}
             <div className="modal-actions">
-              <button type="button" className="button" disabled={busy || hasDraft}
+              <button type="button" className="button" disabled={busy}
                 onClick={() => void changeShift(api.followToday)}>
                 Today
               </button>
-              <button className="button primary" disabled={busy || hasDraft || !date}>
+              <button className="button primary" disabled={busy || !date}>
                 Open shift
               </button>
             </div>
           </form>
         </Modal>
       )}
-      {edit && (
+      {editOpen && draftState.edit && (
         <EditDialog
-          target={edit}
+          target={draftState.edit}
           busy={busy}
           error={dialogError}
+          onChange={(target) => updateDraft({ edit: target })}
           onClose={() => {
-            if (!busy) setEdit(null);
+            if (!busy) setEditOpen(false);
+          }}
+          onDiscard={() => { if (!busy) { updateDraft({ edit: null }); setEditOpen(false); } }}
+          onChangeShift={() => {
+            if (busy) return;
+            setEditOpen(false);
+            setDate(view?.shift.date ?? "");
+            setCode(view ? String(view.shift.code) : "");
+            setShiftPickerError("");
+            setShiftPickerOpen(true);
           }}
           onSave={saveEdit}
         />
@@ -733,6 +817,7 @@ export default function App() {
       {deleting && (
         <DeleteDialog
           target={deleting}
+          hasEdit={draftState.edit?.kind === deleting.kind && draftState.edit.id === deleting.row.id}
           busy={busy}
           error={dialogError}
           onClose={() => {
@@ -745,7 +830,7 @@ export default function App() {
         <About
           version={info.version}
           revision={info.buildRevision}
-          hasUnsavedWork={busy || hasDraft}
+          hasUnsavedWork={busy || draftSaving || Boolean(draftError)}
           onClose={() => setAbout(false)}
         />
       )}

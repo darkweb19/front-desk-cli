@@ -2,7 +2,7 @@ use crate::dto::{MutationResult, ShiftKey};
 use crate::runtime::run_with_log;
 use crate::state::AppState;
 use crate::views::shift_view;
-use frontdesk_core::{Shift, ShiftLog};
+use frontdesk_core::{Shift, ShiftDraft, ShiftLog};
 use tauri::State;
 
 #[tauri::command]
@@ -10,13 +10,23 @@ pub(crate) async fn record_activity(
     shift: ShiftKey,
     message: String,
     time: Option<String>,
+    draft: ShiftDraft,
     state: State<'_, AppState>,
 ) -> Result<MutationResult, String> {
     let shift = shift.parse()?;
     let path = state.database_path.clone();
     run_with_log(path, move |log| {
         committed_mutation(&log, shift, || {
-            record_activity_on_shift(&log, shift, &message, time.as_deref())
+            let occurred_at = parse_time(shift, time.as_deref())?;
+            log.with_shift_draft(shift, &draft, |log| {
+                if let Some(occurred_at) = occurred_at {
+                    log.record_at(shift, occurred_at, &message)?;
+                } else {
+                    log.record(shift, &message)?;
+                }
+                Ok(())
+            })
+            .map_err(|error| format!("Could not save activity: {error}"))
         })
     })
     .await
@@ -28,6 +38,7 @@ pub(crate) async fn edit_activity(
     id: i64,
     message: String,
     time: Option<String>,
+    draft: ShiftDraft,
     state: State<'_, AppState>,
 ) -> Result<MutationResult, String> {
     let shift = shift.parse()?;
@@ -35,17 +46,11 @@ pub(crate) async fn edit_activity(
     let path = state.database_path.clone();
     run_with_log(path, move |log| {
         committed_mutation(&log, shift, || {
-            let occurred_at = time
-                .as_deref()
-                .filter(|time| !time.trim().is_empty())
-                .map(|time| {
-                    shift
-                        .parse_activity_time(time.trim())
-                        .map_err(|error| format!("Invalid activity time: {error}"))
-                })
-                .transpose()?;
-            log.edit_activity(shift, id, occurred_at, &message)
-                .map_err(|error| format!("Could not update activity: {error}"))
+            let occurred_at = parse_time(shift, time.as_deref())?;
+            log.with_shift_draft(shift, &draft, |log| {
+                log.edit_activity(shift, id, occurred_at, &message)
+            })
+            .map_err(|error| format!("Could not update activity: {error}"))
         })
     })
     .await
@@ -55,6 +60,7 @@ pub(crate) async fn edit_activity(
 pub(crate) async fn delete_activity(
     shift: ShiftKey,
     id: i64,
+    draft: ShiftDraft,
     state: State<'_, AppState>,
 ) -> Result<MutationResult, String> {
     let shift = shift.parse()?;
@@ -62,7 +68,7 @@ pub(crate) async fn delete_activity(
     let path = state.database_path.clone();
     run_with_log(path, move |log| {
         committed_mutation(&log, shift, || {
-            log.delete_activity(shift, id)
+            log.with_shift_draft(shift, &draft, |log| log.delete_activity(shift, id))
                 .map_err(|error| format!("Could not delete activity: {error}"))
         })
     })
@@ -73,15 +79,17 @@ pub(crate) async fn delete_activity(
 pub(crate) async fn add_note(
     shift: ShiftKey,
     message: String,
+    draft: ShiftDraft,
     state: State<'_, AppState>,
 ) -> Result<MutationResult, String> {
     let shift = shift.parse()?;
     let path = state.database_path.clone();
     run_with_log(path, move |log| {
         committed_mutation(&log, shift, || {
-            log.add_note(shift, &message)
-                .map_err(|error| format!("Could not save note: {error}"))?;
-            Ok(())
+            log.with_shift_draft(shift, &draft, |log| {
+                log.add_note(shift, &message).map(|_| ())
+            })
+            .map_err(|error| format!("Could not save note: {error}"))
         })
     })
     .await
@@ -92,6 +100,7 @@ pub(crate) async fn edit_note(
     shift: ShiftKey,
     id: i64,
     message: String,
+    draft: ShiftDraft,
     state: State<'_, AppState>,
 ) -> Result<MutationResult, String> {
     let shift = shift.parse()?;
@@ -99,7 +108,7 @@ pub(crate) async fn edit_note(
     let path = state.database_path.clone();
     run_with_log(path, move |log| {
         committed_mutation(&log, shift, || {
-            log.edit_note(shift, id, &message)
+            log.with_shift_draft(shift, &draft, |log| log.edit_note(shift, id, &message))
                 .map_err(|error| format!("Could not update note: {error}"))
         })
     })
@@ -110,6 +119,7 @@ pub(crate) async fn edit_note(
 pub(crate) async fn delete_note(
     shift: ShiftKey,
     id: i64,
+    draft: ShiftDraft,
     state: State<'_, AppState>,
 ) -> Result<MutationResult, String> {
     let shift = shift.parse()?;
@@ -117,7 +127,7 @@ pub(crate) async fn delete_note(
     let path = state.database_path.clone();
     run_with_log(path, move |log| {
         committed_mutation(&log, shift, || {
-            log.delete_note(shift, id)
+            log.with_shift_draft(shift, &draft, |log| log.delete_note(shift, id))
                 .map_err(|error| format!("Could not delete note: {error}"))
         })
     })
@@ -130,6 +140,7 @@ pub(crate) async fn save_template(
     id: Option<i64>,
     name: String,
     message: String,
+    draft: ShiftDraft,
     state: State<'_, AppState>,
 ) -> Result<MutationResult, String> {
     let shift = shift.parse()?;
@@ -139,7 +150,7 @@ pub(crate) async fn save_template(
     let path = state.database_path.clone();
     run_with_log(path, move |log| {
         committed_mutation(&log, shift, || {
-            log.save_template(id, &name, &message)
+            log.with_shift_draft(shift, &draft, |log| log.save_template(id, &name, &message))
                 .map_err(|error| format!("Could not save template: {error}"))
         })
     })
@@ -150,6 +161,7 @@ pub(crate) async fn save_template(
 pub(crate) async fn delete_template(
     shift: ShiftKey,
     id: i64,
+    draft: ShiftDraft,
     state: State<'_, AppState>,
 ) -> Result<MutationResult, String> {
     let shift = shift.parse()?;
@@ -157,8 +169,10 @@ pub(crate) async fn delete_template(
     let path = state.database_path.clone();
     run_with_log(path, move |log| {
         committed_mutation(&log, shift, || {
-            log.delete_template(id)
-                .map_err(|error| format!("Could not delete template: {error}"))
+            log.with_shift_draft(shift, &draft, |log| {
+                log.delete_template_preserving_drafts(id)
+            })
+            .map_err(|error| format!("Could not delete template: {error}"))
         })
     })
     .await
@@ -180,23 +194,17 @@ where
     Ok(MutationResult { view, warning })
 }
 
-fn record_activity_on_shift(
-    log: &ShiftLog,
+fn parse_time(
     shift: Shift,
-    message: &str,
     time: Option<&str>,
-) -> Result<(), String> {
-    if let Some(time) = time.filter(|time| !time.trim().is_empty()) {
-        let occurred_at = shift
-            .parse_activity_time(time.trim())
-            .map_err(|error| format!("Invalid activity time: {error}"))?;
-        log.record_at(shift, occurred_at, message)
-            .map_err(|error| format!("Could not save activity: {error}"))?;
-    } else {
-        log.record(shift, message)
-            .map_err(|error| format!("Could not save activity: {error}"))?;
-    }
-    Ok(())
+) -> Result<Option<chrono::DateTime<chrono::Utc>>, String> {
+    time.filter(|time| !time.trim().is_empty())
+        .map(|time| {
+            shift
+                .parse_activity_time(time.trim())
+                .map_err(|error| format!("Invalid activity time: {error}"))
+        })
+        .transpose()
 }
 
 pub(crate) fn ensure_valid_id(id: i64) -> Result<(), String> {
@@ -218,7 +226,10 @@ mod tests {
         let active = Shift::parse("2026-08-16", 7).unwrap();
         log.set_active_shift(Some(active)).unwrap();
 
-        record_activity_on_shift(&log, displayed, "Saved to displayed shift", None).unwrap();
+        log.with_shift_draft(displayed, &ShiftDraft::default(), |log| {
+            log.record(displayed, "Saved to displayed shift")
+        })
+        .unwrap();
 
         assert_eq!(log.activities(displayed).unwrap().len(), 1);
         assert!(log.activities(active).unwrap().is_empty());
