@@ -17,7 +17,7 @@ use crate::{Shift, ShiftLog, schema, store};
 const FORMAT: i64 = 1;
 const APPLICATION_ID: i64 = 0x4652_4442; // FRDB
 const BACKUP: &str = "backup";
-const TABLES: [&str; 7] = [
+const TABLES: [&str; 8] = [
     "activity",
     "handover_note",
     "activity_template",
@@ -25,6 +25,7 @@ const TABLES: [&str; 7] = [
     "publication_job",
     "publication_claim",
     "selected_shift",
+    "shift_draft",
 ];
 
 #[derive(Debug, Error)]
@@ -112,6 +113,29 @@ pub fn restore(database: &Path, source: &Path) -> Result<(), BackupError> {
     let staged = private_directory("frontdesk-restore-").tempdir()?;
     let incoming = staged.path().join("incoming.sqlite3");
     io::copy(&mut File::open(source)?, &mut File::create_new(&incoming)?)?;
+    // Upgrade a private copy of a version-4 backup; never modify the source.
+    // The full schema and contents are still checked below before any restore.
+    {
+        let mut incoming_db = Connection::open(&incoming).map_err(|_| BackupError::Invalid)?;
+        incoming_db
+            .pragma_update(None, "trusted_schema", false)
+            .map_err(|_| BackupError::Invalid)?;
+        let id: i64 = incoming_db
+            .pragma_query_value(None, "application_id", |row| row.get(0))
+            .map_err(|_| BackupError::Invalid)?;
+        let version: i64 = incoming_db
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .map_err(|_| BackupError::Invalid)?;
+        if id != APPLICATION_ID {
+            return Err(BackupError::Invalid);
+        }
+        if version != 4 && version != schema::CURRENT_VERSION {
+            return Err(BackupError::Unsupported);
+        }
+        if version == 4 {
+            schema::migrate(&mut incoming_db).map_err(|_| BackupError::Invalid)?;
+        }
+    }
     let mut log = ShiftLog::open(database)?;
     log.connection
         .pragma_update(None, "trusted_schema", false)?;
@@ -126,6 +150,7 @@ pub fn restore(database: &Path, source: &Path) -> Result<(), BackupError> {
              SELECT 1 FROM activity UNION ALL SELECT 1 FROM handover_note
              UNION ALL SELECT 1 FROM activity_template UNION ALL SELECT 1 FROM legacy_import
              UNION ALL SELECT 1 FROM publication_job UNION ALL SELECT 1 FROM publication_claim
+             UNION ALL SELECT 1 FROM shift_draft
          )",
         [],
         |row| row.get(0),
@@ -269,6 +294,20 @@ fn validate_backup(connection: &Connection) -> Result<String, BackupError> {
         .map_err(|_| BackupError::Invalid)?;
         store::decode_timestamp(row.get(2)?, row.get(3)?).map_err(|_| BackupError::Invalid)?;
     }
+    let mut drafts =
+        connection.prepare("SELECT shift_date, shift_code, content FROM backup.shift_draft")?;
+    let mut drafts = drafts.query([])?;
+    while let Some(row) = drafts.next()? {
+        Shift::parse(
+            row.get_ref(0)?.as_str().map_err(|_| BackupError::Invalid)?,
+            row.get(1)?,
+        )
+        .map_err(|_| BackupError::Invalid)?;
+        serde_json::from_str::<crate::ShiftDraft>(
+            row.get_ref(2)?.as_str().map_err(|_| BackupError::Invalid)?,
+        )
+        .map_err(|_| BackupError::Invalid)?;
+    }
     Ok(family)
 }
 
@@ -381,6 +420,11 @@ mod tests {
             .record_at(shift, timestamp, "Checked the sample room")
             .unwrap();
         let note = log.add_note(other_shift, "Sample handover note").unwrap();
+        let draft = crate::ShiftDraft {
+            activity: "Unfinished sample".into(),
+            ..Default::default()
+        };
+        log.save_shift_draft(other_shift, &draft).unwrap();
         log.save_template(None, "Sample", "Checked the entry")
             .unwrap();
         let templates = log.templates().unwrap();
@@ -420,6 +464,7 @@ mod tests {
         assert_eq!(log.active_shift().unwrap(), shift);
         assert_eq!(log.activities(shift).unwrap(), [activity]);
         assert_eq!(log.notes(other_shift).unwrap(), [note]);
+        assert_eq!(log.shift_draft(other_shift).unwrap(), draft);
         assert_eq!(log.templates().unwrap(), templates);
         assert!(log.record(shift, "Next entry").unwrap().id > removed.id);
         let imported: Vec<u8> = log
@@ -442,6 +487,63 @@ mod tests {
             .unwrap();
         assert_eq!(checked.pdf, result.pdf);
         assert_eq!(checked.archive, result.archive);
+    }
+
+    #[test]
+    fn restores_a_version_four_backup_without_altering_the_original() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("source.sqlite3");
+        let backup = directory.path().join("saved.frontdesk-backup");
+        let target = directory.path().join("target.sqlite3");
+        let shift = Shift::parse("2026-12-08", 2).unwrap();
+        let log = ShiftLog::open(&source).unwrap();
+        log.record(shift, "Sample existing record").unwrap();
+        drop(log);
+        export(&source, &backup).unwrap();
+        let connection = Connection::open(&backup).unwrap();
+        connection
+            .execute_batch("DROP TABLE shift_draft; PRAGMA user_version = 4;")
+            .unwrap();
+        drop(connection);
+        let original = fs::read(&backup).unwrap();
+
+        restore(&target, &backup).unwrap();
+        assert_eq!(fs::read(&backup).unwrap(), original);
+        let log = ShiftLog::open(&target).unwrap();
+        assert_eq!(
+            log.activities(shift).unwrap()[0].message,
+            "Sample existing record"
+        );
+        assert_eq!(
+            log.shift_draft(shift).unwrap(),
+            crate::ShiftDraft::default()
+        );
+    }
+
+    #[test]
+    fn restore_refuses_to_overwrite_a_draft_even_without_other_records() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("source.sqlite3");
+        let backup = directory.path().join("saved.frontdesk-backup");
+        let target = directory.path().join("target.sqlite3");
+        drop(ShiftLog::open(&source).unwrap());
+        export(&source, &backup).unwrap();
+        let shift = Shift::parse("2026-12-08", 2).unwrap();
+        let log = ShiftLog::open(&target).unwrap();
+        let draft = crate::ShiftDraft {
+            activity: "Unfinished sample".into(),
+            ..Default::default()
+        };
+        log.save_shift_draft(shift, &draft).unwrap();
+        drop(log);
+        assert!(matches!(
+            restore(&target, &backup),
+            Err(BackupError::NotEmpty)
+        ));
+        assert_eq!(
+            ShiftLog::open(&target).unwrap().shift_draft(shift).unwrap(),
+            draft
+        );
     }
 
     #[test]
