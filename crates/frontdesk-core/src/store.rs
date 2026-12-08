@@ -27,6 +27,8 @@ pub enum Error {
     InvalidShift(#[from] ShiftError),
     #[error("invalid or unsupported timestamp")]
     InvalidTimestamp,
+    #[error("could not read or save the shift draft: {0}")]
+    DraftData(serde_json::Error),
 }
 
 /// Use the same per-user database from both native entry points.
