@@ -29,6 +29,10 @@ pub enum Error {
     InvalidTimestamp,
     #[error("could not read or save the shift draft: {0}")]
     DraftData(serde_json::Error),
+    #[error(
+        "This template has an unfinished edit on {date} / Shift {code}. Finish or discard that edit before deleting it."
+    )]
+    TemplateHasDraft { date: String, code: u8 },
 }
 
 /// Use the same per-user database from both native entry points.

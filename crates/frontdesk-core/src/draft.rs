@@ -75,10 +75,39 @@ impl ShiftLog {
     ) -> Result<T, Error> {
         let transaction =
             Transaction::new_unchecked(&self.connection, TransactionBehavior::Immediate)?;
-        let result = operation(self)?;
         self.save_shift_draft(shift, draft)?;
+        let result = operation(self)?;
         transaction.commit()?;
         Ok(result)
+    }
+
+    fn shift_editing_template(&self, id: i64) -> Result<Option<Shift>, Error> {
+        let mut statement = self.connection.prepare(
+            "SELECT shift_date, shift_code, content FROM shift_draft ORDER BY shift_date, shift_code",
+        )?;
+        let mut rows = statement.query([])?;
+        while let Some(row) = rows.next()? {
+            let draft: ShiftDraft =
+                serde_json::from_str(&row.get::<_, String>(2)?).map_err(Error::DraftData)?;
+            if draft
+                .edit
+                .is_some_and(|edit| edit.kind == DraftEditKind::Template && edit.id == id)
+            {
+                return Ok(Some(Shift::parse(&row.get::<_, String>(0)?, row.get(1)?)?));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Keep edits on other shifts when a template is deleted in the desktop.
+    pub fn delete_template_preserving_drafts(&self, id: i64) -> Result<(), Error> {
+        if let Some(shift) = self.shift_editing_template(id)? {
+            return Err(Error::TemplateHasDraft {
+                date: shift.date().to_string(),
+                code: shift.code(),
+            });
+        }
+        self.delete_template(id)
     }
 }
 
@@ -176,5 +205,38 @@ mod tests {
         let log = ShiftLog::open(path).unwrap();
         assert_eq!(log.activities(shift).unwrap()[0].message, "existing");
         assert_eq!(log.shift_draft(shift).unwrap(), ShiftDraft::default());
+    }
+
+    #[test]
+    fn deleting_a_shared_template_preserves_an_edit_on_another_shift() {
+        let directory = tempfile::tempdir().unwrap();
+        let log = ShiftLog::open(directory.path().join("frontdesk.sqlite3")).unwrap();
+        let first = Shift::parse("2026-12-08", 2).unwrap();
+        let second = Shift::parse("2026-12-08", 3).unwrap();
+        log.save_template(None, "Template", "Original").unwrap();
+        let id = log.templates().unwrap()[0].id;
+        let edit = ShiftDraft {
+            edit: Some(DraftEdit {
+                kind: DraftEditKind::Template,
+                id,
+                message: "In progress".into(),
+                name: "Template".into(),
+                time: String::new(),
+            }),
+            ..Default::default()
+        };
+        log.save_shift_draft(first, &edit).unwrap();
+        let result = log.with_shift_draft(second, &ShiftDraft::default(), |log| {
+            log.delete_template_preserving_drafts(id)
+        });
+        assert!(matches!(result, Err(Error::TemplateHasDraft { .. })));
+        assert_eq!(log.shift_draft(first).unwrap(), edit);
+        assert_eq!(log.templates().unwrap().len(), 1);
+        log.with_shift_draft(first, &ShiftDraft::default(), |log| {
+            log.delete_template_preserving_drafts(id)
+        })
+        .unwrap();
+        assert!(log.templates().unwrap().is_empty());
+        assert_eq!(log.shift_draft(first).unwrap(), ShiftDraft::default());
     }
 }
