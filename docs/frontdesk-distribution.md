@@ -2,7 +2,9 @@
 
 For stable packages, use the [FrontDesk download link](https://github.com/darkweb19/front-desk-cli#download-and-install-frontdesk).
 
-The **FrontDesk packages** workflow publishes a GitHub release tagged `desktop-main-<full-commit-sha>` for each eligible `main` build that passes verification. Each new FrontDesk release gets a higher number in its title, such as `FrontDesk v0.2.4`. The app and package filenames use the version set in the source. Download the installer and its matching `.sha256` file from that release. The workflow also retains native installers and portable packages as GitHub Actions artifacts for its runs.
+The **FrontDesk packages** workflow publishes a GitHub release tagged `desktop-main-<full-commit-sha>` for each eligible `main` build that passes verification. Each new FrontDesk release gets a higher number in its title, such as `FrontDesk v0.2.4`. The package filenames and native package version use the version set in the source. Download the installer and its matching `.sha256` file from that release. The workflow also retains native installers and portable packages as GitHub Actions artifacts for its runs.
+
+About looks up the release title for the installed build's exact commit, rather than assuming that the current GitHub Latest release is installed. This lookup runs in the background when About opens. When GitHub is unavailable or the build has no matching published commit release, About shows the source package version and, when known, the build revision. A versioned release and its commit release can contain the same packages; About uses their shared build's commit release title.
 
 | Platform | Native installer | Portable package |
 | --- | --- | --- |
