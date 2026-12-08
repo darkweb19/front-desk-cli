@@ -203,6 +203,7 @@ export default function App() {
     setBusy(true);
     setError("");
     try {
+      await flushDraft();
       await api.restoreBackup(path);
       setReportsVisited(false);
       setHistoryVisited(false);
@@ -836,7 +837,8 @@ export default function App() {
       )}
       {backupOpen && (
         <Backup
-          hasUnsavedWork={busy || hasDraft}
+          hasUnsavedWork={busy || hasDraft || draftSaving || Boolean(draftError)}
+          onExport={async (path) => { await flushDraft(); await api.exportBackup(path); }}
           onRestore={restoreBackup}
           onClose={() => setBackupOpen(false)}
         />

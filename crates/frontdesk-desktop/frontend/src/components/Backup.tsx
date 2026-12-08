@@ -1,17 +1,18 @@
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { useRef, useState } from "react";
-import { api, errorText } from "../api";
+import { errorText } from "../api";
 import { Modal } from "./Modal";
 
 const filters = [{ name: "FrontDesk backup", extensions: ["frontdesk-backup"] }];
 
 interface BackupProps {
   hasUnsavedWork: boolean;
+  onExport: (path: string) => Promise<void>;
   onRestore: (path: string) => Promise<string>;
   onClose: () => void;
 }
 
-export function Backup({ hasUnsavedWork, onRestore, onClose }: BackupProps) {
+export function Backup({ hasUnsavedWork, onExport, onRestore, onClose }: BackupProps) {
   const [source, setSource] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
   const [status, setStatus] = useState("");
@@ -44,7 +45,7 @@ export function Backup({ hasUnsavedWork, onRestore, onClose }: BackupProps) {
       });
       if (!path) return;
       setStatus("Saving backup…");
-      await api.exportBackup(path);
+      await onExport(path);
       setStatus(`Backup saved to ${path}`);
     });
   }
@@ -80,11 +81,11 @@ export function Backup({ hasUnsavedWork, onRestore, onClose }: BackupProps) {
             </>
           ) : (
             <>
-              <p>Back up your shift records, notes, templates, and publication queue. Save the backup somewhere you can get to after uninstalling FrontDesk.</p>
+              <p>Back up your shift records, drafts, notes, templates, and publication queue. Save the backup somewhere you can get to after uninstalling FrontDesk.</p>
               <p>To bring your records back, choose a backup file in a fresh installation.</p>
             </>
           )}
-          {hasUnsavedWork && !working && <p>Save or clear your drafts and finish any active operation before restoring.</p>}
+          {hasUnsavedWork && !working && <p>Restore requires an empty installation. Clear any drafts and finish active operations first.</p>}
           <div role="status" style={{ overflowWrap: "anywhere" }}>{status}</div>
           {error && <p className="form-error" role="alert">{error}</p>}
         </div>
