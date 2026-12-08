@@ -196,6 +196,12 @@ export const api = {
     invoke<HistoryPage>("search_history", { ...filters, offset }),
   historyDetail: (shift: Shift) =>
     invoke<HistoryDetail>("get_history_detail", { shift }),
+  exportHistoryWord: (shift: Shift, directory: string) =>
+    invoke<string>("export_history_word_report", { shift, directory }),
+  exportHistoryPdf: (shift: Shift, directory: string) =>
+    invoke<string>("export_history_pdf_report", { shift, directory }),
+  publishHistory: (shift: Shift, reports: string, archive: string) =>
+    invoke<string>("publish_history_report", { shift, reports, archive }),
 };
 
 export function errorText(error: unknown): string {

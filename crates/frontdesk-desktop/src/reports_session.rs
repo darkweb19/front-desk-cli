@@ -57,6 +57,15 @@ impl ReportsSession {
         self.refresh_with(ReportSnapshot::load, true, force)
     }
 
+    /// Prepare a fresh snapshot without rendering a PDF. Word exports only
+    /// need the validated report snapshot, while PDF export requests the
+    /// rendered artifact through [`Self::refresh`]. Publication converts the
+    /// queued Word snapshot itself. Keeping this distinction avoids doing
+    /// LibreOffice work that the caller cannot use.
+    pub(crate) fn refresh_snapshot(&mut self) -> Result<ReportPreview, String> {
+        self.refresh_with(ReportSnapshot::load, false, true)
+    }
+
     #[cfg(test)]
     fn refresh_using(
         &mut self,

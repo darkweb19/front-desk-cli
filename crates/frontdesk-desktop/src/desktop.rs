@@ -63,7 +63,10 @@ pub(crate) fn run(quick_capture: bool) -> Result<(), Box<dyn Error>> {
             crate::commands::reports::publish_word_batch,
             crate::commands::reports::retry_publication_job,
             crate::commands::history::search_history,
-            crate::commands::history::get_history_detail
+            crate::commands::history::get_history_detail,
+            crate::commands::history::export_history_word_report,
+            crate::commands::history::export_history_pdf_report,
+            crate::commands::history::publish_history_report
         ])
         .run(tauri::generate_context!())?;
     Ok(())

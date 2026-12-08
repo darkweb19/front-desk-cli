@@ -1,5 +1,8 @@
+use std::path::PathBuf;
+
 use crate::commands::HISTORY_PAGE_SIZE;
 use crate::dto::{HistoryDetailView, HistoryPageView, HistoryRowView, ShiftKey};
+use crate::reports_session::{ReportAction, ReportsSession};
 use crate::runtime::blocking;
 use crate::state::AppState;
 use crate::views::history_detail_view;
@@ -62,6 +65,88 @@ pub(crate) async fn get_history_detail(
     })
     .await
 }
+
+/// Run a report action for a shift selected from History.
+///
+/// History must never borrow the Reports page's retained preview: that preview
+/// belongs to the currently selected live shift and may be stale by the time a
+/// context-menu action is invoked. A new session is therefore created for the
+/// captured historical key and refreshed on the blocking worker before the
+/// existing report/export/publication rules are applied.
+fn historical_report_action(
+    shift: ShiftKey,
+    action: ReportAction,
+    state: &AppState,
+) -> impl std::future::Future<Output = Result<String, String>> + Send + 'static {
+    let shift = shift.parse();
+    let database_path = state.database_path.clone();
+    async move {
+        let shift = shift?;
+        blocking(move || perform_historical_report_action(database_path, shift, action)).await
+    }
+}
+
+fn perform_historical_report_action(
+    database_path: PathBuf,
+    shift: frontdesk_core::Shift,
+    action: ReportAction,
+) -> Result<String, String> {
+    let mut session = ReportsSession::new(database_path, shift);
+    match &action {
+        ReportAction::ExportWord(_) => session.refresh_snapshot()?,
+        ReportAction::ExportPdf(_) => session.refresh(true)?,
+        ReportAction::GenerateAndPublish { .. } => session.refresh_snapshot()?,
+        ReportAction::PublishWord { .. } | ReportAction::Retry(_) => session.refresh_snapshot()?,
+    };
+    session.perform(action)
+}
+
+#[tauri::command]
+pub(crate) async fn export_history_word_report(
+    shift: ShiftKey,
+    directory: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    historical_report_action(
+        shift,
+        ReportAction::ExportWord(PathBuf::from(directory)),
+        &state,
+    )
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn export_history_pdf_report(
+    shift: ShiftKey,
+    directory: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    historical_report_action(
+        shift,
+        ReportAction::ExportPdf(PathBuf::from(directory)),
+        &state,
+    )
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn publish_history_report(
+    shift: ShiftKey,
+    reports: String,
+    archive: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    historical_report_action(
+        shift,
+        ReportAction::GenerateAndPublish {
+            reports: PathBuf::from(reports),
+            archive: PathBuf::from(archive),
+        },
+        &state,
+    )
+    .await
+}
+
 fn parse_publication_filter(value: &str) -> Result<PublicationFilter, String> {
     match value {
         "any" => Ok(PublicationFilter::Any),
