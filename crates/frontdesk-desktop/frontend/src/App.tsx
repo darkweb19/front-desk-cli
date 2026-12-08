@@ -30,10 +30,31 @@ import { Modal } from "./components/Modal";
 import { About } from "./components/About";
 import { Backup } from "./components/Backup";
 
+const UI_SCALE_STORAGE_KEY = "frontdesk.fontScale";
+const UI_SCALE_STEPS = [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4];
+
+function readUiScale() {
+  try {
+    const stored = window.localStorage.getItem(UI_SCALE_STORAGE_KEY);
+    if (stored !== null) {
+      const saved = Number(stored);
+      if (Number.isFinite(saved)) {
+        return UI_SCALE_STEPS.reduce((closest, step) =>
+          Math.abs(step - saved) < Math.abs(closest - saved) ? step : closest,
+        );
+      }
+    }
+  } catch {
+    // The default still applies when persistence is unavailable.
+  }
+  return 1;
+}
+
 export default function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [page, setPage] = useState<Page>("activity");
   const [activityPane, setActivityPane] = useState<"compose" | "saved">("compose");
+  const [uiScale, setUiScale] = useState(readUiScale);
   const [appearance, setAppearance] = useState(() => {
     try {
       return window.localStorage.getItem("frontdesk.appearance");
@@ -59,6 +80,24 @@ export default function App() {
     } catch {
       // The current window still applies the user's choice.
     }
+  }
+  useEffect(() => {
+    document.documentElement.style.setProperty("--frontdesk-ui-scale", String(uiScale));
+    try {
+      window.localStorage.setItem(UI_SCALE_STORAGE_KEY, String(uiScale));
+    } catch {
+      // The current window still applies the user's choice.
+    }
+  }, [uiScale]);
+  function changeUiScale(direction: -1 | 1) {
+    setUiScale((current) => {
+      const index = UI_SCALE_STEPS.findIndex((step) => Math.abs(step - current) < 0.001);
+      const nextIndex = Math.min(
+        UI_SCALE_STEPS.length - 1,
+        Math.max(0, (index < 0 ? 2 : index) + direction),
+      );
+      return UI_SCALE_STEPS[nextIndex];
+    });
   }
   const [view, setView] = useState<ShiftView | null>(null);
   const [ready, setReady] = useState(false);
@@ -496,8 +535,21 @@ export default function App() {
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      const modifier = event.ctrlKey || event.metaKey;
+      const increase = event.key === "+" || event.key === "=" || event.code === "NumpadAdd";
+      const decrease = event.key === "-" || event.key === "_" || event.code === "NumpadSubtract";
+      if (modifier && increase) {
+        event.preventDefault();
+        changeUiScale(1);
+        return;
+      }
+      if (modifier && decrease) {
+        event.preventDefault();
+        changeUiScale(-1);
+        return;
+      }
       if (document.querySelector("dialog[open]")) return;
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+      if (modifier && event.key.toLowerCase() === "k") {
         event.preventDefault();
         setActivityPane("compose");
         navigate("activity");
