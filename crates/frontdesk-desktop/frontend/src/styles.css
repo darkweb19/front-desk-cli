@@ -855,6 +855,12 @@ p {
 .history-results ul {
   border-top: 1px solid var(--line);
 }
+.history-card {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--line);
+}
 .history-row {
   width: 100%;
   display: flex;
@@ -863,7 +869,7 @@ p {
   gap: 4px;
   padding: 14px 12px;
   border: 0;
-  border-bottom: 1px solid var(--line);
+  padding-right: 48px;
   color: var(--ink);
   background: transparent;
   text-align: left;
@@ -879,6 +885,57 @@ p {
 .history-row small {
   color: var(--muted);
   font-size: 11px;
+}
+.history-actions-trigger {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.history-context-menu {
+  position: fixed;
+  z-index: 30;
+  min-width: 238px;
+  padding: 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 12px 30px #102c3a33;
+}
+.history-context-heading {
+  padding: 7px 9px 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+.history-context-menu button[role="menuitem"] {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 5px;
+  color: var(--ink);
+  background: transparent;
+  text-align: left;
+  font-size: 12px;
+}
+.history-context-menu button[role="menuitem"]:hover,
+.history-context-menu button[role="menuitem"]:focus-visible {
+  color: var(--mint-dark);
+  background: var(--mint-soft);
+}
+.history-action-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  font-size: 12px;
+}
+.history-action-dialog > p:first-child {
+  color: var(--muted);
 }
 .pagination {
   display: flex;

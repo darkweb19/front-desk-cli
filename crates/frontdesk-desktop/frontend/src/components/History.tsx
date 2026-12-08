@@ -1,5 +1,19 @@
-import { ArrowLeft, Search, SlidersHorizontal } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import {
+  ArrowLeft,
+  FileDown,
+  MoreHorizontal,
+  Search,
+  Send,
+  SlidersHorizontal,
+} from "lucide-react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import {
   api,
   errorText,
@@ -12,6 +26,19 @@ import {
 } from "../api";
 import { Modal } from "./Modal";
 import { PaginatedList } from "./PaginatedList";
+import { PathField } from "./Fields";
+
+interface HistoryMenuState {
+  shift: Shift;
+  left: number;
+  top: number;
+  opener: HTMLElement | null;
+}
+
+interface ActionFeedback {
+  message: string;
+  error: boolean;
+}
 
 const initialFilters: HistoryFilters = {
   text: "",
@@ -31,8 +58,154 @@ export function History() {
   const [searched, setSearched] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [searchVersion, setSearchVersion] = useState(0);
+  const [menu, setMenu] = useState<HistoryMenuState | null>(null);
+  const [exportShift, setExportShift] = useState<Shift | null>(null);
+  const [exportFolder, setExportFolder] = useState("");
+  const [publishShift, setPublishShift] = useState<Shift | null>(null);
+  const [reportsFolder, setReportsFolder] = useState("");
+  const [archiveFolder, setArchiveFolder] = useState("");
+  const [destinationMessage, setDestinationMessage] = useState("");
+  const [destinationError, setDestinationError] = useState("");
+  const [defaultsLoading, setDefaultsLoading] = useState(false);
+  const [status, setStatus] = useState("");
+  const [actionFeedback, setActionFeedback] = useState<ActionFeedback | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const update = (field: keyof HistoryFilters, value: string) =>
     setFilters((previous) => ({ ...previous, [field]: value }));
+
+  function openMenuAt(
+    shift: Shift,
+    left: number,
+    top: number,
+    opener: HTMLElement | null,
+  ) {
+    const menuWidth = 252;
+    const menuHeight = 112;
+    setMenu({
+      shift,
+      left: Math.min(Math.max(8, left), Math.max(8, window.innerWidth - menuWidth - 8)),
+      top: Math.min(Math.max(8, top), Math.max(8, window.innerHeight - menuHeight - 8)),
+      opener,
+    });
+  }
+
+  function openContextMenu(
+    event: ReactMouseEvent<HTMLElement>,
+    shift: Shift,
+    opener: HTMLElement,
+  ) {
+    event.preventDefault();
+    event.stopPropagation();
+    openMenuAt(shift, event.clientX, event.clientY, opener);
+  }
+
+  function openKeyboardMenu(
+    event: ReactKeyboardEvent<HTMLElement>,
+    shift: Shift,
+    opener: HTMLElement,
+  ) {
+    if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) {
+      return;
+    }
+    event.preventDefault();
+    const bounds = opener.getBoundingClientRect();
+    openMenuAt(shift, bounds.left + 12, bounds.bottom - 4, opener);
+  }
+
+  function closeMenu(restoreFocus = true) {
+    const opener = menu?.opener;
+    setMenu(null);
+    if (restoreFocus && opener) {
+      window.requestAnimationFrame(() => {
+        if (opener.isConnected) opener.focus();
+      });
+    }
+  }
+
+  useEffect(() => {
+    if (!menu) return;
+    const focusFirstItem = window.requestAnimationFrame(() => {
+      menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    });
+    function closeOnPointerDown(event: PointerEvent) {
+      if (!menuRef.current?.contains(event.target as Node)) closeMenu();
+    }
+    function navigateMenu(event: KeyboardEvent) {
+      const items = Array.from(
+        menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [],
+      );
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeMenu();
+        return;
+      }
+      if (!items.length || !["ArrowDown", "ArrowUp"].includes(event.key)) return;
+      event.preventDefault();
+      const current = items.indexOf(document.activeElement as HTMLButtonElement);
+      const delta = event.key === "ArrowDown" ? 1 : -1;
+      items[(current + delta + items.length) % items.length]?.focus();
+    }
+    document.addEventListener("pointerdown", closeOnPointerDown);
+    document.addEventListener("keydown", navigateMenu);
+    return () => {
+      window.cancelAnimationFrame(focusFirstItem);
+      document.removeEventListener("pointerdown", closeOnPointerDown);
+      document.removeEventListener("keydown", navigateMenu);
+    };
+  }, [menu]);
+
+  function openExport(shift: Shift) {
+    setMenu(null);
+    setExportFolder("");
+    setActionFeedback(null);
+    setError("");
+    setStatus("");
+    setExportShift(shift);
+  }
+
+  function openPublish(shift: Shift) {
+    setMenu(null);
+    setReportsFolder("");
+    setArchiveFolder("");
+    setDestinationMessage("");
+    setDestinationError("");
+    setActionFeedback(null);
+    setError("");
+    setStatus("");
+    setPublishShift(shift);
+  }
+
+  useEffect(() => {
+    if (!publishShift) return;
+    let cancelled = false;
+    setDefaultsLoading(true);
+    void api
+      .publicationDefaults()
+      .then((defaults) => {
+        if (cancelled) return;
+        setReportsFolder(defaults.reportsFolder ?? "");
+        setArchiveFolder(defaults.archiveFolder);
+        if (defaults.reportsFolder) {
+          setDestinationMessage("Shared Dropbox destination found automatically.");
+        } else {
+          setDestinationMessage("Choose the synced Dropbox Daily Reports folder below.");
+          setDestinationError(
+            defaults.discoveryError ?? "Choose a Reports folder to continue.",
+          );
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setDestinationMessage("Choose the synced Dropbox Daily Reports folder below.");
+        setDestinationError(errorText(err));
+      })
+      .finally(() => {
+        if (!cancelled) setDefaultsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [publishShift]);
 
   async function search(query: HistoryFilters, offset: number) {
     setBusy(true);
@@ -63,6 +236,104 @@ export function History() {
       setBusy(false);
     }
   }
+
+  async function refreshDetailAfterAction(shift: Shift, label: string) {
+    try {
+      const refreshed = await api.historyDetail(shift);
+      setDetail((current) =>
+        current && sameShift(current.shift, shift) ? refreshed : current,
+      );
+      setPage((current) =>
+        current
+          ? {
+              ...current,
+              rows: current.rows.map((row) =>
+                sameShift(row.shift, shift)
+                  ? {
+                      ...row,
+                      publicationCount: refreshed.publications.length,
+                      publishedCount: refreshed.publications.filter(
+                        (job) =>
+                          job.canRetry === false || job.stage.startsWith("Published"),
+                      ).length,
+                    }
+                  : row,
+              ),
+            }
+          : current,
+      );
+    } catch (err) {
+      // The report action has already committed; never retry it because a
+      // follow-up history refresh failed.
+      const message = `${label}, but the history view could not be refreshed: ${errorText(err)}`;
+      setActionFeedback({ message, error: true });
+      setError(message);
+    }
+  }
+
+  async function runHistoricalAction(
+    shift: Shift,
+    label: string,
+    operation: () => Promise<string>,
+  ): Promise<boolean> {
+    if (busy) return false;
+    setBusy(true);
+    setError("");
+    setStatus(label);
+    setActionFeedback({ message: label, error: false });
+    try {
+      const result = await operation();
+      setStatus(result);
+      setActionFeedback({ message: result, error: false });
+      await refreshDetailAfterAction(shift, "The historical report action completed");
+      return true;
+    } catch (err) {
+      const message = errorText(err);
+      setError(message);
+      setActionFeedback({ message, error: true });
+      setStatus("The historical report action could not finish.");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function exportHistorical(format: "word" | "pdf") {
+    const target = exportShift;
+    const directory = exportFolder.trim();
+    if (!target) return;
+    if (!directory) {
+      setError("Choose an export folder before exporting the historical report.");
+      return;
+    }
+    const completed = await runHistoricalAction(
+      target,
+      format === "word" ? "Exporting historical Word report…" : "Exporting historical PDF…",
+      () =>
+        format === "word"
+          ? api.exportHistoryWord(target, directory)
+          : api.exportHistoryPdf(target, directory),
+    );
+    if (completed) setExportShift(null);
+  }
+
+  async function publishHistorical() {
+    const target = publishShift;
+    const reports = reportsFolder.trim();
+    const archive = archiveFolder.trim();
+    if (!target) return;
+    if (!reports || !archive) {
+      setDestinationError("Choose both the synced Dropbox Reports folder and Word archive folder.");
+      return;
+    }
+    const completed = await runHistoricalAction(
+      target,
+      "Publishing historical report to Dropbox…",
+      () => api.publishHistory(target, reports, archive),
+    );
+    if (completed) setPublishShift(null);
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault();
     setFiltersOpen(false);
@@ -155,10 +426,18 @@ export function History() {
               disabled={busy} resetKey={`${JSON.stringify(applied)}/${searchVersion}`}
               onPreviousPage={() => void search(applied, Math.max(0, page.offset - 6))}
               onNextPage={() => void search(applied, page.offset + 6)}
-              renderItem={(row) => (<li key={`${row.shift.date}/${row.shift.code}`}>
+              renderItem={(row) => (<li
+                  key={`${row.shift.date}/${row.shift.code}`}
+                  className="history-card"
+                  onContextMenu={(event) => openContextMenu(event, row.shift, event.currentTarget)}
+                >
                   <button
                     className={`history-row ${detail && sameShift(detail.shift, row.shift) ? "selected" : ""}`}
                     onClick={() => void select(row.shift)}
+                    onContextMenu={(event) => openContextMenu(event, row.shift, event.currentTarget)}
+                    onKeyDown={(event) => openKeyboardMenu(event, row.shift, event.currentTarget)}
+                    aria-haspopup="menu"
+                    aria-expanded={menu?.shift && sameShift(menu.shift, row.shift) ? "true" : undefined}
                     disabled={busy}
                   >
                     <strong>{shiftName(row.shift)}</strong>
@@ -172,6 +451,25 @@ export function History() {
                         ? `${row.publishedCount} published of ${row.publicationCount} jobs`
                         : "No publication jobs"}
                     </small>
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button history-actions-trigger"
+                    aria-label={`Actions for ${shiftName(row.shift)}`}
+                    aria-haspopup="menu"
+                    aria-expanded={menu?.shift && sameShift(menu.shift, row.shift) ? "true" : undefined}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      const bounds = event.currentTarget.getBoundingClientRect();
+                      openMenuAt(row.shift, bounds.right, bounds.bottom, event.currentTarget);
+                    }}
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                    }}
+                    disabled={busy}
+                  >
+                    <MoreHorizontal size={17} aria-hidden="true" />
                   </button>
                 </li>)} />
           ) : (
@@ -243,6 +541,150 @@ export function History() {
           )}
         </section>
       </div>
+      {menu && (
+        <div
+          ref={menuRef}
+          className="history-context-menu"
+          role="menu"
+          aria-label={`Actions for ${shiftName(menu.shift)}`}
+          style={{ left: menu.left, top: menu.top }}
+        >
+          <div className="history-context-heading">{shiftName(menu.shift)}</div>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => openPublish(menu.shift)}
+            disabled={busy}
+          >
+            <Send size={16} aria-hidden="true" /> Publish to Dropbox
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => openExport(menu.shift)}
+            disabled={busy}
+          >
+            <FileDown size={16} aria-hidden="true" /> Export report…
+          </button>
+        </div>
+      )}
+      {exportShift && (
+        <Modal
+          title={`Export ${shiftName(exportShift)}`}
+          onClose={() => {
+            if (!busy) {
+              setExportShift(null);
+              setActionFeedback(null);
+            }
+          }}
+        >
+          <div className="history-action-dialog">
+            <p>Choose an existing folder for the historical report.</p>
+            <PathField
+              label="Export folder"
+              value={exportFolder}
+              onChange={setExportFolder}
+            />
+            {actionFeedback && (
+              <div
+                className={`operation-status ${actionFeedback.error ? "has-error" : ""}`}
+                role={actionFeedback.error ? "alert" : "status"}
+              >
+                {actionFeedback.message}
+              </div>
+            )}
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="button"
+                disabled={busy || !exportFolder.trim()}
+                onClick={() => void exportHistorical("word")}
+              >
+                <FileDown size={16} /> Export Word
+              </button>
+              <button
+                type="button"
+                className="button primary"
+                disabled={busy || !exportFolder.trim()}
+                onClick={() => void exportHistorical("pdf")}
+              >
+                <FileDown size={16} /> Export PDF
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {publishShift && (
+        <Modal
+          title={`Publish ${shiftName(publishShift)}`}
+          onClose={() => {
+            if (!busy) {
+              setPublishShift(null);
+              setActionFeedback(null);
+            }
+          }}
+        >
+          <div className="history-action-dialog">
+            <p>Publish this historical report to the synced Dropbox folder.</p>
+            {destinationMessage && <p className="destination-message">{destinationMessage}</p>}
+            {destinationError && <p className="form-error" role="status">{destinationError}</p>}
+            <PathField
+              label="Shared Dropbox Reports folder"
+              value={reportsFolder}
+              onChange={(value) => {
+                setReportsFolder(value);
+                if (value.trim()) {
+                  setDestinationError("");
+                  setDestinationMessage("Using the selected Reports folder.");
+                }
+              }}
+            />
+            <PathField
+              label="Word archive folder"
+              value={archiveFolder}
+              onChange={setArchiveFolder}
+            />
+            {defaultsLoading && <p className="muted-note">Loading publication folders…</p>}
+            <p className="muted-note">
+              The Dropbox folder receives the published PDF; the Word original is archived locally.
+            </p>
+            {actionFeedback && (
+              <div
+                className={`operation-status ${actionFeedback.error ? "has-error" : ""}`}
+                role={actionFeedback.error ? "alert" : "status"}
+              >
+                {actionFeedback.message}
+              </div>
+            )}
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="button"
+                onClick={() => {
+                  setPublishShift(null);
+                  setActionFeedback(null);
+                }}
+                disabled={busy}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="button primary"
+                disabled={busy || defaultsLoading || !reportsFolder.trim() || !archiveFolder.trim()}
+                onClick={() => void publishHistorical()}
+              >
+                <Send size={16} /> Publish to Dropbox
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {status && !error && (
+        <div className="operation-status" role="status">
+          {status}
+        </div>
+      )}
     </>
   );
 }
