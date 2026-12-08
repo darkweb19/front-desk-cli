@@ -2,7 +2,7 @@ use rusqlite::{Connection, TransactionBehavior};
 
 use crate::Error;
 
-pub(crate) const CURRENT_VERSION: i64 = 4;
+pub(crate) const CURRENT_VERSION: i64 = 5;
 
 pub(super) fn migrate(connection: &mut Connection) -> Result<(), Error> {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -25,15 +25,22 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<(), Error> {
             }
             transaction.execute_batch(PUBLICATION_SCHEMA)?;
             transaction.execute_batch(PUBLICATION_CLAIMS_SCHEMA)?;
+            transaction.execute_batch(DRAFT_SCHEMA)?;
             transaction.pragma_update(None, "user_version", CURRENT_VERSION)?;
         }
         2 => {
             transaction.execute_batch(PUBLICATION_SCHEMA)?;
             transaction.execute_batch(PUBLICATION_CLAIMS_SCHEMA)?;
+            transaction.execute_batch(DRAFT_SCHEMA)?;
             transaction.pragma_update(None, "user_version", CURRENT_VERSION)?;
         }
         3 => {
             transaction.execute_batch(PUBLICATION_CLAIMS_SCHEMA)?;
+            transaction.execute_batch(DRAFT_SCHEMA)?;
+            transaction.pragma_update(None, "user_version", CURRENT_VERSION)?;
+        }
+        4 => {
+            transaction.execute_batch(DRAFT_SCHEMA)?;
             transaction.pragma_update(None, "user_version", CURRENT_VERSION)?;
         }
         CURRENT_VERSION => {}
@@ -99,5 +106,14 @@ CREATE TABLE publication_claim (
     path BLOB NOT NULL,
     job_id INTEGER NOT NULL REFERENCES publication_job(id),
     PRIMARY KEY (kind, path)
+) STRICT;
+";
+
+const DRAFT_SCHEMA: &str = "
+CREATE TABLE shift_draft (
+    shift_date TEXT NOT NULL,
+    shift_code INTEGER NOT NULL CHECK (shift_code BETWEEN 0 AND 9),
+    content TEXT NOT NULL,
+    PRIMARY KEY (shift_date, shift_code)
 ) STRICT;
 ";

@@ -904,7 +904,7 @@ mod tests {
             let destination = job.name.prepare_destination(&fixture.reports).unwrap();
             fs::write(destination, PDF).unwrap();
             log.connection
-                .execute_batch("DROP TABLE publication_claim; PRAGMA user_version = 3;")
+                .execute_batch("DROP TABLE publication_claim; DROP TABLE shift_draft; PRAGMA user_version = 3;")
                 .unwrap();
             id
         };

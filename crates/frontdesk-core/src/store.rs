@@ -546,8 +546,8 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("frontdesk.sqlite3");
         let connection = Connection::open(&path).unwrap();
-        connection.pragma_update(None, "user_version", 5).unwrap();
+        connection.pragma_update(None, "user_version", 6).unwrap();
         drop(connection);
-        assert!(matches!(ShiftLog::open(path), Err(Error::SchemaVersion(5))));
+        assert!(matches!(ShiftLog::open(path), Err(Error::SchemaVersion(6))));
     }
 }
