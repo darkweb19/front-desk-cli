@@ -1,5 +1,6 @@
 import { CalendarDays, ChevronDown, DatabaseBackup, Expand, FileStack, Info, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   api,
   errorText,
@@ -244,8 +245,41 @@ export default function App() {
     };
   }, []);
 
-  // Probe without blocking typing; re-check the current state after the await so
-  // a draft started during the request never moves to another shift.
+  // The native window may otherwise close while a queued keystroke is saving.
+  useEffect(() => {
+    let remove: (() => void) | undefined;
+    let closed = false;
+    let closing = false;
+    void getCurrentWindow().onCloseRequested(async (event) => {
+      event.preventDefault();
+      if (closed || closing) return;
+      if (busyRef.current) {
+        setError("Wait for the current operation to finish before closing FrontDesk.");
+        return;
+      }
+      closing = true;
+      busyRef.current = true;
+      setBusy(true);
+      try {
+        await flushDraft();
+        closed = true;
+        await getCurrentWindow().destroy();
+      } catch (err) {
+        closed = false;
+        setDraftError(`Draft could not be saved: ${errorText(err)} Your text is still here. Retry saving before closing.`);
+      } finally {
+        closing = false;
+        busyRef.current = false;
+        setBusy(false);
+      }
+    }).then((unlisten) => { remove = unlisten; }).catch((err) => {
+      setDraftError(`Could not protect draft saving when the window closes: ${errorText(err)}`);
+    });
+    return () => remove?.();
+  }, []);
+
+  // Probe without blocking typing; flush the displayed shift before opening a
+  // newly selected shift. Keystrokes made during the probe invalidate it.
   useEffect(() => {
     const timer = window.setInterval(() => {
       const snapshot = latest.current;

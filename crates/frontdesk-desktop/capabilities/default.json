@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "FrontDesk desktop window with local report and backup dialogs and application logging.",
   "windows": ["main"],
-  "permissions": ["core:default", "dialog:allow-open", "dialog:allow-save", "log:default"]
+  "permissions": ["core:default", "core:window:allow-destroy", "dialog:allow-open", "dialog:allow-save", "log:default"]
 }
