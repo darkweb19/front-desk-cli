@@ -156,3 +156,43 @@ fn parse_publication_filter(value: &str) -> Result<PublicationFilter, String> {
         _ => Err("Choose a publication status.".to_owned()),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Read;
+
+    #[test]
+    fn historical_report_action_exports_the_captured_shift() {
+        let directory = tempfile::tempdir().unwrap();
+        let database_path = directory.path().join("frontdesk.sqlite3");
+        let historical = frontdesk_core::Shift::parse("2026-08-14", 1).unwrap();
+        let current = frontdesk_core::Shift::parse("2026-08-15", 2).unwrap();
+        let log = ShiftLog::open(&database_path).unwrap();
+        log.add_note(historical, "Historical fixture").unwrap();
+        log.add_note(current, "Current fixture").unwrap();
+        drop(log);
+
+        let output = directory.path().join("export");
+        std::fs::create_dir(&output).unwrap();
+        perform_historical_report_action(
+            database_path,
+            historical,
+            ReportAction::ExportWord(output.clone()),
+        )
+        .unwrap();
+
+        assert!(output.join("202608141.docx").is_file());
+        assert!(!output.join("202608152.docx").exists());
+        let file = std::fs::File::open(output.join("202608141.docx")).unwrap();
+        let mut archive = zip::ZipArchive::new(file).unwrap();
+        let mut xml = String::new();
+        archive
+            .by_name("word/document.xml")
+            .unwrap()
+            .read_to_string(&mut xml)
+            .unwrap();
+        assert!(xml.contains("Historical fixture"));
+        assert!(!xml.contains("Current fixture"));
+    }
+}
