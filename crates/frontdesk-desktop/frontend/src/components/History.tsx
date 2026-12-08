@@ -79,12 +79,21 @@ export function History() {
     top: number,
     opener: HTMLElement | null,
   ) {
+    // Coordinates from pointer events and getBoundingClientRect are in the
+    // visual viewport, while a menu inside the CSS-zoomed app is positioned in
+    // its unscaled layout space. Normalize both before clamping so a menu
+    // opened near the right or bottom edge stays reachable at larger sizes.
+    const scale = Number.parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue("--frontdesk-ui-scale"),
+    ) || 1;
+    const viewportWidth = window.innerWidth / scale;
+    const viewportHeight = window.innerHeight / scale;
     const menuWidth = 252;
     const menuHeight = 112;
     setMenu({
       shift,
-      left: Math.min(Math.max(8, left), Math.max(8, window.innerWidth - menuWidth - 8)),
-      top: Math.min(Math.max(8, top), Math.max(8, window.innerHeight - menuHeight - 8)),
+      left: Math.min(Math.max(8, left / scale), Math.max(8, viewportWidth - menuWidth - 8)),
+      top: Math.min(Math.max(8, top / scale), Math.max(8, viewportHeight - menuHeight - 8)),
       opener,
     });
   }
