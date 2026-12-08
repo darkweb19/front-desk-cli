@@ -704,13 +704,14 @@ export default function App() {
         </header>
         <main className="main-content" id="main-content" tabIndex={-1}>
           {banner}
-          {(hasDraft || draftSaving) && (
-            <div className="draft-indicator">
-              <span className="draft-dot" />
-              <span className="draft-full">{draftError ? "Draft needs saving." : draftSaving ? "Saving draft…" : `Draft saved with ${view?.label || "the selected shift"}. You can change shifts anytime.`}</span>
-              <span className="draft-compact">{draftError ? "Draft needs saving." : draftSaving ? "Saving draft…" : "Draft saved with this shift."}</span>
-              {draftState.edit && !editOpen && <button type="button" className="text-button" onClick={() => setEditOpen(true)}>Continue edit</button>}
-            </div>
+          {draftState.edit && !editOpen && (
+            <button
+              type="button"
+              className="text-button continue-edit-button"
+              onClick={() => setEditOpen(true)}
+            >
+              Continue edit
+            </button>
           )}
           {page === "activity" && (
             <>

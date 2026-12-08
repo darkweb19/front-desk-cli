@@ -257,8 +257,7 @@ p {
   font-size: 11px;
 }
 .local-indicator span,
-.status-dot,
-.draft-indicator .draft-dot {
+.status-dot {
   width: 7px;
   height: 7px;
   flex: 0 0 7px;
@@ -1001,13 +1000,9 @@ p {
   font-size: 20px;
   line-height: 1;
 }
-.draft-indicator {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: -12px 0 18px;
-  color: var(--muted);
-  font-size: 11px;
+.continue-edit-button {
+  align-self: flex-start;
+  margin-bottom: 8px;
 }
 .app-footer {
   display: flex;
@@ -1433,9 +1428,6 @@ dialog {
   }
   .empty-state h3 {
     margin-top: 0;
-  }
-  .draft-indicator {
-    margin: 0 0 8px;
   }
   .modal-head {
     padding: 10px 14px;
@@ -1977,16 +1969,7 @@ dialog {
   }
 }
 
-.draft-compact {
-  display: none;
-}
 @media (max-height: 400px) {
-  .draft-full {
-    display: none;
-  }
-  .draft-compact {
-    display: inline;
-  }
   .template-fields {
     gap: 5px;
   }
