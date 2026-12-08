@@ -157,10 +157,17 @@ p {
 }
 .brand {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 11px;
   padding: 0 8px 34px;
   color: #fff;
+}
+.brand-mark {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+.brand-copy {
+  min-width: 0;
 }
 .brand strong {
   display: block;
@@ -172,6 +179,8 @@ p {
   margin-top: 3px;
   color: #a9c0c9;
   font-size: 11px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 .brand-mark {
   width: 33px;

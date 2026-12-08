@@ -59,9 +59,9 @@ export function Sidebar({
           <span />
           <span />
         </div>
-        <div>
+        <div className="brand-copy">
           <strong>FrontDesk</strong>
-          <small>Shift workspace</small>
+          <small>210 Simcoe St, TSCC 2430</small>
         </div>
       </div>
       <nav aria-label="Main navigation">
