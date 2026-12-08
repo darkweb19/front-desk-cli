@@ -108,6 +108,11 @@ export interface AppInfo {
   quickCapture: boolean;
 }
 
+export interface InstalledRelease {
+  title: string;
+  tag: string;
+}
+
 export interface UpdateCheck {
   status: "available" | "current" | "pending";
   revision: string;
@@ -115,6 +120,7 @@ export interface UpdateCheck {
 
 export const api = {
   checkUpdate: () => invoke<UpdateCheck>("check_desktop_update"),
+  installedRelease: () => invoke<InstalledRelease | null>("get_installed_release"),
   installUpdate: (revision: string) =>
     invoke<{ path: string; opened: boolean }>("install_desktop_update", { revision }),
   info: () => invoke<AppInfo>("get_app_info"),

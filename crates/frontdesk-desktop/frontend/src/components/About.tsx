@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { api, errorText, type UpdateCheck } from "../api";
+import { useEffect, useState } from "react";
+import { api, errorText, type InstalledRelease, type UpdateCheck } from "../api";
 import { Modal } from "./Modal";
 
 interface AboutProps {
@@ -10,10 +10,30 @@ interface AboutProps {
 }
 
 export function About({ version, revision, hasUnsavedWork, onClose }: AboutProps) {
+  const [release, setRelease] = useState<InstalledRelease | null>(null);
+  const [releaseLoading, setReleaseLoading] = useState(true);
   const [check, setCheck] = useState<UpdateCheck | null>(null);
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState("");
   const [installerPath, setInstallerPath] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    void api
+      .installedRelease()
+      .then((result) => {
+        if (active) setRelease(result);
+      })
+      .catch(() => {
+        // Local builds and offline sessions simply use the installed metadata.
+      })
+      .finally(() => {
+        if (active) setReleaseLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function checkForUpdates() {
     setWorking(true);
@@ -60,21 +80,56 @@ export function About({ version, revision, hasUnsavedWork, onClose }: AboutProps
     }
   }
 
+  const fallbackTitle = version ? `FrontDesk ${version}` : "FrontDesk development build";
+  const identityTitle = release?.title || fallbackTitle;
+  const identityTag = release?.tag || (revision ? `build ${revision.slice(0, 8)}` : "local build");
+
   return (
-    <Modal className="fixed-actions-dialog" title="About FrontDesk" onClose={() => { if (!working) onClose(); }}>
-      <div className="modal-form fixed-actions-form">
+    <Modal className="fixed-actions-dialog about-dialog" title="About FrontDesk" onClose={() => { if (!working) onClose(); }}>
+      <div className="modal-form fixed-actions-form about-form">
         <div className="modal-fields">
-        <p>FrontDesk {version}{revision && <> · build <code>{revision.slice(0, 8)}</code></>}</p>
-        <p>Shift records are stored on this device.</p>
-        <div role="status">{message}</div>
-        {installerPath && <code style={{ overflowWrap: "anywhere", userSelect: "text" }}>{installerPath}</code>}
-        {check?.status === "available" && hasUnsavedWork && <p>Save or clear your draft and finish any active operation before installing.</p>}
+          <section className="about-identity" aria-labelledby="about-identity-heading">
+            <span className="brand-mark about-mark" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </span>
+            <div className="about-identity-copy">
+              <span className="about-eyebrow">Installed build</span>
+              <h3 id="about-identity-heading">{identityTitle}</h3>
+              <code className="about-tag">{identityTag}</code>
+            </div>
+          </section>
+          <dl className="about-details">
+            <div>
+              <dt>Data</dt>
+              <dd>Saved on this device</dd>
+            </div>
+            <div>
+              <dt>Release identity</dt>
+              <dd>{release ? "GitHub release" : releaseLoading ? "Checking…" : "Unavailable"}</dd>
+            </div>
+          </dl>
+          <section className="about-updates" aria-labelledby="about-updates-heading">
+            <div className="about-section-heading">
+              <div>
+                <h3 id="about-updates-heading">Updates</h3>
+                <p>Check the GitHub release channel for a newer build.</p>
+              </div>
+              {check?.status === "available" ? (
+                <span className="about-update-badge">Update ready</span>
+              ) : null}
+            </div>
+            {message && <div className="about-status" role="status" aria-live="polite">{message}</div>}
+            {installerPath && <code className="about-installer-path">{installerPath}</code>}
+            {check?.status === "available" && hasUnsavedWork && <p className="about-warning">Finish saving your draft or active operation before installing.</p>}
+          </section>
         </div>
         <div className="modal-actions">
           {check?.status === "available" ?
-            <button className="button" disabled={working || hasUnsavedWork} onClick={() => void install()}>Download and open installer</button> :
-            <button className="button" disabled={working} onClick={() => void checkForUpdates()}>Check for updates</button>}
-          <button className="button" disabled={working} onClick={onClose}>Close</button>
+            <button type="button" className="button primary" disabled={working || hasUnsavedWork} onClick={() => void install()}>{working ? "Preparing installer…" : "Download and open installer"}</button> :
+            <button type="button" className="button primary" disabled={working} onClick={() => void checkForUpdates()}>{working ? "Checking…" : "Check for updates"}</button>}
+          <button type="button" className="button" disabled={working} onClick={onClose}>Close</button>
         </div>
       </div>
     </Modal>

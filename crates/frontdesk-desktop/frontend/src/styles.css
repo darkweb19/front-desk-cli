@@ -1957,6 +1957,135 @@ dialog {
   min-height: 0;
   overflow: hidden;
 }
+.about-dialog {
+  width: min(560px, calc(100vw - 32px));
+}
+.about-form {
+  gap: 18px;
+}
+.about-identity {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface-soft);
+}
+.about-mark {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  padding: 10px;
+  border-radius: 11px;
+}
+.about-mark span {
+  width: 5px;
+}
+.about-mark span:nth-child(1) {
+  height: 10px;
+}
+.about-mark span:nth-child(2) {
+  height: 19px;
+}
+.about-mark span:nth-child(3) {
+  height: 14px;
+}
+.about-identity-copy {
+  min-width: 0;
+}
+.about-eyebrow {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.about-identity-copy h3 {
+  font-size: 17px;
+}
+.about-tag {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.about-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.about-details > div {
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+.about-details dt {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+.about-details dd {
+  margin: 4px 0 0;
+  color: var(--ink);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.about-updates {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+}
+.about-section-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.about-section-heading p {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.about-update-badge {
+  flex: 0 0 auto;
+  padding: 4px 7px;
+  border-radius: 5px;
+  color: var(--mint-dark);
+  background: var(--mint-soft);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.about-status,
+.about-installer-path {
+  display: block;
+  padding: 9px 10px;
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.about-installer-path {
+  user-select: text;
+}
+.about-warning {
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.5;
+}
 .modal-fields {
   display: flex;
   flex-direction: column;
@@ -2031,5 +2160,22 @@ dialog {
   .app-shell,
   .quick-window {
     --motion-fast: 0ms;
+  }
+  .about-form {
+    gap: 12px;
+  }
+  .about-identity,
+  .about-updates {
+    padding: 10px;
+  }
+}
+
+@media (max-width: 480px) {
+  .about-details {
+    grid-template-columns: 1fr;
+  }
+  .about-section-heading {
+    flex-direction: column;
+    gap: 6px;
   }
 }
