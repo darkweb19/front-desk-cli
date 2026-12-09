@@ -30,6 +30,8 @@
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable both-edges;
+  scroll-snap-type: y proximity;
+  scroll-padding-block: 10px;
   padding: clamp(8px, 2vw, 20px);
   background: var(--surface-soft);
 }
@@ -40,18 +42,58 @@
 .pdf-paper {
   display: grid;
   justify-items: center;
+  align-content: start;
+  gap: 18px;
+  width: 100%;
+  min-width: 0;
+  padding-bottom: 18px;
+}
+.pdf-page {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(100%, 860px);
+  aspect-ratio: 612 / 792;
+  overflow: hidden;
+  background: white;
+  box-shadow: 0 2px 12px #102f402b;
+  scroll-margin-block: 12px;
+  scroll-snap-align: start;
+  contain: layout paint;
+}
+.pdf-canvas-host {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
 }
 .pdf-paper canvas {
   display: block;
+  max-width: 100%;
   background: white;
-  box-shadow: 0 2px 12px #102f402b;
+}
+.pdf-page-placeholder {
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: 12px;
 }
 .pdf-rendering {
-  min-height: 70px;
-  display: grid;
-  place-items: center;
+  position: sticky;
+  bottom: 10px;
+  z-index: 1;
+  width: fit-content;
+  min-height: 0;
+  margin: -48px auto 12px;
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: 0 2px 8px #102f4014;
   color: var(--muted);
   font-size: 13px;
+  pointer-events: none;
 }
 @media (max-width: 540px), (max-height: 480px) {
   .pdf-toolbar {

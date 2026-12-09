@@ -3,14 +3,119 @@ import {
   getDocument,
   GlobalWorkerOptions,
   type PDFDocumentProxy,
+  type PDFPageProxy,
   type RenderTask,
 } from "pdfjs-dist/legacy/build/pdf.mjs";
 import workerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText, type ReportPreview } from "../api";
 import "./report-pdf.css";
 
 GlobalWorkerOptions.workerSrc = workerUrl;
+
+type PageCanvasProps = {
+  pdf: PDFDocumentProxy;
+  pageNumber: number;
+  isNearViewport: boolean;
+  size: { width: number; height: number };
+  fitPage: boolean;
+  onRendered: (pageNumber: number) => void;
+  onError: (message: string) => void;
+};
+
+function PageCanvas({
+  pdf,
+  pageNumber,
+  isNearViewport,
+  size,
+  fitPage,
+  onRendered,
+  onError,
+}: PageCanvasProps) {
+  const [page, setPage] = useState<PDFPageProxy | null>(null);
+  const [rendered, setRendered] = useState(false);
+  const canvasHost = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setPage(null);
+    setRendered(false);
+
+    void pdf.getPage(pageNumber).then(
+      (documentPage) => {
+        if (!cancelled) setPage(documentPage);
+      },
+      (error: unknown) => {
+        if (!cancelled) onError(errorText(error));
+      },
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pdf, pageNumber, onError]);
+
+  const viewport = useMemo(() => {
+    if (!page || size.width <= 0 || size.height <= 0) return null;
+    const original = page.getViewport({ scale: 1 });
+    const fitWidth = Math.min(size.width, 860) / original.width;
+    const scale = fitPage ? Math.min(fitWidth, size.height / original.height) : fitWidth;
+    return scale > 0 ? page.getViewport({ scale }) : null;
+  }, [page, size.width, size.height, fitPage]);
+
+  useEffect(() => {
+    const output = canvasHost.current;
+    if (!page || !viewport || !output || !isNearViewport) return;
+    const renderPage = page;
+    const renderViewport = viewport;
+    const renderOutput = output;
+    let cancelled = false;
+    let task: RenderTask | undefined;
+
+    async function render() {
+      try {
+        const pixels = Math.min(window.devicePixelRatio || 1, 2);
+        const canvas = window.document.createElement("canvas");
+        canvas.width = Math.max(1, Math.ceil(renderViewport.width * pixels));
+        canvas.height = Math.max(1, Math.ceil(renderViewport.height * pixels));
+        canvas.style.width = `${renderViewport.width}px`;
+        canvas.style.height = `${renderViewport.height}px`;
+        canvas.setAttribute("role", "img");
+        canvas.setAttribute("aria-label", `Report PDF page ${pageNumber} of ${pdf.numPages}`);
+        task = renderPage.render({
+          canvas,
+          viewport: renderViewport,
+          transform: [pixels, 0, 0, pixels, 0, 0],
+        });
+        await task.promise;
+        if (cancelled) return;
+        renderOutput.replaceChildren(canvas);
+        setRendered(true);
+        onRendered(pageNumber);
+      } catch {
+        if (!cancelled) onError("Export the PDF to open it in your device’s PDF viewer.");
+      }
+    }
+
+    void render();
+    return () => {
+      cancelled = true;
+      task?.cancel();
+    };
+  }, [page, viewport, isNearViewport, pageNumber, pdf.numPages, onRendered, onError]);
+
+  return (
+    <div
+      className="pdf-page"
+      data-page-number={pageNumber}
+      style={viewport ? { width: viewport.width, minHeight: viewport.height } : undefined}
+      aria-label={`PDF page ${pageNumber}`}
+    >
+      <div className="pdf-canvas-host" ref={canvasHost} />
+      {!rendered && <span className="pdf-page-placeholder">Loading page {pageNumber}…</span>}
+    </div>
+  );
+}
 
 export default function ReportPdf({
   preview,
@@ -21,17 +126,25 @@ export default function ReportPdf({
 }) {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [page, setPage] = useState(1);
+  const [nearPages, setNearPages] = useState<Set<number>>(() => new Set([1]));
   const [fitPage, setFitPage] = useState(false);
   const [size, setSize] = useState({ width: 0, height: 0 });
-  const [renderedPage, setRenderedPage] = useState(0);
+  const [renderedPages, setRenderedPages] = useState<Set<number>>(() => new Set());
   const stage = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
+  const pageRatios = useRef(new Map<number, number>());
 
   useEffect(() => {
     let cancelled = false;
     let task: ReturnType<typeof getDocument> | undefined;
 
     async function load() {
+      setPdf(null);
+      setPage(1);
+      setNearPages(new Set([1]));
+      setRenderedPages(new Set());
+      pageRatios.current.clear();
+
       let bytes: ArrayBuffer;
       try {
         bytes = await api.reportPreviewPdf(preview.shift, preview.previewId);
@@ -54,7 +167,7 @@ export default function ReportPdf({
       cancelled = true;
       void task?.destroy().catch(() => undefined);
     };
-  }, [preview, onError]);
+  }, [preview.shift.date, preview.shift.code, preview.previewId, onError]);
 
   useEffect(() => {
     const viewport = stage.current;
@@ -72,52 +185,76 @@ export default function ReportPdf({
   }, []);
 
   useEffect(() => {
-    const target = paper.current;
-    if (!pdf || !target || size.width <= 0 || size.height <= 0) return;
-    let cancelled = false;
-    let task: RenderTask | undefined;
+    const root = stage.current;
+    const pages = paper.current?.querySelectorAll<HTMLElement>(".pdf-page");
+    if (!pdf || !root || !pages?.length) return;
 
-    async function render(document: PDFDocumentProxy, output: HTMLDivElement) {
-      try {
-        const pdfPage = await document.getPage(page);
-        if (cancelled) return;
-        const original = pdfPage.getViewport({ scale: 1 });
-        const fitWidth = Math.min(size.width, 860) / original.width;
-        const scale = fitPage ? Math.min(fitWidth, size.height / original.height) : fitWidth;
-        const viewport = pdfPage.getViewport({ scale });
-        const pixels = Math.min(window.devicePixelRatio || 1, 2);
-        const canvas = window.document.createElement("canvas");
-        canvas.width = Math.max(1, Math.ceil(viewport.width * pixels));
-        canvas.height = Math.max(1, Math.ceil(viewport.height * pixels));
-        canvas.style.width = `${viewport.width}px`;
-        canvas.style.height = `${viewport.height}px`;
-        canvas.setAttribute("role", "img");
-        canvas.setAttribute("aria-label", `Report PDF page ${page} of ${document.numPages}`);
-        task = pdfPage.render({
-          canvas,
-          viewport,
-          transform: [pixels, 0, 0, pixels, 0, 0],
+    const renderObserver = new IntersectionObserver(
+      (entries) => {
+        setNearPages((previous) => {
+          const next = new Set(previous);
+          for (const entry of entries) {
+            const pageNumber = Number((entry.target as HTMLElement).dataset.pageNumber);
+            if (!Number.isInteger(pageNumber)) continue;
+            if (entry.isIntersecting) next.add(pageNumber);
+            else next.delete(pageNumber);
+          }
+          return next;
         });
-        await task.promise;
-        if (cancelled) return;
-        output.replaceChildren(canvas);
-        setRenderedPage(page);
-      } catch {
-        if (!cancelled) onError("Export the PDF to open it in your device’s PDF viewer.");
-      }
+      },
+      { root, rootMargin: "180px 0px", threshold: 0 },
+    );
+    const positionObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const pageNumber = Number((entry.target as HTMLElement).dataset.pageNumber);
+          if (Number.isInteger(pageNumber)) {
+            pageRatios.current.set(pageNumber, entry.intersectionRatio);
+          }
+        }
+        const mostVisible = [...pageRatios.current.entries()]
+          .filter(([, ratio]) => ratio > 0)
+          .sort((left, right) => right[1] - left[1])[0]?.[0];
+        if (mostVisible) setPage(mostVisible);
+      },
+      { root, threshold: [0, 0.25, 0.5, 0.75, 1] },
+    );
+
+    for (const element of pages) {
+      renderObserver.observe(element);
+      positionObserver.observe(element);
     }
-
-    void render(pdf, target);
     return () => {
-      cancelled = true;
-      task?.cancel();
+      renderObserver.disconnect();
+      positionObserver.disconnect();
     };
-  }, [pdf, page, fitPage, size, onError]);
+  }, [pdf]);
 
-  function changePage(next: number) {
-    paper.current?.replaceChildren();
-    stage.current?.scrollTo(0, 0);
+  const handleRendered = useCallback((pageNumber: number) => {
+    setRenderedPages((previous) => {
+      if (previous.has(pageNumber)) return previous;
+      const next = new Set(previous);
+      next.add(pageNumber);
+      return next;
+    });
+  }, []);
+
+  function goToPage(next: number) {
+    if (!pdf || next < 1 || next > pdf.numPages) return;
     setPage(next);
+    paper.current
+      ?.querySelector<HTMLElement>(`[data-page-number="${next}"]`)
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function toggleFit() {
+    const targetPage = page;
+    setFitPage((current) => !current);
+    requestAnimationFrame(() => {
+      paper.current
+        ?.querySelector<HTMLElement>(`[data-page-number="${targetPage}"]`)
+        ?.scrollIntoView({ behavior: "auto", block: "start" });
+    });
   }
 
   return (
@@ -125,12 +262,12 @@ export default function ReportPdf({
       <div className="pdf-toolbar" role="group" aria-label="PDF page controls">
         <div className="pdf-pagination">
           <button type="button" className="icon-button" aria-label="Previous PDF page"
-            disabled={page <= 1} onClick={() => changePage(page - 1)}>
+            disabled={!pdf || page <= 1} onClick={() => goToPage(page - 1)}>
             <ChevronLeft size={17} aria-hidden="true" />
           </button>
           <span role="status">{pdf ? `Page ${page} of ${pdf.numPages}` : "Loading PDF…"}</span>
           <button type="button" className="icon-button" aria-label="Next PDF page"
-            disabled={!pdf || page >= pdf.numPages} onClick={() => changePage(page + 1)}>
+            disabled={!pdf || page >= pdf.numPages} onClick={() => goToPage(page + 1)}>
             <ChevronRight size={17} aria-hidden="true" />
           </button>
         </div>
@@ -138,18 +275,33 @@ export default function ReportPdf({
           className="button small pdf-fit-button"
           type="button"
           disabled={!pdf}
-          onClick={() => {
-            stage.current?.scrollTo(0, 0);
-            setFitPage(!fitPage);
-          }}
+          onClick={toggleFit}
         >
           {fitPage ? <ZoomIn size={15} aria-hidden="true" /> : <Scan size={15} aria-hidden="true" />}
           {fitPage ? "Fit width" : "Fit page"}
         </button>
       </div>
-      <div className="pdf-stage" ref={stage} tabIndex={0} role="region" aria-label="Report PDF page">
-        <div className="pdf-paper" ref={paper} />
-        {page !== renderedPage && <p className="pdf-rendering" role="status">Rendering page…</p>}
+      <div className="pdf-stage" ref={stage} tabIndex={0} role="region" aria-label="Report PDF pages">
+        <div className="pdf-paper" ref={paper}>
+          {pdf && Array.from({ length: pdf.numPages }, (_, index) => {
+            const pageNumber = index + 1;
+            return (
+              <PageCanvas
+                key={pageNumber}
+                pdf={pdf}
+                pageNumber={pageNumber}
+                isNearViewport={nearPages.has(pageNumber)}
+                size={size}
+                fitPage={fitPage}
+                onRendered={handleRendered}
+                onError={onError}
+              />
+            );
+          })}
+        </div>
+        {pdf && !renderedPages.has(page) && (
+          <p className="pdf-rendering" role="status">Rendering page {page}…</p>
+        )}
       </div>
     </div>
   );
