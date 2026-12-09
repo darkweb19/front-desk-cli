@@ -606,10 +606,8 @@ impl Structure {
         for paragraph in tree.children(container, "w:p") {
             let text = tree.text(paragraph)?;
             let text = text.trim();
-            if text.starts_with("Signature:") {
-                if signature_paragraph.replace(paragraph).is_some() {
-                    return Err(template_error("multiple signatures"));
-                }
+            if text.starts_with("Signature:") && signature_paragraph.replace(paragraph).is_some() {
+                return Err(template_error("multiple signatures"));
             }
             if let Some(date) = text.strip_prefix("Date:") {
                 if signature_date.replace(paragraph).is_some() {
