@@ -2,7 +2,7 @@ name: Retry unavailable Apple silicon runner
 
 on:
   workflow_run:
-    workflows: [FrontDesk packages]
+    workflows: [FrontDesk Rust, FrontDesk packages]
     branches: [main]
     types: [completed]
 
@@ -32,7 +32,7 @@ jobs:
               jq -sr '
                 [.[].jobs[] | select(.conclusion != "success" and .conclusion != "skipped")]
                 | if length == 1 then .[0] else empty end
-                | select(.name == "Package aarch64-apple-darwin")
+                | select(any(.labels[]?; . == "macos-15" or . == "macos-26"))
                 | select(.conclusion == "cancelled" and (.runner_name // "") == "" and (.steps | length) == 0)
                 | .id
               '
