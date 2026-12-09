@@ -33,6 +33,14 @@ pub enum Error {
         "This template has an unfinished edit on {date} / Shift {code}. Finish or discard that edit before deleting it."
     )]
     TemplateHasDraft { date: String, code: u8 },
+    #[error("{0} must be 1 to 80 characters on a single line")]
+    InvalidGuardName(&'static str),
+    #[error("choose an absolute folder path for Word reports")]
+    InvalidGuardFolder,
+    #[error("the selected guard preset no longer exists")]
+    MissingGuardPreset,
+    #[error("could not read the default guard details from the Word template: {0}")]
+    GuardTemplate(#[source] crate::report::ReportError),
 }
 
 /// Use the same per-user database from both native entry points.
@@ -552,8 +560,13 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("frontdesk.sqlite3");
         let connection = Connection::open(&path).unwrap();
-        connection.pragma_update(None, "user_version", 6).unwrap();
+        let newer_version = schema::CURRENT_VERSION + 1;
+        connection
+            .pragma_update(None, "user_version", newer_version)
+            .unwrap();
         drop(connection);
-        assert!(matches!(ShiftLog::open(path), Err(Error::SchemaVersion(6))));
+        assert!(
+            matches!(ShiftLog::open(path), Err(Error::SchemaVersion(version)) if version == newer_version)
+        );
     }
 }

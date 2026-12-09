@@ -3,6 +3,7 @@ pub mod bulk;
 mod draft;
 mod dropbox;
 pub mod file_install;
+mod guards;
 pub mod history;
 mod legacy;
 pub mod pdf;
@@ -16,6 +17,7 @@ mod store;
 pub(crate) mod weather;
 
 pub use draft::{DraftEdit, DraftEditKind, ShiftDraft};
+pub use guards::{GuardDetails, GuardPreset, ShiftGuards};
 pub use legacy::{ImportCounts, ImportOutcome, LegacyError, LegacyImport};
 pub use shift::{Activity, Shift, ShiftError};
 pub use store::{ActivityTemplate, Error, Note, ShiftLog, default_database_path};

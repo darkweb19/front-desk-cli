@@ -199,7 +199,10 @@ mod tests {
             let log = ShiftLog::open(&path).unwrap();
             log.record(shift, "existing").unwrap();
             log.connection
-                .execute_batch("DROP TABLE shift_draft; PRAGMA user_version = 4;")
+                .execute_batch(
+                    "DROP TABLE shift_guards; DROP TABLE guard_preset;
+                     DROP TABLE shift_draft; PRAGMA user_version = 4;",
+                )
                 .unwrap();
         }
         let log = ShiftLog::open(path).unwrap();

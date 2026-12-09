@@ -12,13 +12,16 @@ use quick_xml::{Reader, escape, events::Event};
 use thiserror::Error;
 use zip::{ZipArchive, ZipWriter};
 
+use crate::guards::GuardDetails;
 use crate::{Activity, Note, Shift};
 
 const TEMPLATE: &[u8] = include_bytes!("../../../legacy/tm/internal/template/Templates.docx");
 const DOCUMENT: &str = "word/document.xml";
 pub const MAX_ACTIVITIES: usize = 24;
 const FIRST_ACTIVITY_ROW: usize = 3;
+const START_HANDOVER_ROW: usize = 1;
 const FIXED_ACTIVITY_ROW: usize = 2;
+const HANDOVER_ACTIVITY_ROW: usize = FIRST_ACTIVITY_ROW + MAX_ACTIVITIES + 1;
 
 #[derive(Debug, Error)]
 pub enum ReportError {
@@ -46,11 +49,54 @@ pub fn render_docx(
     activities: &[Activity],
     notes: &[Note],
     weather: &str,
+    output: impl Write + Seek,
+) -> Result<(), ReportError> {
+    render_docx_inner(shift, activities, notes, weather, None, output)
+}
+
+/// Render a report with the selected on-duty, relieved, and relieving guards.
+///
+/// The supplied names are placed into the existing template text runs so its
+/// labels, styles, and layout remain unchanged.
+pub fn render_docx_with_guards(
+    shift: Shift,
+    activities: &[Activity],
+    notes: &[Note],
+    weather: &str,
+    guards: &GuardDetails,
+    output: impl Write + Seek,
+) -> Result<(), ReportError> {
+    render_docx_inner(shift, activities, notes, weather, Some(guards), output)
+}
+
+fn render_docx_inner(
+    shift: Shift,
+    activities: &[Activity],
+    notes: &[Note],
+    weather: &str,
+    guards: Option<&GuardDetails>,
     mut output: impl Write + Seek,
 ) -> Result<(), ReportError> {
-    let bytes = render_from_template(TEMPLATE, shift, activities, notes, weather)?;
+    let bytes = render_from_template(TEMPLATE, shift, activities, notes, weather, guards)?;
     output.write_all(&bytes)?;
     Ok(())
+}
+
+/// Read the guard names in the tracked template for use as legacy defaults.
+pub(crate) fn template_guard_details() -> Result<GuardDetails, ReportError> {
+    let mut archive = ZipArchive::new(Cursor::new(TEMPLATE))?;
+    let mut file = archive.by_name(DOCUMENT)?;
+    let mut document = Vec::new();
+    file.read_to_end(&mut document)?;
+    let xml = std::str::from_utf8(&document)
+        .map_err(|error| template_error(format!("word/document.xml is not UTF-8: {error}")))?;
+    let tree = XmlTree::parse(xml)?;
+    let structure = Structure::validate(&tree)?;
+    Ok(GuardDetails {
+        on_duty: value_after_label(&tree, structure.on_duty_cell, "Security Guard:")?,
+        relieved: value_after_label(&tree, structure.relieved_cell, "Relieved:")?,
+        relieving: value_after_label(&tree, structure.relieving_cell, "Relieved by:")?,
+    })
 }
 
 fn template_error(message: impl Into<String>) -> ReportError {
@@ -67,6 +113,7 @@ fn render_from_template(
     activities: &[Activity],
     notes: &[Note],
     weather: &str,
+    guards: Option<&GuardDetails>,
 ) -> Result<Vec<u8>, ReportError> {
     if activities.len() > MAX_ACTIVITIES {
         return Err(ReportError::TooManyActivities(activities.len()));
@@ -159,13 +206,19 @@ fn render_from_template(
     }
     let fixed_cells = tree.children(structure.activity_rows[FIXED_ACTIVITY_ROW], "w:tc");
     set_cell_text(&tree, fixed_cells[0], "07:15", false, &mut edits)?;
-    set_cell_text(
-        &tree,
-        fixed_cells[1],
-        "Got updates from Mario and checked emails/shift reports.",
-        false,
-        &mut edits,
-    )?;
+    let relieved_update = guards.map_or_else(
+        || "Got updates from Mario and checked emails/shift reports.".to_owned(),
+        |guards| {
+            format!(
+                "Got updates from {} and checked emails/shift reports.",
+                guards.relieved
+            )
+        },
+    );
+    set_cell_text(&tree, fixed_cells[1], &relieved_update, false, &mut edits)?;
+    if let Some(guards) = guards {
+        set_guard_details(&tree, &structure, guards, &mut edits)?;
+    }
     for (index, activity) in activities.iter().enumerate() {
         let cells = tree.children(structure.activity_rows[FIRST_ACTIVITY_ROW + index], "w:tc");
         set_cell_text(&tree, cells[0], &activity.toronto_time(), true, &mut edits)?;
@@ -386,12 +439,42 @@ impl<'a> XmlTree<'a> {
 }
 
 struct Structure {
+    on_duty_cell: usize,
+    relieved_cell: usize,
+    relieving_cell: usize,
     date_cell: usize,
     weather_values: Vec<usize>,
     activity_rows: Vec<usize>,
     note_cell: usize,
+    start_handover_cell: usize,
+    end_handover_cell: usize,
+    signature_paragraph: usize,
     signature_date: usize,
 }
+
+fn cell_with_label(tree: &XmlTree<'_>, row: usize, label: &str) -> Result<usize, ReportError> {
+    let mut found = None;
+    for cell in tree.children(row, "w:tc") {
+        if tree.text(cell)?.trim_start().starts_with(label) && found.replace(cell).is_some() {
+            return Err(template_error(format!("multiple {label} header cells")));
+        }
+    }
+    found.ok_or_else(|| template_error(format!("{label} header cell not found")))
+}
+
+fn value_after_label(tree: &XmlTree<'_>, cell: usize, label: &str) -> Result<String, ReportError> {
+    let text = tree.text(cell)?;
+    let value = text
+        .trim_start()
+        .strip_prefix(label)
+        .ok_or_else(|| template_error(format!("{label} header label not found")))?
+        .trim();
+    if value.is_empty() {
+        return Err(template_error(format!("{label} guard name not found")));
+    }
+    Ok(value.to_owned())
+}
+
 impl Structure {
     fn validate(tree: &XmlTree<'_>) -> Result<Self, ReportError> {
         let tables: Vec<_> = tree
@@ -407,6 +490,9 @@ impl Structure {
         if header.len() < 3 {
             return Err(template_error("header date row not found"));
         }
+        let on_duty_cell = cell_with_label(tree, header[0], "Security Guard:")?;
+        let relieved_cell = cell_with_label(tree, header[1], "Relieved:")?;
+        let relieving_cell = cell_with_label(tree, header[1], "Relieved by:")?;
         let date_cells = tree.children(header[2], "w:tc");
         if date_cells.len() < 2 || !tree.text(date_cells[1])?.trim().starts_with("Date:") {
             return Err(template_error("expected date label not found"));
@@ -431,6 +517,38 @@ impl Structure {
                 activity_rows.len(),
                 FIRST_ACTIVITY_ROW + MAX_ACTIVITIES
             )));
+        }
+        let start_handover_cells = tree.children(activity_rows[START_HANDOVER_ROW], "w:tc");
+        if start_handover_cells.len() < 2 {
+            return Err(template_error(
+                "guard handover row at shift start not found",
+            ));
+        }
+        let start_handover_text = tree.text(start_handover_cells[1])?;
+        if !start_handover_text.starts_with("S/G ")
+            || !start_handover_text.contains(" on site;")
+            || !start_handover_text.contains("Met S/G ")
+            || !start_handover_text.contains("; received")
+        {
+            return Err(template_error(
+                "expected guard handover details at shift start not found",
+            ));
+        }
+        if activity_rows.len() <= HANDOVER_ACTIVITY_ROW {
+            return Err(template_error("guard handover row at shift end not found"));
+        }
+        let end_handover_cells = tree.children(activity_rows[HANDOVER_ACTIVITY_ROW], "w:tc");
+        if end_handover_cells.len() < 2 {
+            return Err(template_error("guard handover row at shift end not found"));
+        }
+        let end_handover_text = tree.text(end_handover_cells[1])?;
+        if !end_handover_text.starts_with("S/G ")
+            || !end_handover_text.contains(" off duty,")
+            || !end_handover_text.contains(" to ")
+        {
+            return Err(template_error(
+                "expected guard handover details at shift end not found",
+            ));
         }
         let headings = tree.children(activity_rows[0], "w:tc");
         if headings.len() < 2
@@ -483,13 +601,15 @@ impl Structure {
         {
             return Err(template_error("invalid note table structure"));
         }
-        let mut has_signature = false;
+        let mut signature_paragraph = None;
         let mut signature_date = None;
         for paragraph in tree.children(container, "w:p") {
             let text = tree.text(paragraph)?;
             let text = text.trim();
             if text.starts_with("Signature:") {
-                has_signature = true;
+                if signature_paragraph.replace(paragraph).is_some() {
+                    return Err(template_error("multiple signatures"));
+                }
             }
             if let Some(date) = text.strip_prefix("Date:") {
                 if signature_date.replace(paragraph).is_some() {
@@ -503,18 +623,191 @@ impl Structure {
                 }
             }
         }
-        if !has_signature {
-            return Err(template_error("signature missing beneath note section"));
-        }
         Ok(Self {
+            on_duty_cell,
+            relieved_cell,
+            relieving_cell,
             date_cell: date_cells[1],
             weather_values: weather_nodes[1..].to_vec(),
             activity_rows,
             note_cell,
+            start_handover_cell: start_handover_cells[1],
+            end_handover_cell: end_handover_cells[1],
+            signature_paragraph: signature_paragraph
+                .ok_or_else(|| template_error("signature missing beneath note section"))?,
             signature_date: signature_date
                 .ok_or_else(|| template_error("signature date missing"))?,
         })
     }
+}
+
+fn set_guard_details(
+    tree: &XmlTree<'_>,
+    structure: &Structure,
+    guards: &GuardDetails,
+    edits: &mut Vec<Edit>,
+) -> Result<(), ReportError> {
+    for name in [&guards.on_duty, &guards.relieved, &guards.relieving] {
+        if !valid_xml_text(name) {
+            return Err(ReportError::InvalidText("guard name"));
+        }
+    }
+    replace_between(
+        tree,
+        structure.on_duty_cell,
+        "Security Guard:",
+        None,
+        &guards.on_duty,
+        edits,
+    )?;
+    replace_between(
+        tree,
+        structure.relieved_cell,
+        "Relieved:",
+        None,
+        &guards.relieved,
+        edits,
+    )?;
+    replace_between(
+        tree,
+        structure.relieving_cell,
+        "Relieved by:",
+        None,
+        &guards.relieving,
+        edits,
+    )?;
+    replace_between(
+        tree,
+        structure.signature_paragraph,
+        "Signature:",
+        None,
+        &guards.on_duty,
+        edits,
+    )?;
+    replace_between(
+        tree,
+        structure.note_cell,
+        "Note to S/O ",
+        Some(":"),
+        &guards.relieving,
+        edits,
+    )?;
+
+    let start = structure.start_handover_cell;
+    replace_between(
+        tree,
+        start,
+        "S/G ",
+        Some(" on site"),
+        &guards.on_duty,
+        edits,
+    )?;
+    replace_between(
+        tree,
+        start,
+        "Met S/G ",
+        Some("; received"),
+        &guards.relieved,
+        edits,
+    )?;
+    let end = structure.end_handover_cell;
+    replace_between(
+        tree,
+        end,
+        "S/G ",
+        Some(" off duty,"),
+        &guards.on_duty,
+        edits,
+    )?;
+    replace_between(tree, end, " to ", Some("."), &guards.relieving, edits)?;
+    Ok(())
+}
+
+fn replace_between(
+    tree: &XmlTree<'_>,
+    parent: usize,
+    prefix: &str,
+    suffix: Option<&str>,
+    value: &str,
+    edits: &mut Vec<Edit>,
+) -> Result<(), ReportError> {
+    let text = tree.text(parent)?;
+    let mut start = text
+        .find(prefix)
+        .map(|index| index + prefix.len())
+        .ok_or_else(|| template_error(format!("expected {prefix:?} text not found")))?;
+    while start < text.len() {
+        let character = text[start..]
+            .chars()
+            .next()
+            .ok_or_else(|| template_error("invalid guard text range"))?;
+        if !matches!(character, ' ' | '\t' | '\r' | '\n') {
+            break;
+        }
+        start += character.len_utf8();
+    }
+    let end = if let Some(suffix) = suffix {
+        start
+            + text[start..]
+                .find(suffix)
+                .ok_or_else(|| template_error(format!("expected {suffix:?} text not found")))?
+    } else {
+        let mut end = text.len();
+        while end > start {
+            let character = text[..end]
+                .chars()
+                .next_back()
+                .ok_or_else(|| template_error("invalid guard text range"))?;
+            if !matches!(character, ' ' | '\t' | '\r' | '\n') {
+                break;
+            }
+            end -= character.len_utf8();
+        }
+        end
+    };
+    replace_text_span(tree, parent, start..end, value, edits)
+}
+
+fn replace_text_span(
+    tree: &XmlTree<'_>,
+    parent: usize,
+    span: Range<usize>,
+    value: &str,
+    edits: &mut Vec<Edit>,
+) -> Result<(), ReportError> {
+    let text = tree.text(parent)?;
+    if span.start > span.end
+        || span.end > text.len()
+        || !text.is_char_boundary(span.start)
+        || !text.is_char_boundary(span.end)
+    {
+        return Err(template_error("invalid guard text range"));
+    }
+
+    let mut offset = 0;
+    let mut written = false;
+    for node in tree.descendants(parent, "w:t") {
+        let original = tree.text_node(node)?;
+        let node_start = offset;
+        let node_end = node_start + original.len();
+        if node_start < span.end && node_end > span.start {
+            let local_start = span.start.saturating_sub(node_start).min(original.len());
+            let local_end = span.end.saturating_sub(node_start).min(original.len());
+            let mut replacement = String::new();
+            replacement.push_str(&original[..local_start]);
+            if !written {
+                replacement.push_str(value);
+                written = true;
+            }
+            replacement.push_str(&original[local_end..]);
+            replace_text(tree, node, &replacement, edits)?;
+        }
+        offset = node_end;
+    }
+    if !written {
+        return Err(template_error("guard text value not found"));
+    }
+    Ok(())
 }
 
 struct Edit {
@@ -976,6 +1269,101 @@ mod tests {
             &restored[restored_tree.nodes[new_weather].range.clone()]
         );
     }
+
+    #[test]
+    fn custom_guards_replace_header_signature_and_handover_values() {
+        let guards = GuardDetails {
+            on_duty: "Sample Duty Guard".into(),
+            relieved: "Sample Relieved Guard".into(),
+            relieving: "Sample Relieving Guard".into(),
+        };
+        let mut output = Cursor::new(Vec::new());
+        render_docx_with_guards(shift(), &[], &[], "", &guards, &mut output).unwrap();
+
+        let xml = document(&output.into_inner());
+        let tree = XmlTree::parse(&xml).unwrap();
+        let structure = Structure::validate(&tree).unwrap();
+        assert_eq!(
+            tree.text(structure.on_duty_cell).unwrap(),
+            "Security Guard:  Sample Duty Guard"
+        );
+        assert_eq!(
+            tree.text(structure.relieved_cell).unwrap(),
+            "Relieved: Sample Relieved Guard"
+        );
+        assert_eq!(
+            tree.text(structure.relieving_cell).unwrap(),
+            "Relieved by: Sample Relieving Guard"
+        );
+        assert_eq!(
+            tree.text(structure.signature_paragraph).unwrap(),
+            "Signature:  Sample Duty Guard"
+        );
+        assert_eq!(
+            tree.text(structure.note_cell).unwrap(),
+            "Note to S/O Sample Relieving Guard: "
+        );
+        let fixed_cells = tree.children(structure.activity_rows[FIXED_ACTIVITY_ROW], "w:tc");
+        assert_eq!(
+            tree.text(fixed_cells[1]).unwrap(),
+            "Got updates from Sample Relieved Guard and checked emails/shift reports."
+        );
+        assert_eq!(
+            tree.text(structure.start_handover_cell).unwrap(),
+            "S/G Sample Duty Guard on site; on duty. Met S/G Sample Relieved Guard; received a set of keys, site cell phone and one radio walkie-talkie. "
+        );
+        assert_eq!(
+            tree.text(structure.end_handover_cell).unwrap(),
+            "S/G Sample Duty Guard off duty, handed over the keys and site cell phone to Sample Relieving Guard."
+        );
+        assert_eq!(
+            tree.text(structure.signature_date).unwrap().trim(),
+            "Date:            2025-12-31"
+        );
+
+        let defaults = template_guard_details().unwrap();
+        let template_xml = document(TEMPLATE);
+        let template_tree = XmlTree::parse(&template_xml).unwrap();
+        let template_structure = Structure::validate(&template_tree).unwrap();
+        assert_eq!(
+            defaults.on_duty,
+            value_after_label(
+                &template_tree,
+                template_structure.on_duty_cell,
+                "Security Guard:"
+            )
+            .unwrap()
+        );
+        assert_eq!(
+            defaults.relieved,
+            value_after_label(
+                &template_tree,
+                template_structure.relieved_cell,
+                "Relieved:"
+            )
+            .unwrap()
+        );
+        assert_eq!(
+            defaults.relieving,
+            value_after_label(
+                &template_tree,
+                template_structure.relieving_cell,
+                "Relieved by:"
+            )
+            .unwrap()
+        );
+
+        let bad_guards = GuardDetails {
+            on_duty: "Invalid\u{1} Guard".into(),
+            ..guards
+        };
+        let mut unchanged = Cursor::new(b"existing".to_vec());
+        assert!(
+            render_docx_with_guards(shift(), &[], &[], "", &bad_guards, &mut unchanged).is_err()
+        );
+        assert_eq!(unchanged.into_inner(), b"existing");
+    }
+
     #[test]
     fn capacity_weather_fallback_and_invalid_inputs_do_not_touch_writer() {
         let activities: Vec<_> = (0..24).map(|i| activity(i, &format!("Item {i}"))).collect();
@@ -1005,7 +1393,7 @@ mod tests {
     }
     #[test]
     fn rejects_malformed_templates_and_missing_contract_elements() {
-        assert!(render_from_template(b"not a zip", shift(), &[], &[], "").is_err());
+        assert!(render_from_template(b"not a zip", shift(), &[], &[], "", None).is_err());
         let original = document(TEMPLATE);
         let tree = XmlTree::parse(&original).unwrap();
         let s = Structure::validate(&tree).unwrap();
@@ -1062,9 +1450,9 @@ mod tests {
         for edit in cases {
             let mutated = apply_edits(&original, vec![edit]).unwrap();
             let template = template_with_document(&mutated);
-            assert!(render_from_template(&template, shift(), &[], &[], "").is_err());
+            assert!(render_from_template(&template, shift(), &[], &[], "", None).is_err());
         }
         let malformed = template_with_document("<w:document><w:body></w:document>");
-        assert!(render_from_template(&malformed, shift(), &[], &[], "").is_err());
+        assert!(render_from_template(&malformed, shift(), &[], &[], "", None).is_err());
     }
 }

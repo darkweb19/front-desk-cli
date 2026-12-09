@@ -17,7 +17,7 @@ use crate::{Shift, ShiftLog, schema, store};
 const FORMAT: i64 = 1;
 const APPLICATION_ID: i64 = 0x4652_4442; // FRDB
 const BACKUP: &str = "backup";
-const TABLES: [&str; 8] = [
+const TABLES: [&str; 10] = [
     "activity",
     "handover_note",
     "activity_template",
@@ -26,6 +26,8 @@ const TABLES: [&str; 8] = [
     "publication_claim",
     "selected_shift",
     "shift_draft",
+    "guard_preset",
+    "shift_guards",
 ];
 
 #[derive(Debug, Error)]
@@ -113,7 +115,7 @@ pub fn restore(database: &Path, source: &Path) -> Result<(), BackupError> {
     let staged = private_directory("frontdesk-restore-").tempdir()?;
     let incoming = staged.path().join("incoming.sqlite3");
     io::copy(&mut File::open(source)?, &mut File::create_new(&incoming)?)?;
-    // Upgrade a private copy of a version-4 backup; never modify the source.
+    // Upgrade a private copy of an older backup; never modify the source.
     // The full schema and contents are still checked below before any restore.
     {
         let mut incoming_db = Connection::open(&incoming).map_err(|_| BackupError::Invalid)?;
@@ -129,10 +131,10 @@ pub fn restore(database: &Path, source: &Path) -> Result<(), BackupError> {
         if id != APPLICATION_ID {
             return Err(BackupError::Invalid);
         }
-        if version != 4 && version != schema::CURRENT_VERSION {
+        if !(4..=schema::CURRENT_VERSION).contains(&version) {
             return Err(BackupError::Unsupported);
         }
-        if version == 4 {
+        if version < schema::CURRENT_VERSION {
             schema::migrate(&mut incoming_db).map_err(|_| BackupError::Invalid)?;
         }
     }
@@ -151,6 +153,7 @@ pub fn restore(database: &Path, source: &Path) -> Result<(), BackupError> {
              UNION ALL SELECT 1 FROM activity_template UNION ALL SELECT 1 FROM legacy_import
              UNION ALL SELECT 1 FROM publication_job UNION ALL SELECT 1 FROM publication_claim
              UNION ALL SELECT 1 FROM shift_draft
+             UNION ALL SELECT 1 FROM guard_preset UNION ALL SELECT 1 FROM shift_guards
          )",
         [],
         |row| row.get(0),
@@ -231,7 +234,7 @@ fn copy_records(connection: &Connection, source: &str, destination: &str) -> rus
          );
          INSERT INTO {destination}.sqlite_sequence (name, seq)
          SELECT name, MAX(seq) FROM {source}.sqlite_sequence
-         WHERE name IN ('activity', 'handover_note', 'activity_template', 'publication_job')
+         WHERE name IN ('activity', 'handover_note', 'activity_template', 'publication_job', 'guard_preset')
            AND name NOT IN (SELECT name FROM {destination}.sqlite_sequence)
          GROUP BY name;"
     ))
@@ -283,7 +286,8 @@ fn validate_backup(connection: &Connection) -> Result<String, BackupError> {
     let mut records = connection.prepare(
         "SELECT shift_date, shift_code, occurred_ms, submillis_ns FROM backup.activity
          UNION ALL SELECT shift_date, shift_code, occurred_ms, submillis_ns FROM backup.handover_note
-         UNION ALL SELECT shift_date, shift_code, 0, 0 FROM backup.selected_shift",
+         UNION ALL SELECT shift_date, shift_code, 0, 0 FROM backup.selected_shift
+         UNION ALL SELECT shift_date, shift_code, 0, 0 FROM backup.shift_guards",
     )?;
     let mut records = records.query([])?;
     while let Some(row) = records.next()? {
@@ -307,6 +311,20 @@ fn validate_backup(connection: &Connection) -> Result<String, BackupError> {
             row.get_ref(2)?.as_str().map_err(|_| BackupError::Invalid)?,
         )
         .map_err(|_| BackupError::Invalid)?;
+    }
+    let mut guards = connection.prepare(
+        "SELECT on_duty, relieved, relieving, word_folder FROM backup.guard_preset
+         UNION ALL SELECT on_duty, relieved, relieving, word_folder FROM backup.shift_guards",
+    )?;
+    let mut guards = guards.query([])?;
+    while let Some(row) = guards.next()? {
+        let details = crate::GuardDetails::from_row(row, 0)?;
+        let folder: String = row.get(3)?;
+        if details.validated().map_err(|_| BackupError::Invalid)? != details
+            || folder.chars().any(crate::guards::invalid_field_character)
+        {
+            return Err(BackupError::Invalid);
+        }
     }
     Ok(family)
 }
@@ -414,7 +432,7 @@ mod tests {
         let timestamp = DateTime::parse_from_rfc3339("2026-08-15T18:32:00.123456789-04:00")
             .unwrap()
             .to_utc();
-        let log = ShiftLog::open(&database).unwrap();
+        let mut log = ShiftLog::open(&database).unwrap();
         log.set_active_shift(Some(shift)).unwrap();
         let activity = log
             .record_at(shift, timestamp, "Checked the sample room")
@@ -440,6 +458,17 @@ mod tests {
         let reports = saved.path().join("published");
         fs::create_dir(&reports).unwrap();
         let archive = saved.path().join("word");
+        let details = crate::GuardDetails {
+            on_duty: "Casey Example".into(),
+            relieved: "Jordan Example".into(),
+            relieving: "Taylor Example".into(),
+        };
+        let preset = log
+            .save_guard_preset(None, &details, archive.to_str().unwrap())
+            .unwrap();
+        let assignment = log
+            .save_shift_guards(shift, &details, Some(preset.id))
+            .unwrap();
         let word = original.path().join("202608152.docx");
         fs::write(&word, b"Sample Word report").unwrap();
         let queue = PublicationQueue::new(&log, database.with_file_name("publication"));
@@ -466,6 +495,8 @@ mod tests {
         assert_eq!(log.notes(other_shift).unwrap(), [note]);
         assert_eq!(log.shift_draft(other_shift).unwrap(), draft);
         assert_eq!(log.templates().unwrap(), templates);
+        assert_eq!(log.guard_presets().unwrap(), [preset]);
+        assert_eq!(log.shift_guards(shift).unwrap(), assignment);
         assert!(log.record(shift, "Next entry").unwrap().id > removed.id);
         let imported: Vec<u8> = log
             .connection
@@ -502,7 +533,10 @@ mod tests {
         export(&source, &backup).unwrap();
         let connection = Connection::open(&backup).unwrap();
         connection
-            .execute_batch("DROP TABLE shift_draft; PRAGMA user_version = 4;")
+            .execute_batch(
+                "DROP TABLE shift_guards; DROP TABLE guard_preset;
+                 DROP TABLE shift_draft; PRAGMA user_version = 4;",
+            )
             .unwrap();
         drop(connection);
         let original = fs::read(&backup).unwrap();

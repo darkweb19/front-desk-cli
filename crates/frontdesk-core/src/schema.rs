@@ -2,7 +2,7 @@ use rusqlite::{Connection, TransactionBehavior};
 
 use crate::Error;
 
-pub(crate) const CURRENT_VERSION: i64 = 5;
+pub(crate) const CURRENT_VERSION: i64 = 6;
 
 pub(super) fn migrate(connection: &mut Connection) -> Result<(), Error> {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -26,25 +26,25 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<(), Error> {
             transaction.execute_batch(PUBLICATION_SCHEMA)?;
             transaction.execute_batch(PUBLICATION_CLAIMS_SCHEMA)?;
             transaction.execute_batch(DRAFT_SCHEMA)?;
-            transaction.pragma_update(None, "user_version", CURRENT_VERSION)?;
         }
         2 => {
             transaction.execute_batch(PUBLICATION_SCHEMA)?;
             transaction.execute_batch(PUBLICATION_CLAIMS_SCHEMA)?;
             transaction.execute_batch(DRAFT_SCHEMA)?;
-            transaction.pragma_update(None, "user_version", CURRENT_VERSION)?;
         }
         3 => {
             transaction.execute_batch(PUBLICATION_CLAIMS_SCHEMA)?;
             transaction.execute_batch(DRAFT_SCHEMA)?;
-            transaction.pragma_update(None, "user_version", CURRENT_VERSION)?;
         }
         4 => {
             transaction.execute_batch(DRAFT_SCHEMA)?;
-            transaction.pragma_update(None, "user_version", CURRENT_VERSION)?;
         }
-        CURRENT_VERSION => {}
+        5 | CURRENT_VERSION => {}
         _ => return Err(Error::SchemaVersion(version)),
+    }
+    if version < CURRENT_VERSION {
+        transaction.execute_batch(GUARD_SCHEMA)?;
+        transaction.pragma_update(None, "user_version", CURRENT_VERSION)?;
     }
     transaction.commit()?;
     Ok(())
@@ -114,6 +114,26 @@ CREATE TABLE shift_draft (
     shift_date TEXT NOT NULL,
     shift_code INTEGER NOT NULL CHECK (shift_code BETWEEN 0 AND 9),
     content TEXT NOT NULL,
+    PRIMARY KEY (shift_date, shift_code)
+) STRICT;
+";
+
+const GUARD_SCHEMA: &str = "
+CREATE TABLE guard_preset (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    on_duty TEXT NOT NULL CHECK (length(on_duty) BETWEEN 1 AND 80),
+    relieved TEXT NOT NULL CHECK (length(relieved) BETWEEN 1 AND 80),
+    relieving TEXT NOT NULL CHECK (length(relieving) BETWEEN 1 AND 80),
+    word_folder TEXT NOT NULL
+) STRICT;
+CREATE TABLE shift_guards (
+    shift_date TEXT NOT NULL,
+    shift_code INTEGER NOT NULL CHECK (shift_code BETWEEN 0 AND 9),
+    on_duty TEXT NOT NULL CHECK (length(on_duty) BETWEEN 1 AND 80),
+    relieved TEXT NOT NULL CHECK (length(relieved) BETWEEN 1 AND 80),
+    relieving TEXT NOT NULL CHECK (length(relieving) BETWEEN 1 AND 80),
+    preset_id INTEGER REFERENCES guard_preset(id) ON DELETE SET NULL,
+    word_folder TEXT NOT NULL,
     PRIMARY KEY (shift_date, shift_code)
 ) STRICT;
 ";
