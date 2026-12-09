@@ -73,6 +73,8 @@ export function Reports({
     ? loadedPreview.report
     : null;
   const [jobs, setJobs] = useState<PublicationJob[]>([]);
+  const [jobsLoading, setJobsLoading] = useState(false);
+  const [jobsError, setJobsError] = useState("");
   const [jobFilter, setJobFilter] = useState("all");
   const [exportFolder, setExportFolder] = useState("");
   const [reportsFolder, setReportsFolder] = useState("");
@@ -87,6 +89,7 @@ export function Reports({
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const refreshVersion = useRef(0);
+  const jobsVersion = useRef(0);
   const pendingRefresh = useRef<{ shift: Shift; revision: number } | null>(null);
   const reportQueue = useRef<Promise<void>>(Promise.resolve());
   const pendingWork = useRef(0);
@@ -112,6 +115,20 @@ export function Reports({
     return queued;
   }
 
+  async function refreshJobs(target: Shift) {
+    const request = ++jobsVersion.current;
+    setJobsLoading(true);
+    setJobsError("");
+    try {
+      const result = await api.jobs(target);
+      if (request === jobsVersion.current) setJobs(result);
+    } catch (err) {
+      if (request === jobsVersion.current) setJobsError(errorText(err));
+    } finally {
+      if (request === jobsVersion.current) setJobsLoading(false);
+    }
+  }
+
   async function refresh(target: Shift, mode: PreviewRequest): Promise<boolean> {
     const request = ++refreshVersion.current;
     pendingRefresh.current = { shift: target, revision };
@@ -127,27 +144,16 @@ export function Reports({
         // Skip a queued refresh if a newer shift, mutation or page entry superseded it.
         if (request !== refreshVersion.current) return;
         try {
-          const [report, publicationJobs] = await Promise.allSettled([
-            api.refreshReport(target, mode === "refresh"),
-            api.jobs(target),
-          ]);
+          const report = await api.refreshReport(target, mode === "refresh");
           if (request !== refreshVersion.current) return;
-          if (report.status === "rejected") throw report.reason;
           setLoadedPreview((previous) => ({
-            report: previous?.report.previewId === report.value.previewId
+            report: previous?.report.previewId === report.previewId
               ? previous.report
-              : report.value,
+              : report,
             revision,
           }));
           setStatus("");
           loaded = true;
-          if (publicationJobs.status === "fulfilled") {
-            setJobs(publicationJobs.value);
-          } else {
-            setError(
-              `Report loaded, but jobs could not be refreshed: ${errorText(publicationJobs.reason)}`,
-            );
-          }
         } catch (err) {
           if (request === refreshVersion.current) {
             setLoadedPreview(null);
@@ -166,6 +172,10 @@ export function Reports({
   useEffect(() => {
     if (active) setTab("preview");
   }, [active]);
+
+  useEffect(() => {
+    if (active && tab === "jobs") void refreshJobs(shift);
+  }, [active, tab, shift.date, shift.code]);
 
   useEffect(() => {
     const pending = pendingRefresh.current;
@@ -221,13 +231,7 @@ export function Reports({
     try {
       const result = await enqueueReportOperation(() => operation(target));
       setStatus(result);
-      try {
-        setJobs(await api.jobs(target));
-      } catch (err) {
-        setError(
-          `Operation completed, but jobs could not be refreshed: ${errorText(err)}`,
-        );
-      }
+      if (tab === "publish" || tab === "jobs") void refreshJobs(target);
     } catch (err) {
       const message = errorText(err);
       if (message.startsWith("The saved activities or handover notes have changed since this preview.")) {
@@ -242,11 +246,7 @@ export function Reports({
       } else {
         setError(message);
         setStatus("Report operation could not finish.");
-        try {
-          setJobs(await api.jobs(target));
-        } catch {
-          /* Preserve the operation error. */
-        }
+        if (tab === "publish" || tab === "jobs") void refreshJobs(target);
       }
     } finally {
       endWork();
@@ -303,11 +303,7 @@ export function Reports({
       setStatus(
         `Finished publishing: ${published} of ${results.length} report${results.length === 1 ? "" : "s"} completed.`,
       );
-      try {
-        setJobs(await api.jobs(currentShift.current));
-      } catch (err) {
-        setError(`Publication finished, but the job queue could not be refreshed: ${errorText(err)}`);
-      }
+      void refreshJobs(currentShift.current);
     } catch (err) {
       const message = errorText(err);
       setBatchResults(
@@ -322,11 +318,7 @@ export function Reports({
       );
       setError(message);
       setStatus("Could not publish the selected reports.");
-      try {
-        setJobs(await api.jobs(currentShift.current));
-      } catch {
-        /* Preserve the batch error. */
-      }
+      void refreshJobs(currentShift.current);
     } finally {
       endWork();
     }
@@ -350,21 +342,13 @@ export function Reports({
       updateBatchResult(index, { state: "published", success: true, detail });
       setStatus(`${result.fileName} was published successfully.`);
       setError("");
-      try {
-        setJobs(await api.jobs(currentShift.current));
-      } catch (err) {
-        setError(`Report was published, but jobs could not be refreshed: ${errorText(err)}`);
-      }
+      void refreshJobs(currentShift.current);
     } catch (err) {
       const message = errorText(err);
       updateBatchResult(index, { state: "failed", success: false, detail: message });
       setError(message);
       setStatus(`Retry failed for ${result.fileName}.`);
-      try {
-        setJobs(await api.jobs(currentShift.current));
-      } catch {
-        /* Preserve the retry error. */
-      }
+      void refreshJobs(currentShift.current);
     } finally {
       endWork();
     }
@@ -564,6 +548,12 @@ export function Reports({
                 </select>
               </label>
             </div>
+            {jobsError && (
+              <div className="operation-status has-error" role="alert">
+                <p>Could not load publication jobs. {jobsError}</p>
+                <button className="button small" onClick={() => void refreshJobs(shift)}>Reload jobs</button>
+              </div>
+            )}
             {filteredJobs.length ? (
               <PaginatedList items={filteredJobs} label="Publication job" listClassName="jobs-list"
                 renderItem={(job) => (<li key={job.id}>
@@ -573,7 +563,8 @@ export function Reports({
                       <RotateCw size={15} /> Retry
                     </button>}
                   </li>)} />
-            ) : <div className="empty-state compact"><h3>No publication jobs</h3><p>Jobs appear here when a report is published.</p></div>}
+            ) : jobsLoading ? <p role="status">Loading publication jobs…</p>
+              : !jobsError && <div className="empty-state compact"><h3>No publication jobs</h3><p>Jobs appear here when a report is published.</p></div>}
           </section>
         )}
       </div>
