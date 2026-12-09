@@ -257,7 +257,7 @@ mod tests {
             .unwrap();
         assert_eq!(saved.details, override_details);
         assert_eq!(saved.word_folder, folder);
-        assert_eq!(log.guard_presets().unwrap(), [preset.clone()]);
+        assert_eq!(log.guard_presets().unwrap(), std::slice::from_ref(&preset));
         assert!(!log.shift_guards(another).unwrap().saved);
 
         let new_folder = directory.path().join("new-word").display().to_string();
