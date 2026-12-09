@@ -341,11 +341,13 @@ export default function App() {
   }, []);
 
   // Probe without blocking typing; flush the displayed shift before opening a
-  // newly selected shift. Keystrokes made during the probe invalidate it.
+  // newly selected shift. Keystrokes and open dialogs keep the displayed shift
+  // in place while the user finishes their edit.
   useEffect(() => {
+    const dialogOpen = () => document.querySelector("dialog[open]") !== null;
     const timer = window.setInterval(() => {
       const snapshot = latest.current;
-      if (!snapshot.canFollow || !snapshot.view || probePending.current) return;
+      if (!snapshot.canFollow || !snapshot.view || probePending.current || dialogOpen()) return;
       const original = snapshot.view.shift;
       const version = probeVersion.current;
       probePending.current = true;
@@ -357,6 +359,7 @@ export default function App() {
             next &&
             version === probeVersion.current &&
             !busyRef.current &&
+            !dialogOpen() &&
             current.canFollow &&
             current.view &&
             sameShift(current.view.shift, original)
@@ -365,7 +368,7 @@ export default function App() {
             setBusy(true);
             try {
               await flushDraft();
-              if (version === probeVersion.current) {
+              if (version === probeVersion.current && !dialogOpen()) {
                 applyView(next, true);
                 setStatus("Active shift updated.");
               }
