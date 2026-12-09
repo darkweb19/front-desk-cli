@@ -456,106 +456,106 @@ export function Reports({
               ))}
             </div>
             <div id="publish-tab-panel" role="tabpanel" aria-labelledby={`publish-tab-${publishStep}`}>
-            {publishStep === "folders" ? (
-              <div className="publish-fields publication-card">
-                <header className="publication-heading">
-                  <h2>Publication destinations</h2>
-                  <p>Choose where PDFs are shared and where Word copies are archived.</p>
-                </header>
-                <PathField
-                  label="Shared Reports folder"
-                  description="Published PDFs are filed by year and month in this folder."
-                  value={reportsFolder}
-                  disabled={busy || defaultsLoading}
-                  onChange={(value) => {
-                    setReportsFolder(value);
-                    if (value.trim()) {
-                      setDestinationError("");
-                      setDestinationMessage("Using the selected Reports folder.");
-                    }
-                  }}
-                />
-                <PathField
-                  label="Word archive folder"
-                  description="A copy of each Word report is kept here. The default is a local folder."
-                  value={archiveFolder}
-                  onChange={setArchiveFolder}
-                  disabled={busy || defaultsLoading}
-                />
-                <div className="publication-destination-status" role="status">
-                  {defaultsLoading ? "Looking for publication folders…" : destinationMessage}
-                  {destinationError && <p className="form-error">{destinationError}</p>}
-                </div>
-              </div>
-            ) : publishStep === "generate" ? (
-              <div className="publish-fields publication-card">
-                <div className="publish-action">
+              {publishStep === "folders" ? (
+                <div className="publish-fields publication-card">
                   <header className="publication-heading">
-                    <h2>Publish the current report</h2>
-                    <p>Share the PDF for {shiftName(preview?.shift ?? shift)} and archive its Word copy.</p>
+                    <h2>Publication destinations</h2>
+                    <p>Choose where PDFs are shared and where Word copies are archived.</p>
                   </header>
-                  <button className="button primary" disabled={busy || !snapshotReady || !destinationsReady}
-                    onClick={() => void run("Generating and publishing…", (target) => api.generateAndPublish(target, reportsFolder, archiveFolder))}>
-                    <Send size={16} /> Generate &amp; publish
-                  </button>
+                  <PathField
+                    label="Shared Reports folder"
+                    description="Published PDFs are filed by year and month in this folder."
+                    value={reportsFolder}
+                    disabled={busy || defaultsLoading}
+                    onChange={(value) => {
+                      setReportsFolder(value);
+                      if (value.trim()) {
+                        setDestinationError("");
+                        setDestinationMessage("Using the selected Reports folder.");
+                      }
+                    }}
+                  />
+                  <PathField
+                    label="Word archive folder"
+                    description="A copy of each Word report is kept here. The default is a local folder."
+                    value={archiveFolder}
+                    onChange={setArchiveFolder}
+                    disabled={busy || defaultsLoading}
+                  />
+                  <div className="publication-destination-status" role="status">
+                    {defaultsLoading ? "Looking for publication folders…" : destinationMessage}
+                    {destinationError && <p className="form-error">{destinationError}</p>}
+                  </div>
                 </div>
-                {destinationHelp}
-                {!snapshotReady && !busy && (
-                  <div className="publication-notice">
-                    <p>Review the report preview before publishing.</p>
-                    <button type="button" className="button" onClick={() => {
-                      setTab("preview");
-                      document.getElementById("report-tab-preview")?.focus();
-                    }}>Open preview</button>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="publish-fields bulk-publish">
-                <div className="publication-card bulk-source-card">
-                  <div className="bulk-pick-row">
+              ) : publishStep === "generate" ? (
+                <div className="publish-fields publication-card">
+                  <div className="publish-action">
                     <header className="publication-heading">
-                      <h2>Publish Word reports in bulk</h2>
-                      <p>Choose dated Word files named <code>YYYYMMDDn.docx</code>, where <code>n</code> is the shift number. The original files stay in place.</p>
+                      <h2>Publish the current report</h2>
+                      <p>Share the PDF for {shiftName(preview?.shift ?? shift)} and archive its Word copy.</p>
                     </header>
-                  <button type="button" className="button" onClick={() => void chooseSources()} disabled={busy}>
-                    <FilePlus2 size={18} aria-hidden="true" />
-                    {selectedSources.length ? "Add files" : "Choose Word files"}
-                  </button>
-                  </div>
-                  {pickerError && <p className="form-error" role="alert">{pickerError}</p>}
-                  {selectedSources.length > 0 && (
-                    <>
-                      <div className="bulk-selection-heading">
-                        <h3>{selectedSources.length} selected</h3>
-                        <button type="button" className="text-button" onClick={() => setSelectedSources([])} disabled={busy}>Clear selection</button>
-                      </div>
-                      <ul className="selected-reports" aria-label="Selected Word reports" tabIndex={0}>
-                        {selectedSources.map((source) => (
-                          <li key={source}>
-                            <FileText size={18} aria-hidden="true" />
-                            <span title={source}>{fileName(source)}</span>
-                            <button type="button" className="icon-button" aria-label={`Remove ${fileName(source)}`} onClick={() => removeSource(source)} disabled={busy}>
-                              <X size={17} aria-hidden="true" />
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    </>
-                  )}
-                  <div className="bulk-submit-row">
-                    <button type="button" className="button primary" onClick={() => void publishSelected()} disabled={busy || !selectedSources.length || !destinationsReady}>
-                      <Send size={18} aria-hidden="true" />
-                      {selectedSources.length ? `Publish ${selectedSources.length} ${selectedSources.length === 1 ? "report" : "reports"}` : "Publish selected"}
+                    <button className="button primary" disabled={busy || !snapshotReady || !destinationsReady}
+                      onClick={() => void run("Generating and publishing…", (target) => api.generateAndPublish(target, reportsFolder, archiveFolder))}>
+                      <Send size={16} /> Generate &amp; publish
                     </button>
                   </div>
                   {destinationHelp}
+                  {!snapshotReady && !busy && (
+                    <div className="publication-notice">
+                      <p>Review the report preview before publishing.</p>
+                      <button type="button" className="button" onClick={() => {
+                        setTab("preview");
+                        document.getElementById("report-tab-preview")?.focus();
+                      }}>Open preview</button>
+                    </div>
+                  )}
                 </div>
-                {batchResults.length > 0 && (
-                  <PublicationResults results={batchResults} busy={busy} onRetry={(index) => void retryBatchResult(index)} />
-                )}
-              </div>
-            )}
+              ) : (
+                <div className="publish-fields bulk-publish">
+                  <div className="publication-card bulk-source-card">
+                    <div className="bulk-pick-row">
+                      <header className="publication-heading">
+                        <h2>Publish Word reports in bulk</h2>
+                        <p>Choose dated Word files named <code>YYYYMMDDn.docx</code>, where <code>n</code> is the shift number. The original files stay in place.</p>
+                      </header>
+                      <button type="button" className="button" onClick={() => void chooseSources()} disabled={busy}>
+                        <FilePlus2 size={18} aria-hidden="true" />
+                        {selectedSources.length ? "Add files" : "Choose Word files"}
+                      </button>
+                    </div>
+                    {pickerError && <p className="form-error" role="alert">{pickerError}</p>}
+                    {selectedSources.length > 0 && (
+                      <>
+                        <div className="bulk-selection-heading">
+                          <h3>{selectedSources.length} selected</h3>
+                          <button type="button" className="text-button" onClick={() => setSelectedSources([])} disabled={busy}>Clear selection</button>
+                        </div>
+                        <ul className="selected-reports" aria-label="Selected Word reports" tabIndex={0}>
+                          {selectedSources.map((source) => (
+                            <li key={source}>
+                              <FileText size={18} aria-hidden="true" />
+                              <span title={source}>{fileName(source)}</span>
+                              <button type="button" className="icon-button" aria-label={`Remove ${fileName(source)}`} onClick={() => removeSource(source)} disabled={busy}>
+                                <X size={17} aria-hidden="true" />
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    )}
+                    <div className="bulk-submit-row">
+                      <button type="button" className="button primary" onClick={() => void publishSelected()} disabled={busy || !selectedSources.length || !destinationsReady}>
+                        <Send size={18} aria-hidden="true" />
+                        {selectedSources.length ? `Publish ${selectedSources.length} ${selectedSources.length === 1 ? "report" : "reports"}` : "Publish selected"}
+                      </button>
+                    </div>
+                    {destinationHelp}
+                  </div>
+                  {batchResults.length > 0 && (
+                    <PublicationResults results={batchResults} busy={busy} onRetry={(index) => void retryBatchResult(index)} />
+                  )}
+                </div>
+              )}
             </div>
           </section>
         )}

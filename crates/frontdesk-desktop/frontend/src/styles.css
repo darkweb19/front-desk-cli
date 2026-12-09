@@ -731,8 +731,130 @@ p {
   background: var(--surface);
   align-self: start;
 }
-.report-actions > p,
-.publish-action p {
+.report-actions > p {
+  margin: 6px 0 17px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.path-input {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.path-input:focus-within {
+  outline: 3px solid var(--focus-ring, #218b74);
+  outline-offset: 2px;
+}
+.path-input input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  outline: 0;
+  font-weight: 400;
+}
+.path-input input:focus-visible {
+  outline: 0;
+}
+.button-stack {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 15px;
+}
+.jobs-list li {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px 3px;
+  border-bottom: 1px solid var(--line);
+}
+.plain-list .row-actions {
+  margin-top: -6px;
+}
+.template-list h3 {
+  margin-bottom: 5px;
+}
+.template-list p {
+  color: var(--muted);
+}
+.report-context {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 19px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.report-context strong {
+  color: var(--ink);
+}
+.tabs {
+  display: flex;
+  gap: 23px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.tabs button {
+  position: relative;
+  padding: 12px 1px;
+  border: 0;
+  color: var(--muted);
+  background: transparent;
+  font-size: 13px;
+  font-weight: 700;
+}
+.tabs button[aria-selected="true"] {
+  color: var(--ink);
+}
+.tabs button[aria-selected="true"]:after {
+  position: absolute;
+  content: "";
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 3px;
+  background: #56b99a;
+  border-radius: 3px 3px 0 0;
+}
+.report-body {
+  padding-top: 24px;
+}
+.report-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(230px, 300px);
+  gap: 28px;
+}
+.subheading {
+  margin-bottom: 15px;
+}
+.preview-text {
+  min-height: 290px;
+  max-height: 520px;
+  overflow: auto;
+  padding: 20px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--ink);
+  background: var(--surface);
+  font:
+    12px/1.7 "Avenir Next",
+    "Segoe UI",
+    sans-serif;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.report-actions {
+  padding: 19px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  align-self: start;
+}
+.report-actions > p {
   margin: 6px 0 17px;
   color: var(--muted);
   font-size: 12px;
@@ -1228,21 +1350,7 @@ dialog::backdrop {
   .report-context {
     flex-wrap: wrap;
   }
-  .publish-action {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-  .timeline-row {
-    grid-template-columns: 55px 16px minmax(0, 1fr);
-    gap: 6px;
-  }
-  .timeline-row .row-actions {
-    grid-column: 3;
-    margin-top: 0;
-  }
-  .quick-window .capture-form {
-    flex-wrap: wrap;
-  }
+
 }
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -1530,151 +1638,17 @@ dialog {
 .report-actions {
   max-width: 620px;
 }
-.publish-steps {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 16px;
-}
-.publish-steps button {
-  padding: 7px 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 700;
-}
-.publish-steps button[aria-selected="true"] {
-  color: var(--mint-dark);
-  background: var(--mint-soft);
-  border-color: var(--mint);
-}
-.publish-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
-}
-.destination-message,
 .muted-note {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.5;
-}
-.bulk-publish {
-  gap: 12px;
-}
-.bulk-pick-row,
-.bulk-submit-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-}
-.bulk-pick-row strong,
-.batch-outcomes h3 {
-  font-size: 13px;
-}
-.bulk-pick-row p {
-  margin-top: 4px;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
-.bulk-submit-row {
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-}
-.bulk-submit-row > span {
-  color: var(--muted);
-  font-size: 12px;
-}
-.selected-reports,
-.batch-outcomes ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  overflow: auto;
-}
-.selected-reports {
-  max-height: 136px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-}
-.selected-reports li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 38px;
-  padding: 2px 7px 2px 11px;
-  border-bottom: 1px solid var(--line);
-  font-size: 12px;
-}
-.selected-reports li:last-child {
-  border-bottom: 0;
-}
-.selected-reports li span,
-.batch-outcome strong {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.selected-reports .icon-button {
-  width: 28px;
-  height: 28px;
-}
-.batch-outcomes {
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-}
-.batch-outcomes h3 {
-  margin-bottom: 7px;
-}
-.batch-outcomes ul {
-  max-height: 230px;
-  border-top: 1px solid var(--line);
-}
-.batch-outcome {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 9px 3px;
-  border-bottom: 1px solid var(--line);
-}
-.batch-outcome > div {
-  min-width: 0;
-}
-.batch-outcome strong {
-  display: block;
-  font-size: 12px;
-}
-.batch-outcome p {
-  margin-top: 3px;
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-.batch-outcome small {
-  display: block;
-  margin-top: 3px;
-  color: var(--muted);
-  font-size: 10px;
-}
-.batch-outcome.failed p {
-  color: var(--danger);
 }
 @media (max-height: 620px) {
   .report-context {
     margin-bottom: 5px;
   }
   .subheading p,
-  .report-actions > p,
-  .publish-action p {
+  .report-actions > p {
     display: none;
   }
   .tabs {
@@ -1700,21 +1674,6 @@ dialog {
   }
   .button-stack {
     margin-top: 8px;
-  }
-  .publish-steps {
-    margin-bottom: 8px;
-  }
-  .publish-fields {
-    gap: 8px;
-  }
-  .selected-reports {
-    max-height: 92px;
-  }
-  .batch-outcomes ul {
-    max-height: 145px;
-  }
-  .publish-action {
-    padding-top: 0;
   }
   .operation-status {
     margin-top: 6px;
