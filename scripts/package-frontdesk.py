@@ -268,7 +268,8 @@ def verify_package(package, cli_path, desktop_path, version, work, check_pdf, re
     require_text(captured, "shift log", SAMPLE_ACTIVITY)
 
     if check_pdf:
-        capture([cli, "--generate-pdf", report_dir], cwd=work, env=env)
+        export_env = dict(env, FRONTDESK_SOFFICE=str(work / "missing-soffice"))
+        capture([cli, "--generate-pdf", report_dir], cwd=work, env=export_env)
         pdf = report_dir / f"{SAMPLE_REPORT}.pdf"
         require_text(pdf_text(pdf, work, env), "PDF", SAMPLE_ACTIVITY, SAMPLE_NOTE)
         verify_publication(cli, report, work, env)
@@ -418,7 +419,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", choices=TARGETS, help="Expected native target for this toolchain")
     parser.add_argument("--output-dir", type=Path, help="Defaults to dist in the Cargo target directory")
-    parser.add_argument("--check-pdf", action="store_true", help="Verify PDF export and publishing with LibreOffice")
+    parser.add_argument("--check-pdf", action="store_true", help="Verify built-in PDF export and publishing with LibreOffice")
     args = parser.parse_args()
     try:
         package(args)
