@@ -571,22 +571,28 @@ export function Reports({
               </label>
             </div>
             {jobsError && (
-              <div className="operation-status has-error" role="alert">
+              <div className="publication-notice publication-jobs-error" role="alert">
                 <p>Could not load publication jobs. {jobsError}</p>
-                <button className="button small" onClick={() => void refreshJobs(shift)}>Reload jobs</button>
+                <button className="button" onClick={() => void refreshJobs(shift)}>Reload jobs</button>
               </div>
             )}
             {filteredJobs.length ? (
               <PaginatedList items={filteredJobs} label="Publication job" listClassName="jobs-list"
-                renderItem={(job) => (<li key={job.id}>
-                    <div><strong title={job.fileName}>{job.fileName}</strong><p>Job #{job.id} <span className="job-stage">{job.stage}</span></p></div>
-                    {job.canRetry && <button className="button small" disabled={busy}
+                renderItem={(job) => (<li key={job.id} className="publication-job-row">
+                    <div className="publication-job-content">
+                      <strong>{job.fileName}</strong>
+                      <p><span className="job-stage">{job.stage}</span> <span>Job #{job.id}</span></p>
+                    </div>
+                    {job.canRetry && <button className="button" aria-label={`Retry ${job.fileName}`} disabled={busy}
                       onClick={() => void run("Retrying publication…", (target) => api.retryJob(target, job.id))}>
-                      <RotateCw size={15} /> Retry
+                      <RotateCw size={16} aria-hidden="true" /> Retry
                     </button>}
                   </li>)} />
             ) : jobsLoading ? <p role="status">Loading publication jobs…</p>
-              : !jobsError && <div className="empty-state compact"><h3>No publication jobs</h3><p>Jobs appear here when a report is published.</p></div>}
+              : !jobsError && <div className="empty-state compact">
+                <h3>{jobFilter === "all" ? "No publication jobs" : "No matching jobs"}</h3>
+                <p>{jobFilter === "all" ? "Jobs appear here after you submit a report." : "Change the filter to see other jobs."}</p>
+              </div>}
           </section>
         )}
       </div>

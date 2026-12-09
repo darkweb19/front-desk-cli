@@ -186,6 +186,44 @@
   white-space: pre-wrap;
 }
 
+.jobs-pane .section-heading p,
+.jobs-pane .filter-inline select,
+.jobs-pane .publication-job-row p {
+  font-size: 0.9375rem;
+}
+
+.jobs-pane .publication-jobs-error {
+  margin-bottom: 12px;
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.jobs-pane .publication-job-row {
+  flex-wrap: wrap;
+  padding: 14px;
+}
+
+.publication-job-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.jobs-pane .publication-job-content strong {
+  font-size: 1rem;
+}
+
+.publication-job-row p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+}
+
+.publication-job-row .job-stage {
+  margin: 0;
+  border-radius: 99px;
+}
+
 .publication-card .publication-heading p {
   display: block;
   margin: 4px 0 0;
