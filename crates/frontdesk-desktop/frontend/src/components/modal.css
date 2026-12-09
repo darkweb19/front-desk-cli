@@ -1,0 +1,19 @@
+/* showModal is not available in every supported macOS WebView. */
+.modal-fallback-backdrop:not([hidden]) {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  background: rgb(13 22 29 / 58%);
+}
+
+dialog[data-modal-fallback][open] {
+  position: fixed;
+  z-index: 1001;
+  inset: 0;
+  display: block;
+  margin: auto;
+}
+
+dialog.fixed-actions-dialog[data-modal-fallback][open] {
+  display: flex;
+}
