@@ -12,6 +12,7 @@ dialog[data-modal-fallback][open] {
   inset: 0;
   display: block;
   margin: auto;
+  max-width: calc((100vw - 24px) / var(--frontdesk-ui-scale, 1));
 }
 
 dialog.fixed-actions-dialog[data-modal-fallback][open] {
