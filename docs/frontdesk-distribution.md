@@ -14,7 +14,7 @@ About looks up the release title for the installed build's exact commit, rather 
 
 The Linux installer adds FrontDesk to the application menu. On macOS, drag `FrontDesk.app` from the disk image to Applications. On Windows, run the NSIS installer. Portable packages include the desktop app and `frontdesk-cli`; Linux and macOS use `./frontdesk-cli --help`, and Windows uses `frontdesk-cli.exe --help` in PowerShell. The macOS portable package contains the actual Tauri `.app` bundle.
 
-The desktop app needs a supported graphical session. Linux needs WebKitGTK 4.1, GTK, and the desktop libraries required by Tauri. The `.deb` declares its runtime dependencies. PDF export and publishing need LibreOffice; set `FRONTDESK_SOFFICE` to an executable path to override discovery.
+The desktop app needs a supported graphical session. Linux needs WebKitGTK 4.1, GTK, and the desktop libraries required by Tauri. The `.deb` declares its runtime dependencies. PDF preview and export use the built-in renderer. Publishing uses LibreOffice. Set `FRONTDESK_SOFFICE` to an executable path to override discovery for publication.
 
 ## Verify and update a package
 
@@ -44,7 +44,7 @@ Run the packager from the repository root on a supported native target:
 python3 scripts/package-frontdesk.py --check-pdf
 ```
 
-On Windows, use `python scripts/package-frontdesk.py --check-pdf`. The script builds the Tauri installer for the host platform (`.deb`, `.dmg`, or NSIS), builds the Rust CLI, and creates a portable archive. It verifies the archive's version and file manifest, runs the extracted CLI through Word generation, and checks the generated document. `--check-pdf` also verifies PDF export, publication, and the Word archive using LibreOffice. The PDF text check uses Swift and PDFKit on macOS or Poppler's `pdftotext` on Linux and Windows.
+On Windows, use `python scripts/package-frontdesk.py --check-pdf`. The script builds the Tauri installer for the host platform (`.deb`, `.dmg`, or NSIS), builds the Rust CLI, and creates a portable archive. It verifies the archive's version and file manifest, runs the extracted CLI through Word generation, and checks the generated document. `--check-pdf` also verifies built-in PDF export, LibreOffice publication, and the Word archive. The PDF text check uses Swift and PDFKit on macOS or Poppler's `pdftotext` on Linux and Windows.
 
 The archives, native installers, and checksum files go to `target/dist`. Use `--output-dir` to choose another directory. The packaging command accepts `--target` only when it matches the current native Rust toolchain; run the workflow's target matrix to build all supported CPU architectures. Local builds report their revision as `unknown` by default. To embed a revision, set `FRONTDESK_BUILD_REVISION` to the full lowercase SHA of the checked-out commit; the packager requires a clean checkout and verifies the embedded value using `frontdesk-desktop --build-revision`.
 

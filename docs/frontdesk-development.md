@@ -70,7 +70,7 @@ A successful import of a nonempty directory snapshot is recorded against its can
 
 In the desktop Shift Log, open the report date and shift code, then select **Reports**. The Reports window previews the saved activities and handover notes for that shift. Export Word or PDF to an existing folder. Select **Refresh** to include changes saved after you opened the report.
 
-In the **Publish** tab, enter the daily reports root and archive folder, then use **Generate & publish**. To publish an existing Word report, enter its file path and use **Publish Word**. Review saved jobs in the **Jobs** tab and use **Retry** after correcting a failed job's error. The desktop and CLI share the same job history.
+In the **Publish** tab, enter the daily reports root and archive folder in **Destinations**. Use **Current report → Generate & publish** for the selected shift or **Bulk Word** to pick existing `.docx` files. Review saved jobs in the **Jobs** tab and use **Retry** after correcting a failed job's error. The desktop and CLI share the same job history.
 
 The Rust CLI provides the same operations. Select the shift, preview its saved data, then export to an existing directory.
 
@@ -81,7 +81,7 @@ cargo run --locked -p frontdesk-cli -- --generate /path/to/exports
 cargo run --locked -p frontdesk-cli -- --generate-pdf /path/to/exports
 ```
 
-Word export uses the tracked template and allows at most 24 activities. Generation retains the saved shift. The preview includes saved activities, handover notes and the current Toronto observation when available. The same observation is used for the generated document. PDF export and publication require LibreOffice. Set `FRONTDESK_SOFFICE` to the executable path to override discovery.
+Word export uses the tracked template and allows at most 24 activities. Generation retains the saved shift. The preview includes saved activities, handover notes and the current Toronto observation when available. FrontDesk renders the populated template in-process for PDF preview and export. Publication uses LibreOffice. Set `FRONTDESK_SOFFICE` to the executable path to override discovery for publication.
 
 Use an existing daily reports root and an archive path. The publisher creates the year and month folders under the reports root. It publishes validated PDFs and archives Word copies without replacing existing files.
 

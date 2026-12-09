@@ -57,7 +57,7 @@ See the [distribution guide](docs/frontdesk-distribution.md) for upgrades and in
 
 Portable packages contain the desktop app and the `frontdesk-cli` Rust command-line tool. Linux uses a `.tar.gz`. macOS and Windows use `.zip`. The macOS archive includes the actual `FrontDesk.app` bundle. Run `./frontdesk-cli --help` on Linux and macOS or `.\frontdesk-cli.exe --help` in PowerShell on Windows.
 
-LibreOffice is required for PDF preview, PDF export, and publication. The text preview and Word export are available without it.
+PDF preview and export are built into FrontDesk. Install LibreOffice Writer to publish reports.
 
 ## Update an installed copy
 
@@ -75,7 +75,7 @@ From the command line, use `frontdesk-cli --export-backup FrontDesk.frontdesk-ba
 
 ## Use the desktop app
 
-FrontDesk follows today's date in the America/Toronto timezone with shift code `2` by default. Use **Change shift** to open another report date and a one-digit shift code from `0` to `9`. A manually selected shift persists across restarts and midnight. Choose **Today** in the same dialog to resume following the current Toronto date. A saved or edited activity remains bound to the shift shown when you started the action.
+The first full desktop launch opens the Activity Log for today's date in the America/Toronto timezone, with shift code `2`. Use **Change shift** to open another report date and a one-digit shift code from `0` to `9`. A manually selected shift persists across later restarts and midnight. Choose **Today** in the same dialog to resume following the current Toronto date. A saved or edited activity remains bound to the shift shown when you started the action.
 
 When the window is narrow, hover over a sidebar icon to see its name and keyboard shortcut. Press Tab and choose **Skip to workspace** to move past the navigation. In a short window, use **Add activity** and **Timeline** to switch between capture and saved records.
 
@@ -99,11 +99,11 @@ In PowerShell on Windows, run `.\frontdesk-desktop.exe --quick-capture` from the
 
 The Handover page keeps separate notes for the selected shift. Templates store reusable activity text that you can fill into a new activity. History searches activity and note text by date range, shift code, and publication status. Selecting a result shows the shift's records and publication jobs.
 
-Choose **Preview report** in the Activity log or open **Reports** to see the PDF for the selected shift. It includes saved activities, handover notes, and Toronto weather. Use the page arrows and **Fit page** or **Fit width** to review the layout. **Export PDF** saves the same file shown in the preview. **Read text** opens the report summary, which also appears if LibreOffice is unavailable.
+Choose **Preview report** in the Activity log or open **Reports** to see the PDF for the selected shift. It includes saved activities, handover notes, and Toronto weather. Scroll through the pages or use the page arrows to jump between them. **Fit page** and **Fit width** adjust the view. **Export PDF** saves the same file shown in the preview. **Read text** opens the report summary.
 
 Save drafts before previewing. Reopening **Reports** reuses the prepared PDF when the saved activities and handover notes are unchanged. Use **Refresh preview** to rebuild it while Reports is open. Each report supports up to 24 activities. If the weather service is unavailable, the report uses “Weather unavailable.”
 
-Publishing looks for the synced Dropbox folder `Family Room/Security Reports/Daily Reports`. For a December 2026 report it creates or reuses `2026 Shift Reports/SHIFT REPORT - DECEMBER 2026`. Choose the Daily Reports folder manually if discovery cannot identify it. To publish several saved Word reports, select the files together. Each PDF is routed by its report filename, and Word originals are preserved. A failed file can be retried independently. PDF export and publication require LibreOffice.
+Publishing looks for the synced Dropbox folder `Family Room/Security Reports/Daily Reports`. For a December 2026 report it creates or reuses `2026 Shift Reports/SHIFT REPORT - DECEMBER 2026`. If discovery cannot find it, choose the Daily Reports folder in **Publish → Destinations**. To publish saved Word reports, choose files in **Bulk Word**. Each PDF is routed by its report filename, and Word originals stay in place. **Publication results** shows each file’s status and lets you retry jobs individually. Publishing uses LibreOffice Writer.
 
 Word files use `YYYYMMDD<code>.docx`. A report for August 15, 2026, shift 2 is `202608152.docx`. PDF files use the same basename with a `.pdf` extension. Exports keep the selected shift and saved activities and notes. Word and PDF exports refuse to replace existing files. Publication places PDFs in year and month folders and archives a Word copy under `YYYYMM`, preserving existing files.
 
