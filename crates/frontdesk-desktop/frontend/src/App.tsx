@@ -32,6 +32,15 @@ import { Backup } from "./components/Backup";
 
 const UI_SCALE_STORAGE_KEY = "frontdesk.fontScale";
 const UI_SCALE_STEPS = [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4];
+const DESKTOP_STARTED_KEY = "frontdesk.desktopStarted";
+
+function isFirstDesktopLaunch() {
+  try {
+    return !window.localStorage.getItem(DESKTOP_STARTED_KEY);
+  } catch {
+    return false;
+  }
+}
 
 function readUiScale() {
   try {
@@ -124,6 +133,7 @@ export default function App() {
   const [historyVisited, setHistoryVisited] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
+  const startOnToday = useRef(false);
   const probePending = useRef(false);
   const probeVersion = useRef(0);
   const invalidateProbe = () => {
@@ -221,8 +231,17 @@ export default function App() {
     setStatus("Loading shift…");
     try {
       await flushDraft();
-      const result = await api.loadShift(shift);
+      const firstLaunch = !shift && startOnToday.current;
+      const result = firstLaunch ? await api.followToday() : await api.loadShift(shift);
       applyView(result, true);
+      if (firstLaunch) {
+        startOnToday.current = false;
+        try {
+          window.localStorage.setItem(DESKTOP_STARTED_KEY, "1");
+        } catch {
+          // The current launch is still initialized.
+        }
+      }
       setStatus("Shift loaded.");
     } catch (err) {
       setReady(false);
@@ -270,15 +289,18 @@ export default function App() {
     void api
       .info()
       .then((result) => {
-        if (active) setInfo(result);
+        if (!active) return;
+        setInfo(result);
+        startOnToday.current = !result.quickCapture && isFirstDesktopLaunch();
+        void load();
       })
       .catch((err) => {
         if (active) {
           setInfo({ version: "", buildRevision: null, quickCapture: false });
           setError(errorText(err));
+          void load();
         }
       });
-    void load();
     return () => {
       active = false;
     };
