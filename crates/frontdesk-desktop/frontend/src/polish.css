@@ -96,6 +96,24 @@ h2 { letter-spacing: -0.015em; }
 
 .calendar-icon { border-radius: 10px; }
 .current-shift strong { letter-spacing: -0.01em; }
+.compact-shift-icon { display: none; }
+
+@media (max-width: 540px) {
+  .topbar .change-shift-button {
+    min-width: 34px;
+    padding-inline: 6px;
+  }
+
+  .change-shift-button span,
+  .change-shift-button .shift-chevron { display: none; }
+
+  .change-shift-button .compact-shift-icon { display: block; }
+
+  .topbar .current-shift strong {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
 
 .button {
   border-radius: var(--radius-control);

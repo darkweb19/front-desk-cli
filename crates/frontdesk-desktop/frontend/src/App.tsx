@@ -685,13 +685,15 @@ export default function App() {
             </div>
             <div>
               <span>Selected shift</span>
-              <strong>{view?.label || "Loading shift…"}</strong>
+              <strong title={view?.label}>{view?.label || "Loading shift…"}</strong>
             </div>
           </div>
           <button
             type="button"
             className="button small change-shift-button"
+            aria-label="Change shift"
             aria-haspopup="dialog"
+            title="Change shift"
             onClick={() => {
               setDate(view?.shift.date ?? "");
               setCode(view ? String(view.shift.code) : "");
@@ -699,7 +701,9 @@ export default function App() {
               setShiftPickerOpen(true);
             }}
           >
-            Change shift <ChevronDown size={15} aria-hidden="true" />
+            <span>Change shift</span>
+            <CalendarDays className="compact-shift-icon" size={17} aria-hidden="true" />
+            <ChevronDown className="shift-chevron" size={15} aria-hidden="true" />
           </button>
           <button
             type="button"

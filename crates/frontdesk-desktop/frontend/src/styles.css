@@ -2179,16 +2179,10 @@ dialog {
   }
 }
 
-/* The UI uses deliberately compact pixel tokens. Scale the document as a
-   whole so keyboard text-size changes include those tokens and preserve their
-   relationships. The inverse root dimensions keep the native window fitted,
-   like platform browser zoom, instead of clipping the footer at larger sizes. */
+/* Scale the app inside the native viewport so keyboard text-size changes
+   include both the typography and the control sizes. */
 :root {
   --frontdesk-ui-scale: 1;
-}
-#root {
-  width: calc(100% / var(--frontdesk-ui-scale));
-  height: calc(100% / var(--frontdesk-ui-scale));
 }
 .app-shell,
 .quick-window {
