@@ -20,7 +20,7 @@
   padding: 4px 9px;
   border-bottom: 1px solid var(--line);
   color: var(--muted);
-  font-size: 12px;
+  font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
 }
 .pdf-stage {
@@ -30,8 +30,6 @@
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable both-edges;
-  scroll-snap-type: y proximity;
-  scroll-padding-block: 10px;
   padding: clamp(8px, 2vw, 20px);
   background: var(--surface-soft);
 }
@@ -57,8 +55,6 @@
   overflow: hidden;
   background: white;
   box-shadow: 0 2px 12px #102f402b;
-  scroll-margin-block: 12px;
-  scroll-snap-align: start;
   contain: layout paint;
 }
 .pdf-canvas-host {

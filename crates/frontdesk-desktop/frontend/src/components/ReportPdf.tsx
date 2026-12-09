@@ -35,10 +35,12 @@ function PageCanvas({
   const [page, setPage] = useState<PDFPageProxy | null>(null);
   const [rendered, setRendered] = useState(false);
   const canvasHost = useRef<HTMLDivElement>(null);
+  const renderedViewport = useRef<ReturnType<PDFPageProxy["getViewport"]> | null>(null);
 
   useEffect(() => {
     setPage(null);
     setRendered(false);
+    renderedViewport.current = null;
   }, [pdf, pageNumber]);
 
   useEffect(() => {
@@ -69,7 +71,7 @@ function PageCanvas({
 
   useEffect(() => {
     const output = canvasHost.current;
-    if (!page || !viewport || !output || !isNearViewport) return;
+    if (!page || !viewport || !output || !isNearViewport || renderedViewport.current === viewport) return;
     const renderPage = page;
     const renderViewport = viewport;
     const renderOutput = output;
@@ -94,6 +96,7 @@ function PageCanvas({
         await task.promise;
         if (cancelled) return;
         renderOutput.replaceChildren(canvas);
+        renderedViewport.current = renderViewport;
         setRendered(true);
         onRendered(pageNumber);
       } catch {
@@ -250,13 +253,7 @@ export default function ReportPdf({
       `[data-page-number="${pageNumber}"]`,
     );
     if (!viewport || !pageElement) return;
-    const target =
-      viewport.scrollTop +
-      pageElement.getBoundingClientRect().top -
-      viewport.getBoundingClientRect().top -
-      viewport.clientTop -
-      12;
-    viewport.scrollTo({ top: Math.max(0, target), behavior });
+    viewport.scrollTo({ top: Math.max(0, pageElement.offsetTop - 12), behavior });
   }
 
   function goToPage(next: number) {
