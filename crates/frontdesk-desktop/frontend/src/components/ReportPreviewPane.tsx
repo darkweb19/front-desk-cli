@@ -55,12 +55,15 @@ export function ReportPreviewPane({
           </p>
         </div>
       )}
-      {showText || !canShowPdf ? (
+      {canShowPdf && (
+        <div className="report-pdf-viewer" hidden={showText}>
+          <Suspense fallback={<PreviewLoading />}>
+            <ReportPdf preview={preview} onError={showFallback} />
+          </Suspense>
+        </div>
+      )}
+      {(showText || !canShowPdf) && (
         <pre className="preview-text" aria-label="Report text" tabIndex={0}>{preview.text}</pre>
-      ) : (
-        <Suspense fallback={<PreviewLoading />}>
-          <ReportPdf preview={preview} onError={showFallback} />
-        </Suspense>
       )}
     </section>
   );
