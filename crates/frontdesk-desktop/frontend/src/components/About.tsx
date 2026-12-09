@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, errorText, type InstalledRelease, type UpdateCheck } from "../api";
 import { Modal } from "./Modal";
+import "./about.css";
 
 interface AboutProps {
   version: string;
@@ -85,9 +86,9 @@ export function About({ version, revision, hasUnsavedWork, onClose }: AboutProps
   const identityTag = release?.tag || (revision ? `build ${revision.slice(0, 8)}` : "local build");
 
   return (
-    <Modal className="fixed-actions-dialog about-dialog" title="About FrontDesk" onClose={() => { if (!working) onClose(); }}>
-      <div className="modal-form fixed-actions-form about-form">
-        <div className="modal-fields">
+    <Modal className="about-dialog" title="About FrontDesk" onClose={() => { if (!working) onClose(); }}>
+      <div className="modal-form about-form">
+        <div className="about-content">
           <section className="about-identity" aria-labelledby="about-identity-heading">
             <span className="brand-mark about-mark" aria-hidden="true">
               <span />
@@ -126,10 +127,10 @@ export function About({ version, revision, hasUnsavedWork, onClose }: AboutProps
           </section>
         </div>
         <div className="modal-actions">
+          <button type="button" className="button" disabled={working} onClick={onClose}>Close</button>
           {check?.status === "available" ?
             <button type="button" className="button primary" disabled={working || hasUnsavedWork} onClick={() => void install()}>{working ? "Preparing installer…" : "Download and open installer"}</button> :
             <button type="button" className="button primary" disabled={working} onClick={() => void checkForUpdates()}>{working ? "Checking…" : "Check for updates"}</button>}
-          <button type="button" className="button" disabled={working} onClick={onClose}>Close</button>
         </div>
       </div>
     </Modal>

@@ -1,0 +1,99 @@
+/* Let the dialog size itself from its contents. A flex child with a zero basis
+   inside an auto-height dialog can collapse in macOS WebKit. The dialog itself
+   scrolls on short screens, so neither its information nor actions disappear. */
+dialog.about-dialog[open] {
+  display: block;
+  width: min(520px, calc(100vw - 32px));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.about-dialog .about-form {
+  display: block;
+  padding: 20px 22px 22px;
+}
+
+.about-content {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.about-dialog .about-identity {
+  flex-direction: column;
+  gap: 10px;
+  padding: 3px 8px 0;
+  border: 0;
+  background: transparent;
+  text-align: center;
+}
+
+.about-dialog .about-mark {
+  width: 54px;
+  height: 54px;
+  flex-basis: 54px;
+  justify-content: center;
+  gap: 4px;
+  padding: 13px;
+  border-radius: 15px;
+  box-shadow: 0 5px 12px rgb(27 85 72 / 15%);
+}
+
+.about-dialog .about-mark span { width: 6px; }
+.about-dialog .about-mark span:nth-child(1) { height: 13px; }
+.about-dialog .about-mark span:nth-child(2) { height: 25px; }
+.about-dialog .about-mark span:nth-child(3) { height: 18px; }
+
+.about-dialog .about-eyebrow {
+  margin-bottom: 3px;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+
+.about-dialog .about-identity-copy h3 {
+  font-size: 18px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.about-dialog .about-tag {
+  margin-top: 5px;
+  line-height: 1.45;
+}
+
+.about-dialog .about-details {
+  display: block;
+  padding: 2px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface-soft);
+}
+
+.about-dialog .about-details > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 14px;
+  padding: 10px 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.about-dialog .about-details > div + div { border-top: 1px solid var(--line); }
+.about-dialog .about-details dd { margin: 0; text-align: right; }
+
+.about-dialog .about-updates {
+  gap: 10px;
+  padding: 15px;
+}
+
+.about-dialog .modal-actions {
+  flex-wrap: wrap-reverse;
+  margin-top: 20px;
+}
+
+@media (max-height: 620px) {
+  .about-dialog .about-form { padding: 14px; }
+  .about-content { gap: 12px; }
+  .about-dialog .modal-actions { margin-top: 14px; }
+}
