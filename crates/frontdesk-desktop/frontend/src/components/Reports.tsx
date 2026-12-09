@@ -23,6 +23,12 @@ const reportTabs = [
   { id: "jobs", label: "Jobs" },
 ] as const;
 type ReportTab = (typeof reportTabs)[number]["id"];
+const publishTabs = [
+  { id: "folders", label: "Destinations" },
+  { id: "generate", label: "Current report" },
+  { id: "existing", label: "Bulk Word" },
+] as const;
+type PublishTab = (typeof publishTabs)[number]["id"];
 type PreviewRequest = "reopen" | "retry" | "refresh";
 type BatchResult = BatchPublicationResult & {
   state: "pending" | "published" | "failed";
@@ -31,6 +37,24 @@ type BatchResult = BatchPublicationResult & {
 function fileName(path: string): string {
   const parts = path.split(/[\\/]/).filter(Boolean);
   return parts[parts.length - 1] ?? path;
+}
+
+function navigateTabs<T extends string>(
+  event: KeyboardEvent<HTMLButtonElement>,
+  tabs: readonly { id: T }[],
+  index: number,
+  select: (id: T) => void,
+) {
+  const last = tabs.length - 1;
+  const next = event.key === "Home" ? 0
+    : event.key === "End" ? last
+    : event.key === "ArrowRight" ? (index + 1) % tabs.length
+    : event.key === "ArrowLeft" ? (index + last) % tabs.length
+    : undefined;
+  if (next === undefined) return;
+  event.preventDefault();
+  select(tabs[next].id);
+  event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>("[role=tab]")[next]?.focus();
 }
 
 export function Reports({
@@ -43,7 +67,7 @@ export function Reports({
   revision?: number;
 }) {
   const [tab, setTab] = useState<ReportTab>("preview");
-  const [publishStep, setPublishStep] = useState<"folders" | "generate" | "existing">("folders");
+  const [publishStep, setPublishStep] = useState<PublishTab>("folders");
   const [loadedPreview, setLoadedPreview] = useState<{ report: ReportPreview; revision: number } | null>(null);
   const preview = loadedPreview?.revision === revision && sameShift(loadedPreview.report.shift, shift)
     ? loadedPreview.report
@@ -349,20 +373,6 @@ export function Reports({
   const snapshotReady = Boolean(
     preview && sameShift(preview.shift, shift) && preview.canGenerate,
   );
-  function navigateTabs(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    const last = reportTabs.length - 1;
-    const next = event.key === "Home" ? 0
-      : event.key === "End" ? last
-      : event.key === "ArrowRight" ? (index + 1) % reportTabs.length
-      : event.key === "ArrowLeft" ? (index + last) % reportTabs.length
-      : undefined;
-    if (next === undefined) return;
-    event.preventDefault();
-    const { id } = reportTabs[next];
-    setTab(id);
-    document.getElementById(`report-tab-${id}`)?.focus();
-  }
-
   const filteredJobs = jobs.filter(
     (job) =>
       jobFilter === "all" ||
@@ -395,7 +405,7 @@ export function Reports({
             aria-controls="report-tab-panel"
             tabIndex={tab === id ? 0 : -1}
             onClick={() => setTab(id)}
-            onKeyDown={(event) => navigateTabs(event, index)}
+            onKeyDown={(event) => navigateTabs(event, reportTabs, index, setTab)}
           >
             {label}
           </button>
@@ -434,10 +444,23 @@ export function Reports({
         {tab === "publish" && (
           <section className="publish-form">
             <div className="publish-steps" role="tablist" aria-label="Publish sections">
-              <button role="tab" aria-selected={publishStep === "folders"} onClick={() => setPublishStep("folders")}>Folders</button>
-              <button role="tab" aria-selected={publishStep === "generate"} onClick={() => setPublishStep("generate")}>Generate</button>
-              <button role="tab" aria-selected={publishStep === "existing"} onClick={() => setPublishStep("existing")}>Bulk Word</button>
+              {publishTabs.map(({ id, label }, index) => (
+                <button
+                  key={id}
+                  id={`publish-tab-${id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={publishStep === id}
+                  aria-controls="publish-tab-panel"
+                  tabIndex={publishStep === id ? 0 : -1}
+                  onClick={() => setPublishStep(id)}
+                  onKeyDown={(event) => navigateTabs(event, publishTabs, index, setPublishStep)}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
+            <div id="publish-tab-panel" role="tabpanel" aria-labelledby={`publish-tab-${publishStep}`}>
             {publishStep === "folders" ? (
               <div className="publish-fields">
                 {destinationMessage && <p className="destination-message">{destinationMessage}</p>}
@@ -503,7 +526,7 @@ export function Reports({
                     <Send size={16} /> Publish selected
                   </button>
                 </div>
-                {(!reportsFolder.trim() || !archiveFolder.trim()) && <p className="form-error">Choose both destination folders in the Folders section.</p>}
+                {(!reportsFolder.trim() || !archiveFolder.trim()) && <p className="form-error">Choose both folders in Destinations.</p>}
                 {batchResults.length > 0 && (
                   <section className="batch-outcomes" aria-label="Per-file publication outcomes">
                     <h3>Publication results</h3>
@@ -527,6 +550,7 @@ export function Reports({
                 )}
               </div>
             )}
+            </div>
           </section>
         )}
         {tab === "jobs" && (
