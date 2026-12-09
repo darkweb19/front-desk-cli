@@ -1,5 +1,5 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import { FileDown, FilePlus2, RefreshCw, RotateCw, Send, X } from "lucide-react";
+import { FileDown, FilePlus2, FileText, RefreshCw, RotateCw, Send, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
   api,
@@ -275,7 +275,7 @@ export function Reports({
   }
 
   async function publishSelected() {
-    if (!selectedSources.length) return;
+    if (pendingWork.current || !selectedSources.length || !destinationsReady) return;
     const sources = [...selectedSources];
     const reports = reportsFolder.trim();
     const archive = archiveFolder.trim();
@@ -301,6 +301,8 @@ export function Reports({
         })),
       );
       const published = results.filter((result) => result.success).length;
+      const submitted = new Set(results.filter((result) => result.success || result.jobId !== null).map((result) => result.source));
+      setSelectedSources((current) => current.filter((source) => !submitted.has(source)));
       setStatus(
         `Finished publishing: ${published} of ${results.length} report${results.length === 1 ? "" : "s"} completed.`,
       );
@@ -514,37 +516,45 @@ export function Reports({
               </div>
             ) : (
               <div className="publish-fields bulk-publish">
-                <div className="bulk-pick-row">
-                  <div>
-                    <strong>Publish dated Word reports</strong>
-                    <p>Select one or more <code>YYYYMMDDn.docx</code> files. They publish in parallel; originals stay in place.</p>
-                  </div>
+                <div className="publication-card bulk-source-card">
+                  <div className="bulk-pick-row">
+                    <header className="publication-heading">
+                      <h2>Publish Word reports in bulk</h2>
+                      <p>Choose dated Word files named <code>YYYYMMDDn.docx</code>, where <code>n</code> is the shift number. The original files stay in place.</p>
+                    </header>
                   <button type="button" className="button" onClick={() => void chooseSources()} disabled={busy}>
-                    <FilePlus2 size={16} /> Choose files
+                    <FilePlus2 size={18} aria-hidden="true" />
+                    {selectedSources.length ? "Add files" : "Choose Word files"}
                   </button>
+                  </div>
+                  {pickerError && <p className="form-error" role="alert">{pickerError}</p>}
+                  {selectedSources.length > 0 && (
+                    <>
+                      <div className="bulk-selection-heading">
+                        <h3>{selectedSources.length} selected</h3>
+                        <button type="button" className="text-button" onClick={() => setSelectedSources([])} disabled={busy}>Clear selection</button>
+                      </div>
+                      <ul className="selected-reports" aria-label="Selected Word reports" tabIndex={0}>
+                        {selectedSources.map((source) => (
+                          <li key={source}>
+                            <FileText size={18} aria-hidden="true" />
+                            <span title={source}>{fileName(source)}</span>
+                            <button type="button" className="icon-button" aria-label={`Remove ${fileName(source)}`} onClick={() => removeSource(source)} disabled={busy}>
+                              <X size={17} aria-hidden="true" />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                  <div className="bulk-submit-row">
+                    <button type="button" className="button primary" onClick={() => void publishSelected()} disabled={busy || !selectedSources.length || !destinationsReady}>
+                      <Send size={18} aria-hidden="true" />
+                      {selectedSources.length ? `Publish ${selectedSources.length} ${selectedSources.length === 1 ? "report" : "reports"}` : "Publish selected"}
+                    </button>
+                  </div>
+                  {destinationHelp}
                 </div>
-                {pickerError && <p className="form-error" role="alert">{pickerError}</p>}
-                {selectedSources.length ? (
-                  <ul className="selected-reports" aria-label="Selected Word reports">
-                    {selectedSources.map((source) => (
-                      <li key={source}>
-                        <span title={source}>{fileName(source)}</span>
-                        <button type="button" className="icon-button" aria-label={`Remove ${fileName(source)}`} onClick={() => removeSource(source)} disabled={busy}>
-                          <X size={16} />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="muted-note">No Word reports selected.</p>
-                )}
-                <div className="bulk-submit-row">
-                  <span>{selectedSources.length} selected</span>
-                  <button className="button primary" onClick={() => void publishSelected()} disabled={busy || !selectedSources.length || !destinationsReady}>
-                    <Send size={16} /> Publish selected
-                  </button>
-                </div>
-                {destinationHelp}
                 {batchResults.length > 0 && (
                   <section className="batch-outcomes" aria-label="Per-file publication outcomes">
                     <h3>Publication results</h3>
