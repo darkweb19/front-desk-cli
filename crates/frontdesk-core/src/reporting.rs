@@ -1,12 +1,12 @@
-use std::fs::{self, File};
-use std::io::{self, Write};
+use std::fs::File;
+use std::io::{self, Cursor, Seek, Write};
 use std::path::{Path, PathBuf};
 
 use tempfile::NamedTempFile;
 use thiserror::Error;
 
 use crate::file_install::install_new_file;
-use crate::pdf::{LibreOffice, PdfError};
+use crate::pdf::{PdfError, render_word_pdf};
 use crate::publisher::ReportName;
 use crate::report::{ReportError, render_docx};
 use crate::weather;
@@ -119,13 +119,9 @@ impl ReportSnapshot {
     /// Render and validate a PDF while retaining its bytes for display or export.
     pub fn render_pdf(&self) -> Result<RenderedPdf, ExportError> {
         let name = self.report_name()?;
-        let work = tempfile::tempdir()?;
-        let word = work.path().join(name.word_basename());
-        self.write_word(&word)?;
-        let pdf_dir = work.path().join("pdf");
-        std::fs::create_dir(&pdf_dir)?;
-        let pdf = LibreOffice::discover()?.convert(&word, &pdf_dir)?;
-        let bytes = fs::read(pdf)?;
+        let mut word = Cursor::new(Vec::new());
+        self.render_word(&mut word)?;
+        let bytes = render_word_pdf(word.get_ref(), Path::new(&name.pdf_basename()))?;
         Ok(RenderedPdf { name, bytes })
     }
 
@@ -140,7 +136,7 @@ impl ReportSnapshot {
         Ok(())
     }
 
-    fn render_word(&self, writer: &mut File) -> Result<(), ReportError> {
+    fn render_word(&self, writer: impl Write + Seek) -> Result<(), ReportError> {
         render_docx(
             self.shift,
             &self.activities,
@@ -215,6 +211,47 @@ mod tests {
             .as_bytes(),
         );
         bytes
+    }
+
+    #[test]
+    fn full_report_renders_two_letter_pages_without_a_converter_process() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut log = ShiftLog::open(directory.path().join("frontdesk.sqlite3")).unwrap();
+        let shift = Shift::parse("2026-08-15", 2).unwrap();
+        for index in 1..=crate::report::MAX_ACTIVITIES {
+            let message = format!("Checked zone {index:02}");
+            log.record_at(shift, shift.parse_activity_time("10:30").unwrap(), &message)
+                .unwrap();
+        }
+        log.add_note(shift, "Handover résumé\nParcel expected")
+            .unwrap();
+        let snapshot = ReportSnapshot::load_with_weather(&mut log, shift, || {
+            "Light Snow / -1.2 °C".to_owned()
+        })
+        .unwrap();
+
+        let rendered = snapshot.render_pdf().unwrap();
+        let document = lopdf::Document::load_mem(rendered.bytes()).unwrap();
+        let pages = document.get_pages();
+        assert_eq!(pages.len(), 2);
+        for id in pages.values() {
+            let media_box = document
+                .get_dictionary(*id)
+                .unwrap()
+                .get(b"MediaBox")
+                .unwrap()
+                .as_array()
+                .unwrap();
+            assert_eq!(media_box[2].as_float().unwrap(), 612.0);
+            assert_eq!(media_box[3].as_float().unwrap(), 792.0);
+            let content = document.get_and_decode_page_content(*id).unwrap();
+            assert!(
+                content
+                    .operations
+                    .iter()
+                    .any(|operation| operation.operator == "BT")
+            );
+        }
     }
 
     #[test]

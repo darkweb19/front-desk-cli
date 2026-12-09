@@ -17,6 +17,7 @@ serde_json = "1"
 quick-xml = "0.41.0"
 zip = { version = "2.4.2", default-features = false, features = ["deflate"] }
 lopdf = { version = "0.38", default-features = false }
+docxide-pdf = { version = "0.23.0", default-features = false }
 url = "2.5.9"
 
 [target.'cfg(unix)'.dependencies]

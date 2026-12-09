@@ -1,4 +1,4 @@
-//! Isolated LibreOffice conversion and PDF validation.
+//! PDF rendering and validation, including isolated LibreOffice conversion.
 //!
 //! The caller provides a private, existing per-job output directory. The
 //! converter stages a copy of the Word document and a fresh LibreOffice
@@ -56,6 +56,16 @@ pub enum PdfError {
     ConversionFailed { status: String, diagnostics: String },
     #[error("invalid PDF at {path}: {reason}")]
     InvalidPdf { path: PathBuf, reason: String },
+    #[error("could not render the generated Word report as PDF: {0}")]
+    Render(#[from] docxide_pdf::Error),
+}
+
+/// Render the app's own validated DOCX template without spawning an office suite.
+pub(crate) fn render_word_pdf(word: &[u8], name: &Path) -> Result<Vec<u8>, PdfError> {
+    let options = docxide_pdf::ConvertOptions::new().compression(docxide_pdf::Compression::Fast);
+    let bytes = docxide_pdf::convert(word, &options)?.pdf;
+    validate_document(lopdf::Document::load_mem(&bytes), name)?;
+    Ok(bytes)
 }
 
 /// A LibreOffice executable selected for isolated Word-to-PDF conversion.
@@ -311,7 +321,14 @@ pub fn validate_pdf(path: &Path) -> Result<(), PdfError> {
         return invalid_pdf(path, "the file has no PDF end marker");
     }
 
-    let document = lopdf::Document::load(path).map_err(|error| PdfError::InvalidPdf {
+    validate_document(lopdf::Document::load(path), path)
+}
+
+fn validate_document(
+    document: lopdf::Result<lopdf::Document>,
+    path: &Path,
+) -> Result<(), PdfError> {
+    let document = document.map_err(|error| PdfError::InvalidPdf {
         path: path.to_owned(),
         reason: format!("the PDF structure could not be parsed: {error}"),
     })?;
