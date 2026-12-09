@@ -7,11 +7,15 @@ export function PathField({
   value,
   onChange,
   directory = true,
+  description,
+  disabled = false,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   directory?: boolean;
+  description?: string;
+  disabled?: boolean;
 }) {
   const [pickerError, setPickerError] = useState("");
   const id = useId();
@@ -35,19 +39,25 @@ export function PathField({
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
+      {description && <p id={`${id}-description`} className="field-description">{description}</p>}
       <span className="path-input">
         <input
           id={id}
           value={value}
           onChange={(event) => onChange(event.target.value)}
           placeholder={directory ? "Choose a folder" : "Choose a Word report"}
-          aria-describedby={pickerError ? `${id}-error` : undefined}
+          aria-describedby={[
+            description && `${id}-description`,
+            pickerError && `${id}-error`,
+          ].filter(Boolean).join(" ") || undefined}
+          disabled={disabled}
         />
         <button
           type="button"
           className="icon-button"
           aria-label={`Browse for ${label.toLowerCase()}`}
           onClick={choose}
+          disabled={disabled}
         >
           <FolderOpen size={18} />
         </button>

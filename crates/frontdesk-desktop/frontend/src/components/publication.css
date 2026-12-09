@@ -1,0 +1,87 @@
+.publish-form {
+  max-width: 54rem;
+  padding: 2px 3px 14px;
+}
+
+.publish-form .publish-steps {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 4px;
+  margin-bottom: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+
+.publish-form .publish-steps button {
+  min-height: 38px;
+  padding: 6px 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.publish-form .publish-steps button[aria-selected="true"] {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 10%);
+}
+
+.publication-card {
+  gap: 18px;
+  padding: clamp(16px, 3vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+
+.publication-heading h2 {
+  font-size: 1.25rem;
+}
+
+.publication-heading p,
+.publication-card .field-description,
+.publication-destination-status,
+.publication-notice {
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.publication-card .publication-heading p {
+  display: block;
+  margin: 4px 0 0;
+  font-size: 0.9375rem;
+}
+
+.publication-card .field label,
+.publication-card .field input,
+.publication-card .form-error {
+  font-size: 0.9375rem;
+}
+
+.publication-destination-status:empty {
+  display: none;
+}
+
+.publication-card .publish-action,
+.publication-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 0;
+}
+
+.publication-notice {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+}

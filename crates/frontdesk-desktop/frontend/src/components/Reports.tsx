@@ -15,6 +15,7 @@ import { PathField } from "./Fields";
 import { PaginatedList } from "./PaginatedList";
 import { PreviewEmpty, PreviewLoading, ReportPreviewPane } from "./ReportPreviewPane";
 import "./report-workspace.css";
+import "./publication.css";
 
 const reportTabs = [
   { id: "preview", label: "Preview" },
@@ -357,6 +358,18 @@ export function Reports({
   const snapshotReady = Boolean(
     preview && sameShift(preview.shift, shift) && preview.canGenerate,
   );
+  const destinationsReady = Boolean(reportsFolder.trim() && archiveFolder.trim());
+  function showDestinations() {
+    setPublishStep("folders");
+    document.getElementById("publish-tab-folders")?.focus();
+  }
+
+  const destinationHelp = !destinationsReady && (
+    <div className="publication-notice">
+      <p>Choose the shared Reports folder and a Word archive folder before publishing.</p>
+      <button type="button" className="button" onClick={showDestinations}>Set destinations</button>
+    </div>
+  );
   const filteredJobs = jobs.filter(
     (job) =>
       jobFilter === "all" ||
@@ -446,12 +459,16 @@ export function Reports({
             </div>
             <div id="publish-tab-panel" role="tabpanel" aria-labelledby={`publish-tab-${publishStep}`}>
             {publishStep === "folders" ? (
-              <div className="publish-fields">
-                {destinationMessage && <p className="destination-message">{destinationMessage}</p>}
-                {destinationError && <p className="form-error" role="status">{destinationError}</p>}
+              <div className="publish-fields publication-card">
+                <header className="publication-heading">
+                  <h2>Publication destinations</h2>
+                  <p>Choose where PDFs are shared and where Word copies are archived.</p>
+                </header>
                 <PathField
                   label="Shared Reports folder"
+                  description="Published PDFs are filed by year and month in this folder."
                   value={reportsFolder}
+                  disabled={busy || defaultsLoading}
                   onChange={(value) => {
                     setReportsFolder(value);
                     if (value.trim()) {
@@ -460,23 +477,40 @@ export function Reports({
                     }
                   }}
                 />
-                <PathField label="Word archive folder" value={archiveFolder} onChange={setArchiveFolder} />
-                {defaultsLoading && <p className="muted-note">Loading publication folders…</p>}
-                <p className="muted-note">Word originals are archived locally by default. The Dropbox folder receives published PDFs.</p>
+                <PathField
+                  label="Word archive folder"
+                  description="A copy of each Word report is kept here. The default is a local folder."
+                  value={archiveFolder}
+                  onChange={setArchiveFolder}
+                  disabled={busy || defaultsLoading}
+                />
+                <div className="publication-destination-status" role="status">
+                  {defaultsLoading ? "Looking for publication folders…" : destinationMessage}
+                  {destinationError && <p className="form-error">{destinationError}</p>}
+                </div>
               </div>
             ) : publishStep === "generate" ? (
-              <div className="publish-fields">
+              <div className="publish-fields publication-card">
                 <div className="publish-action">
-                  <div>
-                    <strong>Generate &amp; publish</strong>
-                    <p>Generate a report from the refreshed preview and publish its PDF.</p>
-                  </div>
-                  <button className="button primary" disabled={busy || !snapshotReady || !reportsFolder.trim() || !archiveFolder.trim()}
+                  <header className="publication-heading">
+                    <h2>Publish the current report</h2>
+                    <p>Share the PDF for {shiftName(preview?.shift ?? shift)} and archive its Word copy.</p>
+                  </header>
+                  <button className="button primary" disabled={busy || !snapshotReady || !destinationsReady}
                     onClick={() => void run("Generating and publishing…", (target) => api.generateAndPublish(target, reportsFolder, archiveFolder))}>
                     <Send size={16} /> Generate &amp; publish
                   </button>
                 </div>
-                {(!reportsFolder.trim() || !archiveFolder.trim()) && <p className="form-error">Choose both folders before publishing.</p>}
+                {destinationHelp}
+                {!snapshotReady && !busy && (
+                  <div className="publication-notice">
+                    <p>Review the report preview before publishing.</p>
+                    <button type="button" className="button" onClick={() => {
+                      setTab("preview");
+                      document.getElementById("report-tab-preview")?.focus();
+                    }}>Open preview</button>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="publish-fields bulk-publish">
@@ -506,11 +540,11 @@ export function Reports({
                 )}
                 <div className="bulk-submit-row">
                   <span>{selectedSources.length} selected</span>
-                  <button className="button primary" onClick={() => void publishSelected()} disabled={busy || !selectedSources.length || !reportsFolder.trim() || !archiveFolder.trim()}>
+                  <button className="button primary" onClick={() => void publishSelected()} disabled={busy || !selectedSources.length || !destinationsReady}>
                     <Send size={16} /> Publish selected
                   </button>
                 </div>
-                {(!reportsFolder.trim() || !archiveFolder.trim()) && <p className="form-error">Choose both folders in Destinations.</p>}
+                {destinationHelp}
                 {batchResults.length > 0 && (
                   <section className="batch-outcomes" aria-label="Per-file publication outcomes">
                     <h3>Publication results</h3>
