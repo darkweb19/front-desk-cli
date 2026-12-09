@@ -33,6 +33,7 @@ import { Backup } from "./components/Backup";
 const UI_SCALE_STORAGE_KEY = "frontdesk.fontScale";
 const UI_SCALE_STEPS = [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4];
 const DESKTOP_STARTED_KEY = "frontdesk.desktopStarted";
+const isMac = /Macintosh/.test(navigator.userAgent);
 
 function isFirstDesktopLaunch() {
   try {
@@ -297,8 +298,8 @@ export default function App() {
       .catch((err) => {
         if (active) {
           setInfo({ version: "", buildRevision: null, quickCapture: false });
-          setError(errorText(err));
           void load();
+          setError(errorText(err));
         }
       });
     return () => {
@@ -583,13 +584,9 @@ export default function App() {
       ) {
         event.preventDefault();
         submitActivity();
-      } else if (
-        event.altKey &&
-        /^[1-5]$/.test(event.key) &&
-        !info?.quickCapture
-      ) {
+      } else if (event.altKey && /^Digit[1-5]$/.test(event.code) && !info?.quickCapture) {
         event.preventDefault();
-        navigate(workspaceItems[Number(event.key) - 1].id);
+        navigate(workspaceItems[Number(event.code.slice(-1)) - 1].id);
         window.requestAnimationFrame(() => document.getElementById("main-content")?.focus());
       }
     }
@@ -716,12 +713,17 @@ export default function App() {
             <span>Backup</span>
           </button>
           <button
+            type="button"
             className="icon-button about-button"
             aria-label="About FrontDesk"
+            aria-haspopup="dialog"
             title="About FrontDesk"
-            onClick={() => setAbout(true)}
+            onClick={(event) => {
+              event.currentTarget.focus();
+              setAbout(true);
+            }}
           >
-            <Info size={18} />
+            <Info size={18} aria-hidden="true" />
           </button>
         </header>
         <main className="main-content" id="main-content" tabIndex={-1}>
@@ -843,10 +845,10 @@ export default function App() {
             {status}
           </span>
           <span>
-            <kbd>Ctrl</kbd> + <kbd>K</kbd> capture{" "}
-            <span className="footer-separator">·</span> <kbd>Alt</kbd> +{" "}
+            <kbd>{isMac ? "⌘" : "Ctrl"}</kbd> + <kbd>K</kbd> capture{" "}
+            <span className="footer-separator">·</span> <kbd>{isMac ? "⌥" : "Alt"}</kbd> +{" "}
             <kbd>1–5</kbd> navigate{" "}
-            <span className="footer-separator">·</span> <kbd>Ctrl/⌘</kbd> + <kbd>＋/−</kbd> text size
+            <span className="footer-separator">·</span> <kbd>{isMac ? "⌘" : "Ctrl"}</kbd> + <kbd>＋/−</kbd> text size
           </span>
         </footer>
       </div>
