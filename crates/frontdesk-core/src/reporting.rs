@@ -8,9 +8,9 @@ use thiserror::Error;
 use crate::file_install::install_new_file;
 use crate::pdf::{PdfError, render_word_pdf};
 use crate::publisher::ReportName;
-use crate::report::{ReportError, render_docx};
+use crate::report::{ReportError, render_docx, render_docx_with_guards};
 use crate::weather;
-use crate::{Activity, Error, Note, Shift, ShiftLog};
+use crate::{Activity, Error, Note, Shift, ShiftGuards, ShiftLog};
 
 pub const WEATHER_UNAVAILABLE: &str = "Weather unavailable";
 
@@ -19,6 +19,7 @@ pub struct ReportSnapshot {
     pub shift: Shift,
     pub activities: Vec<Activity>,
     pub notes: Vec<Note>,
+    pub guards: ShiftGuards,
     pub weather: String,
 }
 
@@ -81,12 +82,14 @@ impl ReportSnapshot {
         let transaction = log.connection.unchecked_transaction()?;
         let activities = log.activities(shift)?;
         let notes = log.notes(shift)?;
+        let guards = log.shift_guards(shift)?;
         transaction.commit()?;
         let weather = fetch_weather();
         Ok(Self {
             shift,
             activities,
             notes,
+            guards,
             weather,
         })
     }
@@ -98,8 +101,12 @@ impl ReportSnapshot {
         let transaction = log.connection.unchecked_transaction()?;
         let activities = log.activities(self.shift)?;
         let notes = log.notes(self.shift)?;
+        let guards = log.shift_guards(self.shift)?;
         transaction.commit()?;
-        Ok(self.activities == activities && self.notes == notes)
+        Ok(self.activities == activities
+            && self.notes == notes
+            && self.guards.saved == guards.saved
+            && self.guards.details == guards.details)
     }
 
     pub fn export_word(&self, directory: &Path) -> Result<PathBuf, ExportError> {
@@ -137,6 +144,16 @@ impl ReportSnapshot {
     }
 
     fn render_word(&self, writer: impl Write + Seek) -> Result<(), ReportError> {
+        if self.guards.saved {
+            return render_docx_with_guards(
+                self.shift,
+                &self.activities,
+                &self.notes,
+                &self.weather,
+                &self.guards.details,
+                writer,
+            );
+        }
         render_docx(
             self.shift,
             &self.activities,
@@ -291,6 +308,28 @@ mod tests {
 
         log.add_note(shift, "Updated handover").unwrap();
         assert!(!snapshot.matches_saved_data(&mut log).unwrap());
+    }
+
+    #[test]
+    fn a_guard_change_invalidates_a_snapshot_without_changing_its_captured_names() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut log = ShiftLog::open(directory.path().join("frontdesk.sqlite3")).unwrap();
+        let shift = Shift::parse("2026-08-15", 2).unwrap();
+        let mut details = crate::GuardDetails {
+            on_duty: "Casey Example".into(),
+            relieved: "Jordan Example".into(),
+            relieving: "Taylor Example".into(),
+        };
+        log.save_shift_guards(shift, &details, None).unwrap();
+        let snapshot =
+            ReportSnapshot::load_with_weather(&mut log, shift, || WEATHER_UNAVAILABLE.to_owned())
+                .unwrap();
+        assert!(snapshot.matches_saved_data(&mut log).unwrap());
+
+        details.relieving = "Avery Example".into();
+        log.save_shift_guards(shift, &details, None).unwrap();
+        assert!(!snapshot.matches_saved_data(&mut log).unwrap());
+        assert_eq!(snapshot.guards.details.relieving, "Taylor Example");
     }
 
     #[test]

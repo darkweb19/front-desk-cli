@@ -1,0 +1,125 @@
+.report-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.guard-context {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+dialog.guard-dialog[open] {
+  display: block;
+  width: min(580px, calc(100vw - 32px));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.guard-dialog .guard-dialog-content { display: block; }
+
+.guard-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.guard-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--muted);
+}
+
+.guard-intro strong,
+.guard-intro h3 { color: var(--ink); }
+.guard-dialog .field { font-size: 13px; }
+.guard-dialog .field-description { font-size: 12px; }
+
+.guard-names {
+  display: grid;
+  gap: 12px;
+}
+
+.guard-note,
+.guard-message,
+.guard-notice {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+.guard-message { color: var(--mint-dark); }
+.guard-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.guard-notice p { flex: 1 1 180px; overflow-wrap: anywhere; }
+.guard-manage { align-self: flex-start; padding: 0; }
+.guard-new-preset { align-self: flex-start; max-width: 100%; white-space: normal; }
+
+.guard-folder {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.guard-folder code,
+.guard-preset-copy code {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.guard-preset-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.guard-preset-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--surface-soft);
+}
+
+.guard-preset-copy {
+  display: flex;
+  flex: 1 1 180px;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.guard-preset-copy strong { font-size: 14px; }
+.guard-preset-copy span,
+.guard-preset-copy code { color: var(--muted); font-size: 13px; line-height: 1.4; }
+.guard-preset-actions,
+.guard-delete-confirm { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.guard-delete-confirm span { margin-right: 5px; font-size: 12px; }
+.guard-dialog .modal-actions { flex-wrap: wrap-reverse; }
+.guard-dialog .modal-actions .button { max-width: 100%; white-space: normal; }
+
+@media (max-width: 700px) {
+  .report-heading-actions .button { width: 38px; min-width: 38px; padding-inline: 0; }
+  .report-heading-actions .button span { display: none; }
+}
+
+@media (max-height: 620px) {
+  .guard-form { gap: 10px; }
+  .guard-names { gap: 8px; }
+}

@@ -243,7 +243,7 @@ impl ReportsSession {
             Ok(true) => Ok(()),
             Ok(false) => {
                 self.invalidate_snapshot();
-                Err("The saved activities or handover notes have changed since this preview. Refresh the preview and review it before generating a report.".to_owned())
+                Err("The saved report details have changed since this preview. Refresh the preview and review it before generating a report.".to_owned())
             }
             Err(error) => {
                 self.invalidate_snapshot();
@@ -303,8 +303,12 @@ fn validate_activity_count(snapshot: &ReportSnapshot) -> Result<(), String> {
 
 fn render_preview(snapshot: &ReportSnapshot, can_generate: bool) -> String {
     let mut text = format!(
-        "Shift: {}\nWeather: {}\nActivities:\n",
-        snapshot.shift, snapshot.weather
+        "Shift: {}\nOn duty: {}\nRelieved: {}\nRelieved by: {}\nWeather: {}\nActivities:\n",
+        snapshot.shift,
+        snapshot.guards.details.on_duty,
+        snapshot.guards.details.relieved,
+        snapshot.guards.details.relieving,
+        snapshot.weather
     );
     if snapshot.activities.is_empty() {
         text.push_str("  (none)\n");
@@ -424,9 +428,7 @@ mod tests {
         drop(log);
 
         let error = session.preview_pdf(preview.preview_id).unwrap_err();
-        assert!(error.starts_with(
-            "The saved activities or handover notes have changed since this preview."
-        ));
+        assert!(error.starts_with("The saved report details have changed since this preview."));
         assert!(session.snapshot.is_none());
         assert!(session.preview_id.is_none());
         assert!(session.preview_pdf.is_none());
@@ -490,9 +492,7 @@ mod tests {
         let error = session
             .perform(ReportAction::ExportWord(reports.clone()))
             .unwrap_err();
-        assert!(error.starts_with(
-            "The saved activities or handover notes have changed since this preview."
-        ));
+        assert!(error.starts_with("The saved report details have changed since this preview."));
         assert!(!reports.join("202608152.docx").exists());
         assert!(session.snapshot.is_none());
 
@@ -533,9 +533,7 @@ mod tests {
         let error = session
             .perform(ReportAction::ExportPdf(directory.path().to_path_buf()))
             .unwrap_err();
-        assert!(error.starts_with(
-            "The saved activities or handover notes have changed since this preview."
-        ));
+        assert!(error.starts_with("The saved report details have changed since this preview."));
         assert!(!directory.path().join("202608152.pdf").exists());
 
         refresh(&mut session).unwrap();
@@ -549,9 +547,7 @@ mod tests {
                 archive: directory.path().join("archive"),
             })
             .unwrap_err();
-        assert!(error.starts_with(
-            "The saved activities or handover notes have changed since this preview."
-        ));
+        assert!(error.starts_with("The saved report details have changed since this preview."));
         assert!(session.jobs().unwrap().is_empty());
     }
 

@@ -1,5 +1,5 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import { FileDown, FilePlus2, FileText, RefreshCw, RotateCw, Send, X } from "lucide-react";
+import { FileDown, FilePlus2, FileText, RefreshCw, RotateCw, Send, UsersRound, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
   api,
@@ -9,8 +9,10 @@ import {
   type PublicationJob,
   type ReportPreview,
   type Shift,
+  type ShiftGuards,
 } from "../api";
 import { PathField } from "./Fields";
+import { GuardDetailsDialog } from "./GuardDetails";
 import { PaginatedList } from "./PaginatedList";
 import { PublicationResults, type BatchResult } from "./PublicationResults";
 import { PreviewEmpty, PreviewLoading, ReportPreviewPane } from "./ReportPreviewPane";
@@ -74,6 +76,10 @@ export function Reports({
   const [jobsError, setJobsError] = useState("");
   const [jobFilter, setJobFilter] = useState("all");
   const [exportFolder, setExportFolder] = useState("");
+  const [guardDetails, setGuardDetails] = useState<ShiftGuards | null>(null);
+  const [guardLoading, setGuardLoading] = useState(true);
+  const [guardError, setGuardError] = useState("");
+  const [guardOpen, setGuardOpen] = useState(false);
   const [reportsFolder, setReportsFolder] = useState("");
   const [archiveFolder, setArchiveFolder] = useState("");
   const [destinationMessage, setDestinationMessage] = useState("");
@@ -90,8 +96,50 @@ export function Reports({
   const pendingRefresh = useRef<{ shift: Shift; revision: number } | null>(null);
   const reportQueue = useRef<Promise<void>>(Promise.resolve());
   const pendingWork = useRef(0);
+  const guardLoadVersion = useRef(0);
+  const exportFolderEdited = useRef(false);
   const currentShift = useRef(shift);
   currentShift.current = shift;
+
+  async function loadGuardDetails(target: Shift) {
+    const request = ++guardLoadVersion.current;
+    setGuardLoading(true);
+    setGuardError("");
+    try {
+      const result = await api.shiftGuards(target);
+      if (request !== guardLoadVersion.current || !sameShift(currentShift.current, target)) return;
+      setGuardDetails(result);
+      if (!exportFolderEdited.current) setExportFolder(result.wordFolder);
+    } catch (err) {
+      if (request === guardLoadVersion.current && sameShift(currentShift.current, target)) {
+        setGuardError(errorText(err));
+      }
+    } finally {
+      if (request === guardLoadVersion.current) setGuardLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    exportFolderEdited.current = false;
+    setExportFolder("");
+    setGuardDetails(null);
+    setGuardOpen(false);
+    void loadGuardDetails(shift);
+    return () => { guardLoadVersion.current += 1; };
+  }, [shift.date, shift.code]);
+
+  function guardDetailsSaved(target: Shift, saved: ShiftGuards) {
+    if (!sameShift(currentShift.current, target)) return;
+    guardLoadVersion.current += 1;
+    setGuardLoading(false);
+    setGuardError("");
+    setGuardDetails(saved);
+    if (!exportFolderEdited.current) setExportFolder(saved.wordFolder);
+    // The save is committed. Refresh separately so a preview failure never
+    // appears to be a failed save or leaves the older snapshot exportable.
+    setLoadedPreview(null);
+    void refresh(target, "refresh");
+  }
 
   function beginWork() {
     pendingWork.current += 1;
@@ -231,7 +279,7 @@ export function Reports({
       if (tab === "publish" || tab === "jobs") void refreshJobs(target);
     } catch (err) {
       const message = errorText(err);
-      if (message.startsWith("The saved activities or handover notes have changed since this preview.")) {
+      if (message.startsWith("The saved report details have changed since this preview.")) {
         setTab("preview");
         setError("");
         setStatus("Refreshing the report preview…");
@@ -381,13 +429,22 @@ export function Reports({
           <h1>Reports</h1>
           <p>Review the saved shift, then export or publish its report.</p>
         </div>
-        <button className="button" onClick={() => void refresh(shift, "refresh")} disabled={busy}>
-          <RefreshCw size={16} aria-hidden="true" /> Refresh preview
-        </button>
+        <div className="report-heading-actions">
+          <button type="button" className="button" aria-label="Guard details" aria-haspopup="dialog" title="Guard details" onClick={(event) => {
+            event.currentTarget.focus();
+            setGuardOpen(true);
+          }}>
+            <UsersRound size={16} aria-hidden="true" /> <span>Guard details</span>
+          </button>
+          <button type="button" className="button" aria-label="Refresh preview" title="Refresh preview" onClick={() => void refresh(shift, "refresh")} disabled={busy}>
+            <RefreshCw size={16} aria-hidden="true" /> <span>Refresh preview</span>
+          </button>
+        </div>
       </header>
       <div className="report-context">
         <span>Report for</span>
         <strong>{shiftName(preview?.shift ?? shift)}</strong>
+        {guardDetails && <span className="guard-context" title={guardDetails.details.onDuty}>· On duty: <strong>{guardDetails.details.onDuty}</strong></span>}
       </div>
       <div className="tabs" role="tablist" aria-label="Report sections">
         {reportTabs.map(({ id, label }, index) => (
@@ -421,7 +478,14 @@ export function Reports({
           <section className="report-actions">
             <h2>Export report</h2>
             <p>Choose an existing folder for the generated file.</p>
-            <PathField label="Export folder" value={exportFolder} onChange={setExportFolder} />
+            <PathField label="Export folder" value={exportFolder} onChange={(value) => {
+              exportFolderEdited.current = true;
+              setExportFolder(value);
+            }} description={guardDetails?.wordFolder
+              ? exportFolderEdited.current
+                ? "Changes here apply only to this export; your saved personal Word folder stays unchanged."
+                : "Prefilled from this shift’s personal Word folder. You can change it for this export; it also applies to PDF export."
+              : undefined} />
             {preview?.pdfError && <p className="muted-note">{preview.pdfError}</p>}
             <div className="button-stack">
               <button className="button" disabled={busy || !snapshotReady || !exportFolder.trim()}
@@ -603,6 +667,19 @@ export function Reports({
         >
           {error || status}
         </div>
+      )}
+      {guardOpen && (
+        <GuardDetailsDialog
+          key={`${shift.date}/${shift.code}`}
+          shift={shift}
+          assignment={guardDetails}
+          loading={guardLoading}
+          loadError={guardError}
+          onReload={() => void loadGuardDetails(shift)}
+          onSaved={guardDetailsSaved}
+          onPresetDeleted={(id) => setGuardDetails((current) => current?.presetId === id ? { ...current, presetId: null } : current)}
+          onClose={() => setGuardOpen(false)}
+        />
       )}
     </>
   );

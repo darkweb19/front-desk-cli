@@ -56,6 +56,22 @@ export interface ReportPreview {
   pdfAvailable: boolean;
   pdfError: string | null;
 }
+export interface GuardDetails {
+  onDuty: string;
+  relieved: string;
+  relieving: string;
+}
+export interface GuardPreset {
+  id: number;
+  details: GuardDetails;
+  wordFolder: string;
+}
+export interface ShiftGuards {
+  details: GuardDetails;
+  presetId: number | null;
+  wordFolder: string;
+  saved: boolean;
+}
 export interface PublicationJob {
   id: number;
   fileName: string;
@@ -119,6 +135,13 @@ export interface UpdateCheck {
 }
 
 export const api = {
+  guardPresets: () => invoke<GuardPreset[]>("list_guard_presets"),
+  saveGuardPreset: (id: number | null, details: GuardDetails, wordFolder: string) =>
+    invoke<GuardPreset>("save_guard_preset", { id, details, wordFolder }),
+  deleteGuardPreset: (id: number) => invoke<void>("delete_guard_preset", { id }),
+  shiftGuards: (shift: Shift) => invoke<ShiftGuards>("get_shift_guards", { shift }),
+  saveShiftGuards: (shift: Shift, details: GuardDetails, presetId: number | null) =>
+    invoke<ShiftGuards>("save_shift_guards", { shift, details, presetId }),
   checkUpdate: () => invoke<UpdateCheck>("check_desktop_update"),
   installedRelease: () => invoke<InstalledRelease | null>("get_installed_release"),
   installUpdate: (revision: string) =>

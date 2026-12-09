@@ -42,6 +42,9 @@ fn preview(output: &mut dyn Write) -> Result {
     let snapshot = ReportSnapshot::load(&mut log, shift)?;
 
     writeln!(output, "Shift: {}", snapshot.shift)?;
+    writeln!(output, "On duty: {}", snapshot.guards.details.on_duty)?;
+    writeln!(output, "Relieved: {}", snapshot.guards.details.relieved)?;
+    writeln!(output, "Relieved by: {}", snapshot.guards.details.relieving)?;
     writeln!(output, "Activities:")?;
     if snapshot.activities.is_empty() {
         writeln!(output, "  (none)")?;
