@@ -37,9 +37,13 @@ function PageCanvas({
   const canvasHost = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    let cancelled = false;
     setPage(null);
     setRendered(false);
+  }, [pdf, pageNumber]);
+
+  useEffect(() => {
+    if (!isNearViewport || page) return;
+    let cancelled = false;
 
     void pdf.getPage(pageNumber).then(
       (documentPage) => {
@@ -53,7 +57,7 @@ function PageCanvas({
     return () => {
       cancelled = true;
     };
-  }, [pdf, pageNumber, onError]);
+  }, [pdf, pageNumber, page, isNearViewport, onError]);
 
   const viewport = useMemo(() => {
     if (!page || size.width <= 0 || size.height <= 0) return null;
@@ -109,10 +113,11 @@ function PageCanvas({
       className="pdf-page"
       data-page-number={pageNumber}
       style={viewport ? { width: viewport.width, minHeight: viewport.height } : undefined}
+      role="group"
       aria-label={`PDF page ${pageNumber}`}
     >
       <div className="pdf-canvas-host" ref={canvasHost} />
-      {!rendered && <span className="pdf-page-placeholder">Loading page {pageNumber}…</span>}
+      {!rendered && <span className="pdf-page-placeholder" aria-hidden="true">Loading page {pageNumber}…</span>}
     </div>
   );
 }
@@ -239,21 +244,35 @@ export default function ReportPdf({
     });
   }, []);
 
+  function scrollToPage(pageNumber: number, behavior: ScrollBehavior) {
+    const viewport = stage.current;
+    const pageElement = paper.current?.querySelector<HTMLElement>(
+      `[data-page-number="${pageNumber}"]`,
+    );
+    if (!viewport || !pageElement) return;
+    const target =
+      viewport.scrollTop +
+      pageElement.getBoundingClientRect().top -
+      viewport.getBoundingClientRect().top -
+      viewport.clientTop -
+      12;
+    viewport.scrollTo({ top: Math.max(0, target), behavior });
+  }
+
   function goToPage(next: number) {
     if (!pdf || next < 1 || next > pdf.numPages) return;
     setPage(next);
-    paper.current
-      ?.querySelector<HTMLElement>(`[data-page-number="${next}"]`)
-      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? "auto"
+      : "smooth";
+    scrollToPage(next, behavior);
   }
 
   function toggleFit() {
     const targetPage = page;
     setFitPage((current) => !current);
     requestAnimationFrame(() => {
-      paper.current
-        ?.querySelector<HTMLElement>(`[data-page-number="${targetPage}"]`)
-        ?.scrollIntoView({ behavior: "auto", block: "start" });
+      scrollToPage(targetPage, "auto");
     });
   }
 
