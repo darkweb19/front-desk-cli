@@ -110,6 +110,82 @@
   justify-content: flex-end;
 }
 
+.publication-card.batch-outcomes {
+  display: grid;
+  gap: 16px;
+}
+
+.publication-card .publication-results-list {
+  display: grid;
+  gap: 8px;
+  max-height: none;
+  overflow: visible;
+  border: 0;
+}
+
+.publication-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+
+.publication-result-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.publication-result.published .publication-result-icon {
+  background: var(--mint-soft);
+  color: var(--mint-dark);
+}
+
+.publication-result.failed .publication-result-icon {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.publication-result-content {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.publication-result-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 1rem;
+}
+
+.publication-result-label,
+.publication-job-id,
+.publication-result p {
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.publication-result-label {
+  font-weight: 600;
+}
+
+.publication-result p {
+  margin-block: 4px;
+  white-space: pre-wrap;
+}
+
 .publication-card .publication-heading p {
   display: block;
   margin: 4px 0 0;

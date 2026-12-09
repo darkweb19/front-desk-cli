@@ -6,13 +6,13 @@ import {
   errorText,
   sameShift,
   shiftName,
-  type BatchPublicationResult,
   type PublicationJob,
   type ReportPreview,
   type Shift,
 } from "../api";
 import { PathField } from "./Fields";
 import { PaginatedList } from "./PaginatedList";
+import { PublicationResults, type BatchResult } from "./PublicationResults";
 import { PreviewEmpty, PreviewLoading, ReportPreviewPane } from "./ReportPreviewPane";
 import "./report-workspace.css";
 import "./publication.css";
@@ -31,10 +31,6 @@ const publishTabs = [
 ] as const;
 type PublishTab = (typeof publishTabs)[number]["id"];
 type PreviewRequest = "reopen" | "retry" | "refresh";
-type BatchResult = BatchPublicationResult & {
-  state: "pending" | "published" | "failed";
-};
-
 function fileName(path: string): string {
   const parts = path.split(/[\\/]/).filter(Boolean);
   return parts[parts.length - 1] ?? path;
@@ -337,7 +333,7 @@ export function Reports({
 
   async function retryBatchResult(index: number) {
     const result = batchResults[index];
-    if (result?.jobId == null) return;
+    if (pendingWork.current || result?.jobId == null) return;
     beginWork();
     updateBatchResult(index, { state: "pending", detail: "Retrying publication…" });
     try {
@@ -556,25 +552,7 @@ export function Reports({
                   {destinationHelp}
                 </div>
                 {batchResults.length > 0 && (
-                  <section className="batch-outcomes" aria-label="Per-file publication outcomes">
-                    <h3>Publication results</h3>
-                    <ul>
-                      {batchResults.map((result, index) => (
-                        <li key={`${result.source}/${result.jobId ?? index}`} className={`batch-outcome ${result.state}`}>
-                          <div>
-                            <strong title={result.source}>{result.fileName}</strong>
-                            <p>{result.detail}</p>
-                            {result.jobId !== null && <small>Queue job #{result.jobId}</small>}
-                          </div>
-                          {!result.success && result.jobId !== null && (
-                            <button type="button" className="button small" onClick={() => void retryBatchResult(index)} disabled={busy}>
-                              <RotateCw size={15} /> Retry
-                            </button>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
+                  <PublicationResults results={batchResults} busy={busy} onRetry={(index) => void retryBatchResult(index)} />
                 )}
               </div>
             )}
