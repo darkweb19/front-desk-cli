@@ -1,10 +1,16 @@
 .publish-form {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
   max-width: 54rem;
-  padding: 2px 3px 14px;
+  padding: 2px 0 0;
 }
 
 .publish-form .publish-steps {
   display: inline-flex;
+  align-self: flex-start;
+  flex: 0 0 auto;
   flex-wrap: wrap;
   gap: 3px;
   padding: 4px;
@@ -12,6 +18,14 @@
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface-soft);
+}
+
+.publication-panel {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 2px 3px 14px;
 }
 
 .publish-form .publish-steps button {

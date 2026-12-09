@@ -455,7 +455,7 @@ export function Reports({
                 </button>
               ))}
             </div>
-            <div id="publish-tab-panel" role="tabpanel" aria-labelledby={`publish-tab-${publishStep}`}>
+            <div key={publishStep} className="publication-panel" id="publish-tab-panel" role="tabpanel" aria-labelledby={`publish-tab-${publishStep}`}>
               {publishStep === "folders" ? (
                 <div className="publish-fields publication-card">
                   <header className="publication-heading">
