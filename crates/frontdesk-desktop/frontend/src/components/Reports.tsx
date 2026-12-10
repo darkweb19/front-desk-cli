@@ -12,7 +12,6 @@ import {
   type ShiftGuards,
 } from "../api";
 import { PathField } from "./Fields";
-import { GuardDetailsDialog } from "./GuardDetails";
 import { PaginatedList } from "./PaginatedList";
 import { PublicationResults, type BatchResult } from "./PublicationResults";
 import { PreviewEmpty, PreviewLoading, ReportPreviewPane } from "./ReportPreviewPane";
@@ -60,10 +59,14 @@ export function Reports({
   shift,
   active = true,
   revision = 0,
+  guardDetails,
+  onEditGuards,
 }: {
   shift: Shift;
   active?: boolean;
   revision?: number;
+  guardDetails: ShiftGuards | null;
+  onEditGuards: () => void;
 }) {
   const [tab, setTab] = useState<ReportTab>("preview");
   const [publishStep, setPublishStep] = useState<PublishTab>("folders");
@@ -75,11 +78,8 @@ export function Reports({
   const [jobsLoading, setJobsLoading] = useState(false);
   const [jobsError, setJobsError] = useState("");
   const [jobFilter, setJobFilter] = useState("all");
-  const [exportFolder, setExportFolder] = useState("");
-  const [guardDetails, setGuardDetails] = useState<ShiftGuards | null>(null);
-  const [guardLoading, setGuardLoading] = useState(true);
-  const [guardError, setGuardError] = useState("");
-  const [guardOpen, setGuardOpen] = useState(false);
+  const [exportOverride, setExportOverride] = useState<string | null>(null);
+  const exportFolder = exportOverride ?? guardDetails?.wordFolder ?? "";
   const [reportsFolder, setReportsFolder] = useState("");
   const [archiveFolder, setArchiveFolder] = useState("");
   const [destinationMessage, setDestinationMessage] = useState("");
@@ -96,50 +96,12 @@ export function Reports({
   const pendingRefresh = useRef<{ shift: Shift; revision: number } | null>(null);
   const reportQueue = useRef<Promise<void>>(Promise.resolve());
   const pendingWork = useRef(0);
-  const guardLoadVersion = useRef(0);
-  const exportFolderEdited = useRef(false);
   const currentShift = useRef(shift);
   currentShift.current = shift;
 
-  async function loadGuardDetails(target: Shift) {
-    const request = ++guardLoadVersion.current;
-    setGuardLoading(true);
-    setGuardError("");
-    try {
-      const result = await api.shiftGuards(target);
-      if (request !== guardLoadVersion.current || !sameShift(currentShift.current, target)) return;
-      setGuardDetails(result);
-      if (!exportFolderEdited.current) setExportFolder(result.wordFolder);
-    } catch (err) {
-      if (request === guardLoadVersion.current && sameShift(currentShift.current, target)) {
-        setGuardError(errorText(err));
-      }
-    } finally {
-      if (request === guardLoadVersion.current) setGuardLoading(false);
-    }
-  }
-
   useEffect(() => {
-    exportFolderEdited.current = false;
-    setExportFolder("");
-    setGuardDetails(null);
-    setGuardOpen(false);
-    void loadGuardDetails(shift);
-    return () => { guardLoadVersion.current += 1; };
+    setExportOverride(null);
   }, [shift.date, shift.code]);
-
-  function guardDetailsSaved(target: Shift, saved: ShiftGuards) {
-    if (!sameShift(currentShift.current, target)) return;
-    guardLoadVersion.current += 1;
-    setGuardLoading(false);
-    setGuardError("");
-    setGuardDetails(saved);
-    if (!exportFolderEdited.current) setExportFolder(saved.wordFolder);
-    // The save is committed. Refresh separately so a preview failure never
-    // appears to be a failed save or leaves the older snapshot exportable.
-    setLoadedPreview(null);
-    void refresh(target, "refresh");
-  }
 
   function beginWork() {
     pendingWork.current += 1;
@@ -432,7 +394,7 @@ export function Reports({
         <div className="report-heading-actions">
           <button type="button" className="button" aria-label="Guard details" aria-haspopup="dialog" title="Guard details" onClick={(event) => {
             event.currentTarget.focus();
-            setGuardOpen(true);
+            onEditGuards();
           }}>
             <UsersRound size={16} aria-hidden="true" /> <span>Guard details</span>
           </button>
@@ -444,7 +406,6 @@ export function Reports({
       <div className="report-context">
         <span>Report for</span>
         <strong>{shiftName(preview?.shift ?? shift)}</strong>
-        {guardDetails && <span className="guard-context" title={guardDetails.details.onDuty}>· On duty: <strong>{guardDetails.details.onDuty}</strong></span>}
       </div>
       <div className="tabs" role="tablist" aria-label="Report sections">
         {reportTabs.map(({ id, label }, index) => (
@@ -478,11 +439,8 @@ export function Reports({
           <section className="report-actions">
             <h2>Export report</h2>
             <p>Choose an existing folder for the generated file.</p>
-            <PathField label="Export folder" value={exportFolder} onChange={(value) => {
-              exportFolderEdited.current = true;
-              setExportFolder(value);
-            }} description={guardDetails?.wordFolder
-              ? exportFolderEdited.current
+            <PathField label="Export folder" value={exportFolder} onChange={setExportOverride} description={guardDetails?.wordFolder
+              ? exportOverride !== null
                 ? "Changes here apply only to this export; your saved personal Word folder stays unchanged."
                 : "Prefilled from this shift’s personal Word folder. You can change it for this export; it also applies to PDF export."
               : undefined} />
@@ -667,19 +625,6 @@ export function Reports({
         >
           {error || status}
         </div>
-      )}
-      {guardOpen && (
-        <GuardDetailsDialog
-          key={`${shift.date}/${shift.code}`}
-          shift={shift}
-          assignment={guardDetails}
-          loading={guardLoading}
-          loadError={guardError}
-          onReload={() => void loadGuardDetails(shift)}
-          onSaved={guardDetailsSaved}
-          onPresetDeleted={(id) => setGuardDetails((current) => current?.presetId === id ? { ...current, presetId: null } : current)}
-          onClose={() => setGuardOpen(false)}
-        />
       )}
     </>
   );

@@ -8,6 +8,7 @@ import {
   sameShift,
   type Activity,
   type AppInfo,
+  type GuardPreset,
   type MutationResult,
   type Note,
   type Shift,
@@ -29,6 +30,8 @@ import { Sidebar, workspaceItems, type Page } from "./components/Sidebar";
 import { Modal } from "./components/Modal";
 import { About } from "./components/About";
 import { Backup } from "./components/Backup";
+import { GuardDetailsDialog } from "./components/GuardDetails";
+import { useGuardPresets, useShiftGuards } from "./guards/useGuards";
 
 const UI_SCALE_STORAGE_KEY = "frontdesk.fontScale";
 const UI_SCALE_STEPS = [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4];
@@ -110,6 +113,9 @@ export default function App() {
     });
   }
   const [view, setView] = useState<ShiftView | null>(null);
+  const [guardEditor, setGuardEditor] = useState<{ shift: Shift; preset: GuardPreset | null } | null>(null);
+  const guards = useShiftGuards(info && !info.quickCapture ? view?.shift ?? null : null);
+  const presets = useGuardPresets(Boolean(info && !info.quickCapture));
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -235,6 +241,7 @@ export default function App() {
       const firstLaunch = !shift && startOnToday.current;
       const result = firstLaunch ? await api.followToday() : await api.loadShift(shift);
       applyView(result, true);
+      if (!info?.quickCapture && view && sameShift(view.shift, result.shift)) guards.reload();
       if (firstLaunch) {
         startOnToday.current = false;
         try {
@@ -265,6 +272,8 @@ export default function App() {
     try {
       await flushDraft();
       await api.restoreBackup(path);
+      guards.reload();
+      presets.reload();
       setReportsVisited(false);
       setHistoryVisited(false);
       setPage("activity");
@@ -510,6 +519,12 @@ export default function App() {
       { inDialog: true, affectsReport: target.kind !== "template" },
     );
   }
+  function editGuards(preset: GuardPreset | null = null) {
+    if (!view || !ready || busyRef.current) return;
+    invalidateProbe();
+    setGuardEditor({ shift: view.shift, preset });
+  }
+
   function navigate(next: Page) {
     setPage(next);
     if (next === "reports") setReportsVisited(true);
@@ -837,6 +852,8 @@ export default function App() {
                 shift={view.shift}
                 active={page === "reports"}
                 revision={reportRevision}
+                guardDetails={guards.assignment}
+                onEditGuards={() => editGuards()}
               />
             </div>
           )}
@@ -951,6 +968,33 @@ export default function App() {
           revision={info.buildRevision}
           hasUnsavedWork={busy || draftSaving || Boolean(draftError)}
           onClose={() => setAbout(false)}
+        />
+      )}
+      {guardEditor && view && sameShift(guardEditor.shift, view.shift) && (
+        <GuardDetailsDialog
+          shift={guardEditor.shift}
+          initialPreset={guardEditor.preset}
+          assignment={guards.assignment}
+          loading={guards.loading}
+          loadError={guards.error}
+          onReload={guards.reload}
+          presets={presets.presets}
+          presetsLoading={presets.loading}
+          presetsError={presets.error}
+          onReloadPresets={presets.reload}
+          onPresetSaved={presets.save}
+          onPresetDeleted={(id) => {
+            presets.remove(id);
+            if (guards.assignment?.presetId === id) {
+              guards.save(guardEditor.shift, { ...guards.assignment, presetId: null });
+            }
+          }}
+          onSaved={(target, saved) => {
+            if (!guards.save(target, saved)) return;
+            setReportRevision((revision) => revision + 1);
+            setStatus("Guard details saved.");
+          }}
+          onClose={() => setGuardEditor(null)}
         />
       )}
       {backupOpen && (

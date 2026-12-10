@@ -9,6 +9,7 @@ import {
   type Shift,
   type ShiftGuards,
 } from "../api";
+import { presetLabel } from "../guards/presets";
 import { PathField } from "./Fields";
 import { Modal } from "./Modal";
 import "./guard-details.css";
@@ -17,10 +18,6 @@ const emptyDetails: GuardDetails = { onDuty: "", relieved: "", relieving: "" };
 
 type PresetForm = { id: number | null; details: GuardDetails; wordFolder: string };
 type Screen = "shift" | "presets" | "preset-form";
-
-function presetLabel(preset: GuardPreset) {
-  return `${preset.details.onDuty} · relieved ${preset.details.relieved} · relieving ${preset.details.relieving}`;
-}
 
 function NamesFields({
   value,
@@ -60,6 +57,12 @@ export function GuardDetailsDialog({
   onReload,
   onSaved,
   onPresetDeleted,
+  onPresetSaved,
+  initialPreset,
+  presets,
+  presetsLoading,
+  presetsError,
+  onReloadPresets,
   onClose,
 }: {
   shift: Shift;
@@ -69,20 +72,22 @@ export function GuardDetailsDialog({
   onReload: () => void;
   onSaved: (target: Shift, saved: ShiftGuards) => void;
   onPresetDeleted: (id: number) => void;
+  onPresetSaved: (preset: GuardPreset) => void;
+  initialPreset: GuardPreset | null;
+  presets: GuardPreset[];
+  presetsLoading: boolean;
+  presetsError: string;
+  onReloadPresets: () => void;
   onClose: () => void;
 }) {
-  const [details, setDetails] = useState<GuardDetails>(assignment?.details ?? emptyDetails);
-  const [presetId, setPresetId] = useState<number | null>(assignment?.presetId ?? null);
-  const [initialized, setInitialized] = useState(Boolean(assignment));
-  const [presets, setPresets] = useState<GuardPreset[]>([]);
-  const [presetsLoading, setPresetsLoading] = useState(true);
-  const [presetsError, setPresetsError] = useState("");
-  const [presetLoadAttempt, setPresetLoadAttempt] = useState(0);
+  const [details, setDetails] = useState<GuardDetails>(initialPreset?.details ?? assignment?.details ?? emptyDetails);
+  const [presetId, setPresetId] = useState<number | null>(initialPreset?.id ?? assignment?.presetId ?? null);
+  const [initialized, setInitialized] = useState(Boolean(assignment || initialPreset));
   const [screen, setScreen] = useState<Screen>("shift");
   const [form, setForm] = useState<PresetForm>({ id: null, details: emptyDetails, wordFolder: "" });
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
   const [working, setWorking] = useState(false);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(initialPreset ? "Preset selected. Save for this shift to use it in this report." : "");
   const [error, setError] = useState("");
   const pending = useRef(false);
   const screenHeading = useRef<HTMLHeadingElement>(null);
@@ -98,20 +103,6 @@ export function GuardDetailsDialog({
       setInitialized(true);
     }
   }, [assignment, initialized]);
-
-  useEffect(() => {
-    let active = true;
-    setPresetsLoading(true);
-    setPresetsError("");
-    void api.guardPresets().then((items) => {
-      if (active) setPresets(items);
-    }).catch((err) => {
-      if (active) setPresetsError(errorText(err));
-    }).finally(() => {
-      if (active) setPresetsLoading(false);
-    });
-    return () => { active = false; };
-  }, [presetLoadAttempt]);
 
   async function perform(action: () => Promise<void>) {
     if (pending.current) return;
@@ -176,8 +167,7 @@ export function GuardDetailsDialog({
     event.preventDefault();
     void perform(async () => {
       const saved = await api.saveGuardPreset(form.id, form.details, form.wordFolder);
-      setPresets((current) => [...current.filter((item) => item.id !== saved.id), saved]
-        .sort((a, b) => a.details.onDuty.localeCompare(b.details.onDuty)));
+      onPresetSaved(saved);
       if (form.id === null) {
         setPresetId(saved.id);
         setDetails({ ...saved.details });
@@ -193,7 +183,6 @@ export function GuardDetailsDialog({
   function deletePreset(id: number) {
     void perform(async () => {
       await api.deleteGuardPreset(id);
-      setPresets((current) => current.filter((item) => item.id !== id));
       if (presetId === id) setPresetId(null);
       onPresetDeleted(id);
       setConfirmDelete(null);
@@ -229,7 +218,7 @@ export function GuardDetailsDialog({
                 </label>
                 {presetsError && <div className="guard-notice" role="alert">
                   <p>Could not load presets. {presetsError}</p>
-                  <button type="button" className="button small" onClick={() => setPresetLoadAttempt((attempt) => attempt + 1)}>Try again</button>
+                  <button type="button" className="button small" onClick={onReloadPresets}>Try again</button>
                 </div>}
                 <NamesFields value={details} onChange={setDetails} disabled={working} />
                 {effectiveFolder && <p className="guard-folder"><span>Personal Word folder</span><code>{effectiveFolder}</code></p>}
