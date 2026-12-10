@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   BookOpen,
   ClipboardList,
@@ -28,11 +29,13 @@ export function Sidebar({
   setPage,
   dark,
   toggleTheme,
+  guardSwitcher,
 }: {
   page: Page;
   setPage: (page: Page) => void;
   dark: boolean;
   toggleTheme: () => void;
+  guardSwitcher: ReactNode;
 }) {
   function item({ id, label, icon: Icon }: (typeof workspaceItems)[number], index: number) {
     return (
@@ -64,6 +67,7 @@ export function Sidebar({
           <small>210 Simcoe St, TSCC 2430</small>
         </div>
       </div>
+      {guardSwitcher}
       <nav aria-label="Main navigation">
         <div className="nav-label">Workspace</div>
         {workspaceItems.slice(0, 3).map(item)}

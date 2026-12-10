@@ -30,6 +30,7 @@ import { Sidebar, workspaceItems, type Page } from "./components/Sidebar";
 import { Modal } from "./components/Modal";
 import { About } from "./components/About";
 import { Backup } from "./components/Backup";
+import { GuardSwitcher } from "./components/GuardSwitcher";
 import { GuardDetailsDialog } from "./components/GuardDetails";
 import { useGuardPresets, useShiftGuards } from "./guards/useGuards";
 
@@ -694,6 +695,15 @@ export default function App() {
         setPage={navigate}
         dark={dark}
         toggleTheme={toggleTheme}
+        guardSwitcher={<GuardSwitcher
+          assignment={guards.assignment}
+          presets={presets.presets}
+          loading={presets.loading}
+          error={presets.error}
+          disabled={!ready || busy}
+          onRetry={presets.reload}
+          onEdit={editGuards}
+        />}
       />
       <div className="main-shell">
         <header className="topbar">
