@@ -17,6 +17,21 @@ spec.loader.exec_module(packager)
 
 
 class NativePackageTests(unittest.TestCase):
+    def test_native_build_compiles_both_binaries_in_the_same_tauri_invocation(self):
+        target = "x86_64-pc-windows-msvc"
+        with patch.object(packager.shutil, "which", return_value="npm"), patch.object(
+            packager.subprocess, "run"
+        ) as run:
+            packager.build(target, "windows")
+        run.assert_called_once_with(
+            [
+                "npm", "run", "tauri", "--", "build", "--target", target,
+                "--bundles", "nsis", "--ci", "--", "--locked",
+                "--package", "frontdesk-desktop", "--package", "frontdesk-cli",
+            ],
+            cwd=packager.FRONTEND, check=True, timeout=1800,
+        )
+
     def test_native_names_cover_all_supported_targets(self):
         self.assertEqual(
             {target: packager.native_installer_name(target) for target in packager.TARGETS},

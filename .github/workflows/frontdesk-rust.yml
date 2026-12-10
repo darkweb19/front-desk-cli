@@ -69,6 +69,12 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: crates/frontdesk-desktop/frontend/package-lock.json
+      - name: Cache Rust verification dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: verify-${{ matrix.os }}
+          cache-bin: 'false'
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install Linux desktop libraries
         if: runner.os == 'Linux'
         run: |

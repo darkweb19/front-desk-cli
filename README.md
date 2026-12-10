@@ -2,7 +2,7 @@
 
 FrontDesk is a desktop app for keeping a shift log, writing handover notes, and preparing reports. It saves your work on your computer. This repo also includes `tm`, the older command-line tool.
 
-![FrontDesk activity log showing Change shift, Preview report, and a searchable timeline with five sample entries](docs/images/frontdesk-activity-log.png)
+![FrontDesk activity log with the Guard profiles sidebar control, the on-duty guard and applied preset in the header, and five sample entries](docs/images/frontdesk-activity-log.png)
 
 ## Download and install FrontDesk
 

@@ -334,18 +334,16 @@ def build(target, platform):
     if not npm:
         raise RuntimeError("Node.js and npm are required. Install the frontend dependencies with npm ci first.")
     bundle = native_bundle(platform)
+    # Build both binaries in the same Cargo invocation so their shared crates
+    # are compiled once with the combined features.
     command = [
         npm, "run", "tauri", "--", "build",
         "--target", target,
         "--bundles", bundle,
         "--ci",
-        "--", "--locked",
+        "--", "--locked", "--package", DESKTOP, "--package", CLI,
     ]
     subprocess.run(command, cwd=FRONTEND, check=True, timeout=1800)
-    subprocess.run(
-        ["cargo", "build", "--locked", "--release", "--package", CLI, "--target", target],
-        cwd=REPO, check=True, timeout=1800,
-    )
 
 
 def native_artifact(bundle_root, platform):
