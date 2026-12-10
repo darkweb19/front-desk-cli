@@ -67,6 +67,8 @@ pub(crate) fn run(quick_capture: bool) -> Result<(), Box<dyn Error>> {
             crate::commands::reports::publish_word_report,
             crate::commands::reports::publish_word_batch,
             crate::commands::reports::retry_publication_job,
+            crate::commands::local_reports::find_local_reports,
+            crate::commands::local_reports::import_local_report,
             crate::commands::history::search_history,
             crate::commands::history::get_history_detail,
             crate::commands::history::export_history_word_report,
