@@ -542,10 +542,12 @@ mod tests {
     #[test]
     fn exact_lookup_accepts_stems_and_single_extension_queries() {
         let directory = tempfile::tempdir().unwrap();
-        let nested = directory.path().join("year").join("month");
+        // The search returns canonical paths, including Windows' verbatim prefix.
+        let root = directory.path().canonicalize().unwrap();
+        let nested = root.join("year").join("month");
         fs::create_dir_all(&nested).unwrap();
         let word = nested.join("202608152.docx");
-        let pdf = directory.path().join("202608152.pdf");
+        let pdf = root.join("202608152.pdf");
         fs::write(&word, b"fixture").unwrap();
         fs::write(&pdf, b"fixture").unwrap();
         for name in [
