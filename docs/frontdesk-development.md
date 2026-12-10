@@ -66,6 +66,12 @@ cargo run --locked -p frontdesk-cli -- --import /path/to/tm
 
 A successful import of a nonempty directory snapshot is recorded against its canonical source path. A repeat from that path leaves saved entries alone. FrontDesk reads the original files and retains their contents on disk. An invalid entry blocks the entire import. Leave the old CLI closed during migration so its files stay consistent. Phase 1 SQLite databases are upgraded automatically when opened.
 
+## Set guard profiles for a shift
+
+Open **Guard profiles** in the left sidebar and choose a saved handoff preset. Review the names and select **Save for this shift**. The main header shows the saved on-duty guard for the selected date and shift code. **Preset applied** means the saved names and export folder match the current preset. **Saved preset snapshot** means the shift keeps a saved version that differs from the preset as it exists today.
+
+Use **Guard details and presets** in the sidebar to create or manage presets. **Guard details** under Reports opens the same editor for handoff corrections. Reports use the saved shift details and can prefill the export folder from the applied preset.
+
 ## Generate and publish a report
 
 In the desktop Shift Log, open the report date and shift code, then select **Reports**. The Reports window previews the saved activities and handover notes for that shift. Export Word or PDF to an existing folder. Select **Refresh** to include changes saved after you opened the report.
@@ -113,6 +119,14 @@ cargo run --locked -p frontdesk-cli -- --history-shift 2026-08-15 2
 ```
 
 **Pending** includes jobs whose PDF has yet to be installed. **Published** includes reports waiting for their Word archive. Job details show which stage each report reached. A shift with jobs in both groups appears under both filters. **No jobs** shows saved shifts without any publication jobs. History reads the local database. The monthly tracker will also check the destination folders.
+
+### Bring an existing Word or PDF into History
+
+Open **History → Find local report** and enter a filename such as `202612093.docx` or `202612093.pdf`. Enter `202612093` to check for both formats. FrontDesk searches subfolders of the operating system’s Desktop, Documents, and Downloads folders. Select **Choose folder** to search another location, such as a local archive.
+
+Choose the correct path when multiple copies match. **Import selected report** reads the chosen file, assigns the text to the date and shift code in its filename, and opens that shift in History. History search includes imported filenames and text. Identical extracted text from the same report filename is imported once. Changed text can appear as a separate imported report. FrontDesk backups include the imported text.
+
+PDFs need an embedded text layer. For scanned files, run OCR in your PDF application before importing. Imports are limited to 16 MiB per file and 20 documents per shift. Use **Reports → Publish → Bulk Word** when you want to publish existing Word files.
 
 ## Build the legacy Go CLI
 
