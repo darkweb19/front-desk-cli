@@ -39,6 +39,7 @@ pub(crate) async fn search_history(
                     note_count: row.note_count,
                     publication_count: row.publication_count,
                     published_count: row.published_count,
+                    imported_count: row.imported_count,
                 })
                 .collect(),
             has_more,

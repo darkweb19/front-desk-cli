@@ -84,5 +84,6 @@ pub(crate) fn history_detail_view(shift: Shift, detail: HistoryDetail) -> Histor
             })
             .collect(),
         publications: jobs_view(detail.publications),
+        imported_reports: detail.imported_reports,
     }
 }

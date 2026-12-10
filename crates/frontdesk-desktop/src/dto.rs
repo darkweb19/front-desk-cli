@@ -100,6 +100,7 @@ pub(crate) struct HistoryRowView {
     pub(crate) note_count: usize,
     pub(crate) publication_count: usize,
     pub(crate) published_count: usize,
+    pub(crate) imported_count: usize,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -117,4 +118,5 @@ pub(crate) struct HistoryDetailView {
     pub(crate) activities: Vec<ActivityView>,
     pub(crate) notes: Vec<NoteView>,
     pub(crate) publications: Vec<PublicationJobView>,
+    pub(crate) imported_reports: Vec<frontdesk_core::history::ImportedReport>,
 }
