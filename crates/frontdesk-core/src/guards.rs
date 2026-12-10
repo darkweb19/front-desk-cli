@@ -318,7 +318,7 @@ mod tests {
             log.record(shift, "Sample activity").unwrap();
             log.connection
                 .execute_batch(
-                    "DROP TABLE shift_guards; DROP TABLE guard_preset; PRAGMA user_version = 5;",
+                    "DROP TABLE imported_report; DROP TABLE shift_guards; DROP TABLE guard_preset; PRAGMA user_version = 5;",
                 )
                 .unwrap();
         }

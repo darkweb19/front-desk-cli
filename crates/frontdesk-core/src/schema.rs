@@ -2,7 +2,7 @@ use rusqlite::{Connection, TransactionBehavior};
 
 use crate::Error;
 
-pub(crate) const CURRENT_VERSION: i64 = 6;
+pub(crate) const CURRENT_VERSION: i64 = 7;
 
 pub(super) fn migrate(connection: &mut Connection) -> Result<(), Error> {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -39,11 +39,14 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<(), Error> {
         4 => {
             transaction.execute_batch(DRAFT_SCHEMA)?;
         }
-        5 | CURRENT_VERSION => {}
+        5 | 6 | CURRENT_VERSION => {}
         _ => return Err(Error::SchemaVersion(version)),
     }
-    if version < CURRENT_VERSION {
+    if version < 6 {
         transaction.execute_batch(GUARD_SCHEMA)?;
+    }
+    if version < 7 {
+        transaction.execute_batch(IMPORTED_REPORT_SCHEMA)?;
         transaction.pragma_update(None, "user_version", CURRENT_VERSION)?;
     }
     transaction.commit()?;
@@ -137,3 +140,13 @@ CREATE TABLE shift_guards (
     PRIMARY KEY (shift_date, shift_code)
 ) STRICT;
 ";
+
+const IMPORTED_REPORT_SCHEMA: &str = "
+CREATE TABLE imported_report (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    shift_date TEXT NOT NULL,
+    shift_code INTEGER NOT NULL CHECK (shift_code BETWEEN 0 AND 9),
+    file_name TEXT NOT NULL CHECK (length(file_name) BETWEEN 13 AND 14),
+    text TEXT NOT NULL CHECK (length(CAST(text AS BLOB)) BETWEEN 1 AND 524288)
+) STRICT;
+CREATE INDEX imported_report_shift ON imported_report (shift_date, shift_code, id);";

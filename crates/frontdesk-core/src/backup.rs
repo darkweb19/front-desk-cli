@@ -534,7 +534,7 @@ mod tests {
         let connection = Connection::open(&backup).unwrap();
         connection
             .execute_batch(
-                "DROP TABLE shift_guards; DROP TABLE guard_preset;
+                "DROP TABLE imported_report; DROP TABLE shift_guards; DROP TABLE guard_preset;
                  DROP TABLE shift_draft; PRAGMA user_version = 4;",
             )
             .unwrap();
