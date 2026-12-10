@@ -17,7 +17,7 @@ use crate::{Shift, ShiftLog, schema, store};
 const FORMAT: i64 = 1;
 const APPLICATION_ID: i64 = 0x4652_4442; // FRDB
 const BACKUP: &str = "backup";
-const TABLES: [&str; 10] = [
+const TABLES: [&str; 11] = [
     "activity",
     "handover_note",
     "activity_template",
@@ -28,6 +28,7 @@ const TABLES: [&str; 10] = [
     "shift_draft",
     "guard_preset",
     "shift_guards",
+    "imported_report",
 ];
 
 #[derive(Debug, Error)]
@@ -154,6 +155,7 @@ pub fn restore(database: &Path, source: &Path) -> Result<(), BackupError> {
              UNION ALL SELECT 1 FROM publication_job UNION ALL SELECT 1 FROM publication_claim
              UNION ALL SELECT 1 FROM shift_draft
              UNION ALL SELECT 1 FROM guard_preset UNION ALL SELECT 1 FROM shift_guards
+             UNION ALL SELECT 1 FROM imported_report
          )",
         [],
         |row| row.get(0),
@@ -234,7 +236,8 @@ fn copy_records(connection: &Connection, source: &str, destination: &str) -> rus
          );
          INSERT INTO {destination}.sqlite_sequence (name, seq)
          SELECT name, MAX(seq) FROM {source}.sqlite_sequence
-         WHERE name IN ('activity', 'handover_note', 'activity_template', 'publication_job', 'guard_preset')
+         WHERE name IN ('activity', 'handover_note', 'activity_template', 'publication_job',
+                        'guard_preset', 'imported_report')
            AND name NOT IN (SELECT name FROM {destination}.sqlite_sequence)
          GROUP BY name;"
     ))
@@ -322,6 +325,32 @@ fn validate_backup(connection: &Connection) -> Result<String, BackupError> {
         let folder: String = row.get(3)?;
         if details.validated().map_err(|_| BackupError::Invalid)? != details
             || folder.chars().any(crate::guards::invalid_field_character)
+        {
+            return Err(BackupError::Invalid);
+        }
+    }
+    let invalid_import = connection.query_row(
+        "SELECT EXISTS(
+             SELECT 1 FROM backup.imported_report
+             GROUP BY shift_date, shift_code HAVING COUNT(*) > ?1
+         )",
+        [crate::history::MAX_IMPORTS_PER_SHIFT],
+        |row| row.get::<_, bool>(0),
+    )?;
+    if invalid_import {
+        return Err(BackupError::Invalid);
+    }
+    let mut reports = connection
+        .prepare("SELECT shift_date, shift_code, file_name, text FROM backup.imported_report")?;
+    let mut reports = reports.query([])?;
+    while let Some(row) = reports.next()? {
+        let date: String = row.get(0)?;
+        let shift = Shift::parse(&date, row.get(1)?).map_err(|_| BackupError::Invalid)?;
+        let name: String = row.get(2)?;
+        let text: String = row.get(3)?;
+        if crate::local_reports::report_shift(&name) != Some(shift)
+            || text.trim().is_empty()
+            || text.contains('\0')
         {
             return Err(BackupError::Invalid);
         }
