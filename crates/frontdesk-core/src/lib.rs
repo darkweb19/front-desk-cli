@@ -6,6 +6,7 @@ pub mod file_install;
 mod guards;
 pub mod history;
 mod legacy;
+pub mod local_reports;
 pub mod pdf;
 pub mod publication;
 pub mod publisher;
