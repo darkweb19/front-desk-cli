@@ -30,6 +30,7 @@ import { Sidebar, workspaceItems, type Page } from "./components/Sidebar";
 import { Modal } from "./components/Modal";
 import { About } from "./components/About";
 import { Backup } from "./components/Backup";
+import { ShiftGuardStatus } from "./components/ShiftGuardStatus";
 import { GuardSwitcher } from "./components/GuardSwitcher";
 import { GuardDetailsDialog } from "./components/GuardDetails";
 import { useGuardPresets, useShiftGuards } from "./guards/useGuards";
@@ -707,14 +708,22 @@ export default function App() {
       />
       <div className="main-shell">
         <header className="topbar">
-          <div className="current-shift">
-            <div className="calendar-icon">
-              <CalendarDays size={18} />
+          <div className="header-shift-context">
+            <div className="current-shift">
+              <div className="calendar-icon">
+                <CalendarDays size={18} aria-hidden="true" />
+              </div>
+              <div>
+                <span>Selected shift</span>
+                <strong title={view?.label}>{view?.label || "Loading shift…"}</strong>
+              </div>
             </div>
-            <div>
-              <span>Selected shift</span>
-              <strong title={view?.label}>{view?.label || "Loading shift…"}</strong>
-            </div>
+            <ShiftGuardStatus
+              assignment={guards.assignment}
+              presets={presets.presets}
+              loading={guards.loading || !view}
+              unavailable={Boolean(guards.error) || (!ready && Boolean(error))}
+            />
           </div>
           <button
             type="button"

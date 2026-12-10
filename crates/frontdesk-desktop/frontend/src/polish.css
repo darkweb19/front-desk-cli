@@ -167,3 +167,87 @@ dialog::backdrop { background: rgb(13 22 29 / 50%); }
 @media (max-height: 620px) {
   .modal-head { padding-inline: 14px; }
 }
+
+.header-shift-context {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: clamp(10px, 2vw, 24px);
+  min-width: 0;
+}
+
+.header-shift-context .current-shift {
+  min-width: 0;
+  flex: 0 1 auto;
+  margin: 0;
+}
+
+.header-shift-context .calendar-icon {
+  flex-shrink: 0;
+}
+
+.shift-guard-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-inline-start: clamp(10px, 2vw, 24px);
+  border-inline-start: 1px solid var(--line);
+}
+
+.shift-guard-icon {
+  display: grid;
+  flex: 0 0 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--mint-soft);
+  color: var(--mint-dark);
+}
+
+.shift-guard-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.shift-guard-copy > span,
+.shift-guard-copy small {
+  color: var(--muted);
+  font-size: .72rem;
+}
+
+.shift-guard-copy strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .85rem;
+}
+
+@media (max-width: 800px) {
+  .shift-guard-icon {
+    display: none;
+  }
+}
+
+@media (max-width: 620px) {
+  .header-shift-context {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+  }
+
+  .header-shift-context .calendar-icon {
+    display: none;
+  }
+
+  .shift-guard-status {
+    padding: 0;
+    border: 0;
+  }
+
+  .shift-guard-copy strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
