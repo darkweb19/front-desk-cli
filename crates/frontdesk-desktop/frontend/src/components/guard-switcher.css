@@ -52,8 +52,8 @@
   z-index: 8;
   top: calc(100% + 6px);
   left: 0;
-  width: min(340px, calc(100vw - 72px));
-  max-height: min(530px, 69dvh);
+  width: min(340px, calc(100vw / var(--frontdesk-ui-scale, 1) - 72px));
+  max-height: min(530px, calc(69dvh / var(--frontdesk-ui-scale, 1)));
   padding: 10px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-panel);
