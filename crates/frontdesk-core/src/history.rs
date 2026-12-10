@@ -1,5 +1,8 @@
-//! Read-only search and detail views over the existing activity, note, and
-//! publication tables.
+//! Shift history from saved log records, publication jobs, and imported reports.
+
+mod imported;
+pub(crate) use imported::MAX_IMPORTS_PER_SHIFT;
+pub use imported::{ImportedReport, ReportImport};
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -87,6 +90,10 @@ pub enum HistoryError {
     InvalidPageSize,
     #[error("invalid publication stage {0} in the history database")]
     InvalidPublicationStage(i64),
+    #[error("This shift already has 20 imported reports.")]
+    ImportLimit,
+    #[error(transparent)]
+    Import(#[from] crate::local_reports::LocalReportError),
     #[error("invalid count in the history database")]
     InvalidCount,
     #[error(transparent)]
@@ -105,6 +112,7 @@ pub struct HistoryRow {
     pub note_count: usize,
     pub publication_count: usize,
     pub published_count: usize,
+    pub imported_count: usize,
 }
 
 /// A bounded page of matching shifts, ordered newest report date first and
@@ -120,6 +128,7 @@ pub struct HistoryDetail {
     pub activities: Vec<Activity>,
     pub notes: Vec<Note>,
     pub publications: Vec<JobStatus>,
+    pub imported_reports: Vec<ImportedReport>,
 }
 
 #[derive(Default)]
@@ -128,11 +137,12 @@ struct ShiftSummary {
     note_count: usize,
     publication_count: usize,
     published_count: usize,
+    imported_count: usize,
     text_matches: bool,
 }
 
 impl ShiftLog {
-    /// Find shifts with stored activity, note, or valid publication history.
+    /// Find shifts with stored activities, notes, publications, or imported reports.
     /// The returned page never exceeds 100 rows, even if a larger page size is
     /// requested. A zero page size is invalid.
     pub fn search_history(
@@ -150,22 +160,19 @@ impl ShiftLog {
         let mut summaries = BTreeMap::<(NaiveDate, u8), ShiftSummary>::new();
         let pattern = query.text.as_deref().map(like_literal_pattern);
 
-        read_content_counts(
-            &transaction,
-            "activity",
-            pattern.as_deref(),
-            query,
-            &mut summaries,
-            true,
-        )?;
-        read_content_counts(
-            &transaction,
-            "handover_note",
-            pattern.as_deref(),
-            query,
-            &mut summaries,
-            false,
-        )?;
+        for source in [
+            HistoryContent::Activity,
+            HistoryContent::Note,
+            HistoryContent::Import,
+        ] {
+            read_content_counts(
+                &transaction,
+                source,
+                pattern.as_deref(),
+                query,
+                &mut summaries,
+            )?;
+        }
 
         let mut jobs =
             transaction.prepare("SELECT file_name, stage FROM publication_job ORDER BY id DESC")?;
@@ -226,6 +233,7 @@ impl ShiftLog {
                         note_count: summary.note_count,
                         publication_count: summary.publication_count,
                         published_count: summary.published_count,
+                        imported_count: summary.imported_count,
                     })
             })
             .collect();
@@ -245,8 +253,7 @@ impl ShiftLog {
         })
     }
 
-    /// Read activity, notes, and valid legacy publication jobs for one shift
-    /// from the same database snapshot. This does not open report files.
+    /// Read the records and imported text for one shift from a single database snapshot.
     pub fn history_detail(&self, shift: Shift) -> Result<HistoryDetail, HistoryError> {
         let transaction =
             Transaction::new_unchecked(&self.connection, TransactionBehavior::Deferred)?;
@@ -276,11 +283,13 @@ impl ShiftLog {
         }
         drop(rows);
         drop(statement);
+        let imported_reports = imported::reports_for_shift(&transaction, shift)?;
         transaction.commit()?;
         Ok(HistoryDetail {
             activities,
             notes,
             publications,
+            imported_reports,
         })
     }
 }
@@ -299,18 +308,27 @@ fn query_matches_shift(query: &HistoryQuery, shift: Shift) -> bool {
         && query.shift_code.is_none_or(|code| shift.code() == code)
 }
 
+enum HistoryContent {
+    Activity,
+    Note,
+    Import,
+}
+
 fn read_content_counts(
     connection: &Connection,
-    table: &str,
+    source: HistoryContent,
     pattern: Option<&str>,
     query: &HistoryQuery,
     summaries: &mut BTreeMap<(NaiveDate, u8), ShiftSummary>,
-    activity: bool,
 ) -> Result<(), HistoryError> {
-    // Table is selected only by the two hard-coded callers above.
+    let (table, content) = match source {
+        HistoryContent::Activity => ("activity", "message"),
+        HistoryContent::Note => ("handover_note", "message"),
+        HistoryContent::Import => ("imported_report", "(file_name || char(10) || text)"),
+    };
     let sql = format!(
         "SELECT shift_date, shift_code, COUNT(*),
-                MAX(CASE WHEN ?1 IS NULL OR message COLLATE NOCASE LIKE ?1 ESCAPE '\\'
+                MAX(CASE WHEN ?1 IS NULL OR {content} COLLATE NOCASE LIKE ?1 ESCAPE '\\'
                          THEN 1 ELSE 0 END)
          FROM {table}
          WHERE (?2 IS NULL OR shift_date >= ?2)
@@ -330,10 +348,10 @@ fn read_content_counts(
             usize::try_from(row.get::<_, i64>(2)?).map_err(|_| HistoryError::InvalidCount)?;
         let text_matches = row.get::<_, i64>(3)? != 0;
         let summary = summaries.entry((shift.date(), shift.code())).or_default();
-        if activity {
-            summary.activity_count = count;
-        } else {
-            summary.note_count = count;
+        match source {
+            HistoryContent::Activity => summary.activity_count = count,
+            HistoryContent::Note => summary.note_count = count,
+            HistoryContent::Import => summary.imported_count = count,
         }
         summary.text_matches |= text_matches;
     }
