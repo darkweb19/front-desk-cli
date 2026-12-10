@@ -92,6 +92,15 @@ fn perform_historical_report_action(
     shift: frontdesk_core::Shift,
     action: ReportAction,
 ) -> Result<String, String> {
+    let log = ShiftLog::open(&database_path)
+        .map_err(|error| format!("Could not open shift history: {error}"))?;
+    if log
+        .history_is_imported_only(shift)
+        .map_err(|error| format!("Could not check shift history: {error}"))?
+    {
+        return Err("Export and publication require saved activities or notes. Open the imported text in History.".to_owned());
+    }
+    drop(log);
     let mut session = ReportsSession::new(database_path, shift);
     match &action {
         ReportAction::ExportWord(_) => session.refresh_snapshot()?,

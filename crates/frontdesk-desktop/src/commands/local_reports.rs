@@ -28,10 +28,14 @@ pub(crate) async fn find_local_reports(
         vec![folder]
     } else {
         let paths = app.path();
-        [paths.desktop_dir(), paths.document_dir(), paths.download_dir()]
-            .into_iter()
-            .flatten()
-            .collect()
+        [
+            paths.desktop_dir(),
+            paths.document_dir(),
+            paths.download_dir(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
     };
 
     blocking(move || {
