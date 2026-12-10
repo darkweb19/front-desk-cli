@@ -96,17 +96,24 @@ export interface HistoryRow {
   noteCount: number;
   publicationCount: number;
   publishedCount: number;
+  importedCount: number;
 }
 export interface HistoryPage {
   rows: HistoryRow[];
   hasMore: boolean;
   offset: number;
 }
+export interface ImportedReport {
+  id: number;
+  fileName: string;
+  text: string;
+}
 export interface HistoryDetail {
   shift: Shift;
   activities: Activity[];
   notes: Note[];
   publications: PublicationJob[];
+  importedReports: ImportedReport[];
 }
 export interface HistoryFilters {
   text: string;
@@ -217,6 +224,10 @@ export const api = {
     invoke<string>("retry_publication_job", { shift, id }),
   searchHistory: (filters: HistoryFilters, offset: number) =>
     invoke<HistoryPage>("search_history", { ...filters, offset }),
+  findLocalReports: (name: string, folder: string | null) =>
+    invoke<{ paths: string[]; incomplete: boolean }>("find_local_reports", { name, folder }),
+  importLocalReport: (path: string) =>
+    invoke<{ shift: Shift; imported: boolean }>("import_local_report", { path }),
   historyDetail: (shift: Shift) =>
     invoke<HistoryDetail>("get_history_detail", { shift }),
   exportHistoryWord: (shift: Shift, directory: string) =>
