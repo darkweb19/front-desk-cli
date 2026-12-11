@@ -12,7 +12,7 @@ interface CaptureProps {
   onSubmit: () => void;
   busy: boolean;
   ready: boolean;
-  inputRef: RefObject<HTMLInputElement | null>;
+  inputRef: RefObject<HTMLTextAreaElement | null>;
   quick?: boolean;
 }
 
@@ -40,7 +40,7 @@ export function Capture({
       {!quick && (
         <div className="capture-title">
           <h2 id="capture-heading">Add an activity</h2>
-          <span className="shortcut">Enter to save</span>
+          <span className="shortcut">Enter to save · Shift+Enter for a new line</span>
         </div>
       )}
       {quick && (
@@ -51,10 +51,18 @@ export function Capture({
       <form className="capture-form" onSubmit={submit}>
         <label className="capture-message">
           <span className="sr-only">Activity description</span>
-          <input
+          <textarea
             ref={inputRef}
+            rows={Math.min(draft.split("\n").length, 4)}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey && !event.ctrlKey &&
+                  !event.metaKey && !event.altKey && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                event.currentTarget.form?.requestSubmit();
+              }
+            }}
             placeholder="What happened during the shift?"
             disabled={!ready || busy}
             autoComplete="off"

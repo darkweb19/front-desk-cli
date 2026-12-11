@@ -147,7 +147,7 @@ export default function App() {
   const [reportsVisited, setReportsVisited] = useState(false);
   const [reportRevision, setReportRevision] = useState(0);
   const [historyVisited, setHistoryVisited] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const busyRef = useRef(false);
   const startOnToday = useRef(false);
   const probePending = useRef(false);

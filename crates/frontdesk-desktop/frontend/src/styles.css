@@ -434,7 +434,7 @@ p {
 }
 .capture-form {
   display: flex;
-  align-items: stretch;
+  align-items: flex-start;
   gap: 8px;
 }
 .capture-form label {
@@ -443,9 +443,11 @@ p {
 .capture-message {
   flex: 1;
 }
-.capture-message input {
-  width: 100%;
-  height: 42px;
+.capture-message textarea {
+  display: block;
+  min-height: 42px;
+  line-height: 20px;
+  resize: none;
 }
 .capture-time {
   width: 106px;
@@ -1601,6 +1603,10 @@ dialog {
   .capture-form .capture-submit {
     min-height: 34px;
     height: 34px;
+  }
+  .capture-message textarea {
+    min-height: 34px;
+    padding-block: 6px;
   }
   .capture-time input {
     height: 32px;

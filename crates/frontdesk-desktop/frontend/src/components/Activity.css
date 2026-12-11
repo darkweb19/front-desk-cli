@@ -9,6 +9,11 @@
   font-size: 17px;
 }
 
+.activity-capture .capture-title {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .activity-capture .shortcut {
   padding: 5px 8px;
   border: 1px solid var(--line);
@@ -17,7 +22,7 @@
   white-space: nowrap;
 }
 
-.activity-capture .capture-message input,
+.activity-capture .capture-message textarea,
 .activity-capture .capture-time {
   background: var(--surface-soft);
 }

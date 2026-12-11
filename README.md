@@ -83,6 +83,7 @@ Use the Activity Log to record, edit, and delete activities. Enter saves an acti
 
 - **Ctrl+K** or **Command+K** focuses the activity entry.
 - **Ctrl+Enter** or **Command+Enter** saves from the Activity Log or quick-capture window.
+- **Shift+Enter** adds a new line in the activity field.
 - **Alt+1–5** opens Activity Log, Handover, Templates, Reports, and History, in that order.
 
 Start quick capture from the portable package folder.
@@ -100,6 +101,8 @@ In PowerShell on Windows, run `.\frontdesk-desktop.exe --quick-capture` from the
 The Handover page keeps separate notes for the selected shift. Templates store reusable activity text that you can fill into a new activity. History searches activity and note text by date range, shift code, and publication status. Selecting a result shows the shift's records and publication jobs.
 
 Choose **Preview report** in the Activity log or open **Reports** to see the PDF for the selected shift. It includes saved activities, handover notes, and Toronto weather. Scroll through the pages or use the page arrows to jump between them. **Fit page** and **Fit width** adjust the view. **Export PDF** saves the same file shown in the preview. **Read text** opens the report summary.
+
+Paste a Markdown table, including its `| --- | --- |` separator row, into an activity or handover note and save it. **Export Word** puts the content into editable table cells. Column alignment, `**bold**` text, and `<br>` line breaks carry through to the report.
 
 Save drafts before previewing. Reopening **Reports** reuses the prepared PDF when the saved activities, handover notes, and guard details are unchanged. Use **Refresh preview** to rebuild it while Reports is open. Each report supports up to 24 activities. If the weather service is unavailable, the report uses “Weather unavailable.”
 
