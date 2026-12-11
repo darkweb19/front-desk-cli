@@ -528,8 +528,15 @@ mod tests {
             relieved: "Jordan Example".into(),
             relieving: "Taylor Example".into(),
         };
+        let profile = log.create_guard_profile("Casey Example").unwrap();
         let preset = log
-            .save_guard_preset(None, &details, archive.to_str().unwrap())
+            .save_profile_guard_preset(
+                None,
+                profile.id,
+                "Night Shift",
+                &details,
+                archive.to_str().unwrap(),
+            )
             .unwrap();
         let assignment = log
             .save_shift_guards(shift, &details, Some(preset.id))
@@ -560,6 +567,7 @@ mod tests {
         assert_eq!(log.notes(other_shift).unwrap(), [note]);
         assert_eq!(log.shift_draft(other_shift).unwrap(), draft);
         assert_eq!(log.templates().unwrap(), templates);
+        assert_eq!(log.guard_profiles().unwrap(), [profile]);
         assert_eq!(log.guard_presets().unwrap(), [preset]);
         assert_eq!(log.shift_guards(shift).unwrap(), assignment);
         assert!(log.record(shift, "Next entry").unwrap().id > removed.id);
@@ -618,6 +626,75 @@ mod tests {
             log.shift_draft(shift).unwrap(),
             crate::ShiftDraft::default()
         );
+    }
+
+    #[test]
+    fn restores_a_version_seven_backup_and_migrates_legacy_presets() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("source.sqlite3");
+        let backup = directory.path().join("saved.frontdesk-backup");
+        let target = directory.path().join("target.sqlite3");
+        let shift = Shift::parse("2026-12-08", 2).unwrap();
+        let details = crate::GuardDetails {
+            on_duty: "Casey Example".into(),
+            relieved: "Jordan Example".into(),
+            relieving: "Taylor Example".into(),
+        };
+        let folder = directory.path().join("word").display().to_string();
+        let mut log = ShiftLog::open(&source).unwrap();
+        let preset = log
+            .save_profile_guard_preset(
+                None,
+                log.create_guard_profile("Casey Example").unwrap().id,
+                "Night Shift",
+                &details,
+                &folder,
+            )
+            .unwrap();
+        let variant_details = crate::GuardDetails {
+            on_duty: "casey example".into(),
+            relieved: "Morgan Example".into(),
+            relieving: "Riley Example".into(),
+        };
+        let variant = log
+            .save_guard_preset(None, &variant_details, &folder)
+            .unwrap();
+        let assignment = log
+            .save_shift_guards(shift, &details, Some(preset.id))
+            .unwrap();
+        drop(log);
+        export(&source, &backup).unwrap();
+        Connection::open(&backup)
+            .unwrap()
+            .execute_batch(
+                "DROP INDEX guard_preset_profile;
+                 UPDATE guard_preset SET profile_id = NULL;
+                 ALTER TABLE guard_preset DROP COLUMN profile_id;
+                 ALTER TABLE guard_preset DROP COLUMN name;
+                 DROP TABLE guard_profile;
+                 PRAGMA user_version = 7;",
+            )
+            .unwrap();
+        let original = fs::read(&backup).unwrap();
+
+        restore(&target, &backup).unwrap();
+        assert_eq!(fs::read(&backup).unwrap(), original);
+        let log = ShiftLog::open(&target).unwrap();
+        let restored_presets = log.guard_presets().unwrap();
+        assert_eq!(restored_presets.len(), 2);
+        let restored_preset = &restored_presets[0];
+        assert_eq!(restored_preset.id, preset.id);
+        assert_eq!(restored_preset.name, "");
+        assert_eq!(restored_preset.details, details);
+        assert_eq!(restored_preset.word_folder, folder);
+        assert_eq!(restored_presets[1].id, variant.id);
+        assert_eq!(restored_presets[1].name, "");
+        assert_eq!(restored_presets[1].details, variant_details);
+        assert_eq!(log.shift_guards(shift).unwrap(), assignment);
+        let profiles = log.guard_profiles().unwrap();
+        assert_eq!(profiles.len(), 1);
+        assert_eq!(profiles[0].id, restored_preset.profile_id);
+        assert_eq!(profiles[0].name, "Casey Example");
     }
 
     #[test]
