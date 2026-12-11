@@ -1,6 +1,6 @@
 import { UserRound } from "lucide-react";
 import type { GuardPreset, ShiftGuards } from "../api";
-import { handoffLabel, matchesPreset } from "../guards/presets";
+import { matchesPreset, presetLabel } from "../guards/presets";
 
 export function ShiftGuardStatus({
   assignment,
@@ -15,7 +15,7 @@ export function ShiftGuardStatus({
 }) {
   const preset = presets.find(({ id }) => assignment?.presetId === id);
   const context = preset && matchesPreset(assignment, preset)
-    ? "Preset applied"
+    ? preset.name ? `Preset applied · ${preset.name}` : "Preset applied"
     : assignment?.presetId != null
       ? "Saved preset snapshot"
       : assignment?.saved ? "Custom details" : "";
@@ -29,7 +29,7 @@ export function ShiftGuardStatus({
       <div className="shift-guard-copy">
         <span>On duty for selected shift</span>
         <strong title={name}>{name}</strong>
-        {context && <small title={preset ? handoffLabel(preset) : context}>{context}</small>}
+        {context && <small title={preset ? presetLabel(preset) : context}>{context}</small>}
       </div>
     </div>
   );

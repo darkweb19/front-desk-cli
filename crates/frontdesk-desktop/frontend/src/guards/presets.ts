@@ -5,7 +5,7 @@ export function handoffLabel(preset: GuardPreset) {
 }
 
 export function presetLabel(preset: GuardPreset) {
-  return `${preset.details.onDuty} · ${handoffLabel(preset)}`;
+  return [preset.details.onDuty, preset.name, handoffLabel(preset)].filter(Boolean).join(" · ");
 }
 
 export function matchesPreset(assignment: ShiftGuards | null, preset: GuardPreset) {

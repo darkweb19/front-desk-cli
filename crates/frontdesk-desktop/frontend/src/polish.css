@@ -217,10 +217,14 @@ dialog::backdrop { background: rgb(13 22 29 / 50%); }
   font-size: .72rem;
 }
 
-.shift-guard-copy strong {
+.shift-guard-copy strong,
+.shift-guard-copy small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.shift-guard-copy strong {
   font-size: .85rem;
 }
 
