@@ -1,9 +1,31 @@
-use frontdesk_core::{GuardDetails, GuardPreset, ShiftGuards};
+use frontdesk_core::{GuardDetails, GuardPreset, GuardProfile, ShiftGuards};
 use tauri::State;
 
 use crate::dto::ShiftKey;
 use crate::runtime::run_with_log;
 use crate::state::AppState;
+
+#[tauri::command]
+pub(crate) async fn list_guard_profiles(
+    state: State<'_, AppState>,
+) -> Result<Vec<GuardProfile>, String> {
+    run_with_log(state.database_path.clone(), |log| {
+        log.guard_profiles().map_err(|error| error.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn create_guard_profile(
+    name: String,
+    state: State<'_, AppState>,
+) -> Result<GuardProfile, String> {
+    run_with_log(state.database_path.clone(), move |log| {
+        log.create_guard_profile(&name)
+            .map_err(|error| error.to_string())
+    })
+    .await
+}
 
 #[tauri::command]
 pub(crate) async fn list_guard_presets(
@@ -24,6 +46,22 @@ pub(crate) async fn save_guard_preset(
 ) -> Result<GuardPreset, String> {
     run_with_log(state.database_path.clone(), move |log| {
         log.save_guard_preset(id, &details, &word_folder)
+            .map_err(|error| error.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn save_profile_guard_preset(
+    id: Option<i64>,
+    profile_id: i64,
+    name: String,
+    details: GuardDetails,
+    word_folder: String,
+    state: State<'_, AppState>,
+) -> Result<GuardPreset, String> {
+    run_with_log(state.database_path.clone(), move |log| {
+        log.save_profile_guard_preset(id, profile_id, &name, &details, &word_folder)
             .map_err(|error| error.to_string())
     })
     .await
