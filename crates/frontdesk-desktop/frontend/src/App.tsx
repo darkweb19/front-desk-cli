@@ -33,7 +33,7 @@ import { Backup } from "./components/Backup";
 import { ShiftGuardStatus } from "./components/ShiftGuardStatus";
 import { GuardSwitcher } from "./components/GuardSwitcher";
 import { GuardDetailsDialog } from "./components/GuardDetails";
-import { useGuardPresets, useShiftGuards } from "./guards/useGuards";
+import { useGuardProfiles, useShiftGuards } from "./guards/useGuards";
 
 const UI_SCALE_STORAGE_KEY = "frontdesk.fontScale";
 const UI_SCALE_STEPS = [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4];
@@ -117,7 +117,7 @@ export default function App() {
   const [view, setView] = useState<ShiftView | null>(null);
   const [guardEditor, setGuardEditor] = useState<{ shift: Shift; preset: GuardPreset | null } | null>(null);
   const guards = useShiftGuards(info && !info.quickCapture ? view?.shift ?? null : null);
-  const presets = useGuardPresets(Boolean(info && !info.quickCapture));
+  const presets = useGuardProfiles(Boolean(info && !info.quickCapture));
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, errorText, sameShift, type GuardPreset, type Shift, type ShiftGuards } from "../api";
+import { api, errorText, sameShift, type GuardPreset, type GuardProfile, type Shift, type ShiftGuards } from "../api";
 
 type AssignmentState = { shift: Shift; assignment: ShiftGuards } | { shift: Shift; error: string };
 
@@ -43,7 +43,8 @@ export function useShiftGuards(shift: Shift | null) {
   };
 }
 
-export function useGuardPresets(enabled: boolean) {
+export function useGuardProfiles(enabled: boolean) {
+  const [profiles, setProfiles] = useState<GuardProfile[]>([]);
   const [presets, setPresets] = useState<GuardPreset[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -53,14 +54,19 @@ export function useGuardPresets(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
     const id = ++request.current;
-    void api.guardPresets().then(
-      (items) => { if (id === request.current) setPresets(items); },
+    void Promise.all([api.guardProfiles(), api.guardPresets()]).then(
+      ([profiles, presets]) => {
+        if (id !== request.current) return;
+        setProfiles(profiles);
+        setPresets(presets);
+      },
       (err) => { if (id === request.current) setError(errorText(err)); },
     ).finally(() => { if (id === request.current) setLoading(false); });
     return () => { request.current += 1; };
   }, [enabled, attempt]);
 
   return {
+    profiles,
     presets,
     loading,
     error,
@@ -69,6 +75,9 @@ export function useGuardPresets(enabled: boolean) {
       setLoading(true);
       setError("");
       setAttempt((value) => value + 1);
+    },
+    addProfile(profile: GuardProfile) {
+      setProfiles((items) => [...items.filter(({ id }) => id !== profile.id), profile]);
     },
     save(preset: GuardPreset) {
       setPresets((items) => [...items.filter(({ id }) => id !== preset.id), preset]
