@@ -151,8 +151,6 @@ export const api = {
   guardProfiles: () => invoke<GuardProfile[]>("list_guard_profiles"),
   createGuardProfile: (name: string) => invoke<GuardProfile>("create_guard_profile", { name }),
   guardPresets: () => invoke<GuardPreset[]>("list_guard_presets"),
-  saveGuardPreset: (id: number | null, details: GuardDetails, wordFolder: string) =>
-    invoke<GuardPreset>("save_guard_preset", { id, details, wordFolder }),
   saveProfileGuardPreset: (id: number | null, profileId: number, name: string, details: GuardDetails, wordFolder: string) =>
     invoke<GuardPreset>("save_profile_guard_preset", { id, profileId, name, details, wordFolder }),
   deleteGuardPreset: (id: number) => invoke<void>("delete_guard_preset", { id }),

@@ -38,20 +38,6 @@ pub(crate) async fn list_guard_presets(
 }
 
 #[tauri::command]
-pub(crate) async fn save_guard_preset(
-    id: Option<i64>,
-    details: GuardDetails,
-    word_folder: String,
-    state: State<'_, AppState>,
-) -> Result<GuardPreset, String> {
-    run_with_log(state.database_path.clone(), move |log| {
-        log.save_guard_preset(id, &details, &word_folder)
-            .map_err(|error| error.to_string())
-    })
-    .await
-}
-
-#[tauri::command]
 pub(crate) async fn save_profile_guard_preset(
     id: Option<i64>,
     profile_id: i64,

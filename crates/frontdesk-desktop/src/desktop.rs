@@ -42,7 +42,6 @@ pub(crate) fn run(quick_capture: bool) -> Result<(), Box<dyn Error>> {
             crate::commands::guards::list_guard_profiles,
             crate::commands::guards::create_guard_profile,
             crate::commands::guards::list_guard_presets,
-            crate::commands::guards::save_guard_preset,
             crate::commands::guards::save_profile_guard_preset,
             crate::commands::guards::delete_guard_preset,
             crate::commands::guards::get_shift_guards,
