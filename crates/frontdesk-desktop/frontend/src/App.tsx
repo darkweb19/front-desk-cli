@@ -997,10 +997,12 @@ export default function App() {
           loading={guards.loading}
           loadError={guards.error}
           onReload={guards.reload}
+          profiles={presets.profiles}
           presets={presets.presets}
           presetsLoading={presets.loading}
           presetsError={presets.error}
           onReloadPresets={presets.reload}
+          onProfileSaved={presets.addProfile}
           onPresetSaved={presets.save}
           onPresetDeleted={(id) => {
             presets.remove(id);

@@ -58,7 +58,7 @@ dialog.guard-dialog[open] {
 .guard-message { color: var(--mint-dark); }
 .guard-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .guard-notice p { flex: 1 1 180px; overflow-wrap: anywhere; }
-.guard-manage { align-self: flex-start; padding: 0; }
+.guard-manage { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; padding: 0; }
 .guard-new-preset { align-self: flex-start; max-width: 100%; white-space: normal; }
 
 .guard-folder {
