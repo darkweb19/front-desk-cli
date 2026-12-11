@@ -514,6 +514,145 @@ mod tests {
     }
 
     #[test]
+    fn profiles_are_independent_and_can_own_multiple_presets() {
+        let directory = tempfile::tempdir().unwrap();
+        let log = ShiftLog::open(directory.path().join("frontdesk.sqlite3")).unwrap();
+        assert!(log.guard_profiles().unwrap().is_empty());
+
+        let profile = log.create_guard_profile("  Casey Example  ").unwrap();
+        assert_eq!(profile.name, "Casey Example");
+        assert!(matches!(
+            log.create_guard_profile("casey example"),
+            Err(Error::DuplicateGuardProfile)
+        ));
+        assert!(log.guard_presets().unwrap().is_empty());
+
+        let first_details = GuardDetails {
+            on_duty: "Ignored On Duty Value".into(),
+            relieved: "Jordan Example".into(),
+            relieving: "Taylor Example".into(),
+        };
+        let first = log
+            .save_profile_guard_preset(None, profile.id, "Night Shift", &first_details, "")
+            .unwrap();
+        let second = log
+            .save_profile_guard_preset(None, profile.id, "", &first_details, "")
+            .unwrap();
+        assert_eq!(first.details.on_duty, profile.name);
+        assert_eq!(second.name, "");
+        assert_eq!(
+            log.guard_presets()
+                .unwrap()
+                .iter()
+                .map(|preset| preset.id)
+                .collect::<Vec<_>>(),
+            [second.id, first.id]
+        );
+
+        let other_profile = log.create_guard_profile("Avery Example").unwrap();
+        assert!(matches!(
+            log.save_profile_guard_preset(
+                Some(first.id),
+                other_profile.id,
+                "Moved",
+                &first_details,
+                "",
+            ),
+            Err(Error::GuardPresetProfileMismatch)
+        ));
+        assert_eq!(log.guard_profiles().unwrap(), [other_profile, profile]);
+    }
+
+    #[test]
+    fn legacy_preset_edits_keep_the_label_and_can_change_the_on_duty_profile() {
+        let directory = tempfile::tempdir().unwrap();
+        let folder = directory.path().join("word").display().to_string();
+        let log = ShiftLog::open(directory.path().join("frontdesk.sqlite3")).unwrap();
+        let profile = log.create_guard_profile("Casey Example").unwrap();
+        let details = sample_details();
+        let preset = log
+            .save_profile_guard_preset(None, profile.id, "Night Shift", &details, &folder)
+            .unwrap();
+        let changed_details = GuardDetails {
+            on_duty: "Avery Example".into(),
+            ..details
+        };
+
+        let updated = log
+            .save_guard_preset(Some(preset.id), &changed_details, "")
+            .unwrap();
+        assert_eq!(updated.id, preset.id);
+        assert_eq!(updated.name, "Night Shift");
+        assert_ne!(updated.profile_id, profile.id);
+        assert_eq!(updated.details, changed_details);
+        assert_eq!(updated.word_folder, "");
+        assert_eq!(
+            log.guard_profiles()
+                .unwrap()
+                .iter()
+                .map(|profile| profile.name.as_str())
+                .collect::<Vec<_>>(),
+            ["Avery Example", "Casey Example"]
+        );
+    }
+
+    #[test]
+    fn version_seven_migration_groups_case_insensitive_legacy_owners() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = directory.path().join("frontdesk.sqlite3");
+        let shift = Shift::parse("2026-08-15", 2).unwrap();
+        let folder = directory.path().join("word").display().to_string();
+        let first_details = sample_details();
+        let second_details = GuardDetails {
+            on_duty: "casey example".into(),
+            relieved: "Morgan Example".into(),
+            relieving: "Riley Example".into(),
+        };
+        let (first, second, snapshot) = {
+            let mut log = ShiftLog::open(&database).unwrap();
+            let first = log
+                .save_guard_preset(None, &first_details, &folder)
+                .unwrap();
+            let second = log.save_guard_preset(None, &second_details, "").unwrap();
+            let snapshot = log
+                .save_shift_guards(shift, &first_details, Some(first.id))
+                .unwrap();
+            log.connection
+                .execute_batch(
+                    "DROP INDEX guard_preset_profile;
+                     UPDATE guard_preset SET profile_id = NULL;
+                     ALTER TABLE guard_preset DROP COLUMN profile_id;
+                     ALTER TABLE guard_preset DROP COLUMN name;
+                     DROP TABLE guard_profile;
+                     PRAGMA user_version = 7;",
+                )
+                .unwrap();
+            (first, second, snapshot)
+        };
+
+        let log = ShiftLog::open(&database).unwrap();
+        let profiles = log.guard_profiles().unwrap();
+        assert_eq!(profiles.len(), 1);
+        assert_eq!(profiles[0].name, "Casey Example");
+        let presets = log.guard_presets().unwrap();
+        assert_eq!(presets.len(), 2);
+        let first = presets.iter().find(|preset| preset.id == first.id).unwrap();
+        let second = presets
+            .iter()
+            .find(|preset| preset.id == second.id)
+            .unwrap();
+        assert_eq!(first.profile_id, profiles[0].id);
+        assert_eq!(second.profile_id, profiles[0].id);
+        assert_eq!(first.name, "");
+        assert_eq!(second.name, "");
+        assert_eq!(first.details, first_details);
+        assert_eq!(second.details, second_details);
+        assert_eq!(first.word_folder, folder);
+        assert_eq!(second.word_folder, "");
+        assert_eq!(log.shift_guards(shift).unwrap(), snapshot);
+    }
+
+    #[test]
     fn upgrades_version_five_and_keeps_existing_shift_records() {
         let directory = tempfile::tempdir().unwrap();
         let database = directory.path().join("frontdesk.sqlite3");
@@ -523,7 +662,8 @@ mod tests {
             log.record(shift, "Sample activity").unwrap();
             log.connection
                 .execute_batch(
-                    "DROP TABLE imported_report; DROP TABLE shift_guards; DROP TABLE guard_preset; DROP TABLE guard_profile; PRAGMA user_version = 5;",
+                    "DROP TABLE imported_report; DROP TABLE shift_guards; DROP TABLE guard_preset;
+                     DROP TABLE guard_profile; PRAGMA user_version = 5;",
                 )
                 .unwrap();
         }
