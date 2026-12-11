@@ -67,7 +67,7 @@ If your installed updater checks the tip of `main`, download the current install
 
 ## Back up your shift records
 
-Before uninstalling FrontDesk, open **Backup → Export backup** and save the file somewhere you can find again. It includes your saved activities, handover notes, templates, guard presets, shift details, and publication queue. Keep any Word and PDF reports you’ve already saved or published separately.
+Before uninstalling FrontDesk, open **Backup → Export backup** and save the file somewhere you can find again. It includes your saved activities, handover notes, templates, guard profiles and presets, shift details, and publication queue. Keep any Word and PDF reports you’ve already saved or published separately.
 
 After reinstalling, open **Backup → Choose backup to restore**, select the file, and click **Restore backup**. Restore requires an empty FrontDesk installation, so it can’t overwrite work you’ve already saved. Save any drafts before exporting. Keep the backup somewhere private.
 
@@ -103,7 +103,9 @@ Choose **Preview report** in the Activity log or open **Reports** to see the PDF
 
 Save drafts before previewing. Reopening **Reports** reuses the prepared PDF when the saved activities, handover notes, and guard details are unchanged. Use **Refresh preview** to rebuild it while Reports is open. Each report supports up to 24 activities. If the weather service is unavailable, the report uses “Weather unavailable.”
 
-Open **Reports → Guard details** to set the on-duty guard, the guard who handed over, and the guard taking over. In **Manage presets**, save a set of names for reuse and optionally choose a personal Word export folder. Choose a preset on another shift, make any schedule changes, and select **Save for this shift**. The preview, exported files, and generated publication use the saved names, including the signature and handover details. Presets are shared on this device. Editing or deleting a preset leaves already saved shifts intact. The Export tab lets you choose a different folder for a particular export.
+Open **Guard profiles → New guard profile** in the left sidebar to save a guard. Use **Add preset** beside that profile to save handoff details with an optional preset name and personal Word export folder. A guard can have several presets for different handoffs.
+
+Choose a preset from the sidebar, review the names, and select **Save for this shift** to apply it. **Reports → Guard details** lets you adjust the names for an individual shift. The preview, exported files, and generated publication use the saved names, including the signature and handover details. Editing or deleting a preset leaves already saved shifts intact. The Export tab lets you choose a different folder for a particular export.
 
 Publishing looks for the synced Dropbox folder `Family Room/Security Reports/Daily Reports`. For a December 2026 report it creates or reuses `2026 Shift Reports/SHIFT REPORT - DECEMBER 2026`. If discovery cannot find it, choose the Daily Reports folder in **Publish → Destinations**. To publish saved Word reports, choose files in **Bulk Word**. Each PDF is routed by its report filename, and Word originals stay in place. **Publication results** shows each file’s status and lets you retry jobs individually. Publishing uses LibreOffice Writer.
 
