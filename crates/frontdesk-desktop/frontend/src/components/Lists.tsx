@@ -1,6 +1,7 @@
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import type { Note, Template } from "../api";
+import { pasteTable } from "../tableClipboard";
 import { PaginatedList } from "./PaginatedList";
 
 export function Handover({
@@ -46,6 +47,7 @@ export function Handover({
             rows={3}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
+            onPaste={(event) => pasteTable(event, setDraft)}
             placeholder="What should the next shift know?"
             disabled={!ready || busy}
           />

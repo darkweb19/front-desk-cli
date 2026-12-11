@@ -1154,6 +1154,8 @@ mod tests {
         let cells = tree.children(structure.activity_rows[FIRST_ACTIVITY_ROW], "w:tc");
         assert_eq!(tree.text(cells[0]).unwrap(), "22:05");
         let table = tree.child(cells[1], "w:tbl").unwrap();
+        let borders = tree.descendants(table, "w:tblBorders")[0];
+        assert!(tree.child(borders, "w:insideV").is_some());
         let row = tree.children(table, "w:tr");
         assert_eq!(row.len(), 1);
         assert_eq!(tree.children(row[0], "w:tc").len(), 7);
@@ -1171,6 +1173,23 @@ mod tests {
         assert!(xml[tree.nodes[alignment].range.clone()].contains("w:val=\"center\""));
         assert!(tree.child(cells[1], "w:p").unwrap() > table);
         assert!(!xml.contains(pasted.lines().nth(1).unwrap()));
+    }
+
+    #[test]
+    fn recovers_a_table_saved_by_the_single_line_activity_field() {
+        let flattened = "| Floor 4 | **Check-in**<br>11:09 AM || :---: | :---: |";
+        let mut output = Cursor::new(Vec::new());
+        render_docx(shift(), &[activity(1, flattened)], &[], "", &mut output).unwrap();
+        let xml = document(output.get_ref());
+        let tree = XmlTree::parse(&xml).unwrap();
+        let structure = Structure::validate(&tree).unwrap();
+        let description = tree.children(structure.activity_rows[FIRST_ACTIVITY_ROW], "w:tc")[1];
+        let table = tree.child(description, "w:tbl").unwrap();
+        let cells = tree.descendants(table, "w:tc");
+        assert_eq!(cells.len(), 2);
+        assert_eq!(tree.text(cells[0]).unwrap(), "Floor 4");
+        assert_eq!(tree.text(cells[1]).unwrap(), "Check-in11:09 AM");
+        assert_eq!(tree.descendants(cells[1], "w:br").len(), 1);
     }
 
     #[test]

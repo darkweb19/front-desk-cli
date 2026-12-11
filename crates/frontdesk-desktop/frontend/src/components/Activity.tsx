@@ -1,6 +1,7 @@
 import { Clock3, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { useRef, useState, type FormEvent, type RefObject } from "react";
 import type { Activity as ActivityRow, ShiftView } from "../api";
+import { pasteTable } from "../tableClipboard";
 import "./Activity.css";
 
 interface CaptureProps {
@@ -56,6 +57,7 @@ export function Capture({
             rows={Math.min(draft.split("\n").length, 4)}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
+            onPaste={(event) => pasteTable(event, setDraft)}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey && !event.ctrlKey &&
                   !event.metaKey && !event.altKey && !event.nativeEvent.isComposing) {

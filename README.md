@@ -102,7 +102,7 @@ The Handover page keeps separate notes for the selected shift. Templates store r
 
 Choose **Preview report** in the Activity log or open **Reports** to see the PDF for the selected shift. It includes saved activities, handover notes, and Toronto weather. Scroll through the pages or use the page arrows to jump between them. **Fit page** and **Fit width** adjust the view. **Export PDF** saves the same file shown in the preview. **Read text** opens the report summary.
 
-Paste a Markdown table, including its `| --- | --- |` separator row, into an activity or handover note and save it. **Export Word** puts the content into editable table cells. Column alignment, `**bold**` text, and `<br>` line breaks carry through to the report.
+Copy a table from a webpage or paste a Markdown table with its `| --- | --- |` separator row into an activity or handover note, then save it. **Export Word** creates a bordered, editable table within the report, including bold text and line breaks inside cells.
 
 Save drafts before previewing. Reopening **Reports** reuses the prepared PDF when the saved activities, handover notes, and guard details are unchanged. Use **Refresh preview** to rebuild it while Reports is open. Each report supports up to 24 activities. If the weather service is unavailable, the report uses “Weather unavailable.”
 

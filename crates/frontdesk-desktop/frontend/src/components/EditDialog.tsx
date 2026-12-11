@@ -1,5 +1,6 @@
 import { type FormEvent } from "react";
 import type { Activity, DraftEdit, Note, Template } from "../api";
+import { pasteTable } from "../tableClipboard";
 import { Modal } from "./Modal";
 
 export type EditTarget =
@@ -70,6 +71,7 @@ export function EditDialog({
               rows={3}
               value={target.message}
               onChange={(event) => onChange({ ...target, message: event.target.value })}
+              onPaste={(event) => pasteTable(event, (message) => onChange({ ...target, message }))}
               disabled={busy}
             />
           </label>

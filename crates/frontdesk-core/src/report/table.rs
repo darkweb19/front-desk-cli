@@ -13,8 +13,8 @@ pub(super) fn render(message: &str, paragraph_properties: &str, font_size: u8) -
     let mut text_start = 0;
     let mut index = 0;
 
-    while index + 1 < lines.len() {
-        let Some((header, alignments)) = table_start(lines[index], lines[index + 1]) else {
+    while index < lines.len() {
+        let Some((header, alignments, heading_lines)) = table_start(&lines[index..]) else {
             index += 1;
             continue;
         };
@@ -30,16 +30,23 @@ pub(super) fn render(message: &str, paragraph_properties: &str, font_size: u8) -
         let width = GRID_WIDTH_TWIPS / header.len();
         output.push_str(concat!(
             "<w:tbl><w:tblPr><w:tblStyle w:val=\"TableGrid\"/>",
-            "<w:tblW w:w=\"5000\" w:type=\"pct\"/><w:tblLayout w:type=\"fixed\"/>",
-            "</w:tblPr><w:tblGrid>"
+            "<w:tblW w:w=\"5000\" w:type=\"pct\"/><w:tblBorders>"
         ));
+        for edge in ["top", "left", "bottom", "right", "insideH", "insideV"] {
+            write!(
+                output,
+                "<w:{edge} w:val=\"single\" w:sz=\"4\" w:color=\"BBC8CD\"/>"
+            )
+            .unwrap();
+        }
+        output.push_str("</w:tblBorders><w:tblLayout w:type=\"fixed\"/></w:tblPr><w:tblGrid>");
         for _ in &header {
             write!(output, "<w:gridCol w:w=\"{width}\"/>").unwrap();
         }
         output.push_str("</w:tblGrid>");
         append_row(&mut output, &header, &alignments, width, true);
 
-        index += 2;
+        index += heading_lines;
         while let Some(row) = lines.get(index).and_then(|line| split_row(line)) {
             if row.len() != header.len() {
                 break;
@@ -70,7 +77,25 @@ pub(super) fn render(message: &str, paragraph_properties: &str, font_size: u8) -
     Some(output)
 }
 
-fn table_start(header: &str, separator: &str) -> Option<(Vec<String>, Vec<&'static str>)> {
+fn table_start(lines: &[&str]) -> Option<(Vec<String>, Vec<&'static str>, usize)> {
+    let line = lines.first()?.trim();
+    if let Some(separator) = lines.get(1)
+        && let Some((header, alignments)) = table_heading(line, separator)
+    {
+        return Some((header, alignments, 2));
+    }
+
+    // The former single-line entry field removed the newline between these rows.
+    if !line.starts_with('|') || !line.ends_with('|') {
+        return None;
+    }
+    let boundary = line.rfind("||")? + 1;
+    let (header, separator) = line.split_at(boundary);
+    let (header, alignments) = table_heading(header, separator)?;
+    Some((header, alignments, 1))
+}
+
+fn table_heading(header: &str, separator: &str) -> Option<(Vec<String>, Vec<&'static str>)> {
     let alignments: Vec<_> = split_row(separator)?
         .iter()
         .map(|cell| alignment(cell))
@@ -139,12 +164,19 @@ fn append_row(
     for (cell, alignment) in row.iter().zip(alignments) {
         write!(
             output,
+            "<w:tc><w:tcPr><w:tcW w:w=\"{width}\" w:type=\"dxa\"/>"
+        )
+        .unwrap();
+        if header {
+            output.push_str("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"EFF2F3\"/>");
+        }
+        write!(
+            output,
             concat!(
-                "<w:tc><w:tcPr><w:tcW w:w=\"{}\" w:type=\"dxa\"/></w:tcPr>",
-                "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\"/>",
+                "</w:tcPr><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\"/>",
                 "<w:jc w:val=\"{}\"/></w:pPr>"
             ),
-            width, alignment
+            alignment
         )
         .unwrap();
         let content = cell.replace("<br />", "<br>").replace("<br/>", "<br>");
