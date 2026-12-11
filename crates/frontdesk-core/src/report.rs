@@ -15,6 +15,8 @@ use zip::{ZipArchive, ZipWriter};
 use crate::guards::GuardDetails;
 use crate::{Activity, Note, Shift};
 
+mod table;
+
 const TEMPLATE: &[u8] = include_bytes!("../../../legacy/tm/internal/template/Templates.docx");
 const DOCUMENT: &str = "word/document.xml";
 pub const MAX_ACTIVITIES: usize = 24;
@@ -181,28 +183,26 @@ fn render_from_template(
     }
     set_signature_date(&tree, structure.signature_date, shift.date(), &mut edits)?;
 
-    let mut note_paragraphs = String::new();
+    let mut note_content = String::new();
     let heading = tree.child(structure.note_cell, "w:p").unwrap();
     let heading_properties = tree
         .child(heading, "w:pPr")
         .map(|p| &xml[tree.nodes[p].range.clone()])
         .unwrap_or("");
     for note in notes {
-        note_paragraphs.push_str("<w:p>");
-        note_paragraphs.push_str(heading_properties);
-        note_paragraphs.push_str("<w:r><w:rPr><w:b w:val=\"0\"/><w:bCs w:val=\"0\"/><w:sz w:val=\"23\"/><w:szCs w:val=\"23\"/></w:rPr>");
-        for (index, line) in note.message.replace("\r\n", "\n").split('\n').enumerate() {
-            if index > 0 {
-                note_paragraphs.push_str("<w:br/>");
-            }
-            note_paragraphs.push_str("<w:t xml:space=\"preserve\">");
-            note_paragraphs.push_str(&escape::partial_escape(line));
-            note_paragraphs.push_str("</w:t>");
+        if let Some(content) = table::render(&note.message, heading_properties, 23) {
+            note_content.push_str(&content);
+        } else {
+            table::append_paragraph(
+                &mut note_content,
+                note.message.replace("\r\n", "\n").split('\n'),
+                heading_properties,
+                23,
+            );
         }
-        note_paragraphs.push_str("</w:r></w:p>");
     }
-    if !note_paragraphs.is_empty() {
-        append_child(&tree, structure.note_cell, &note_paragraphs, &mut edits)?;
+    if !note_content.is_empty() {
+        append_child(&tree, structure.note_cell, &note_content, &mut edits)?;
     }
     let fixed_cells = tree.children(structure.activity_rows[FIXED_ACTIVITY_ROW], "w:tc");
     set_cell_text(&tree, fixed_cells[0], "07:15", false, &mut edits)?;
@@ -222,7 +222,15 @@ fn render_from_template(
     for (index, activity) in activities.iter().enumerate() {
         let cells = tree.children(structure.activity_rows[FIRST_ACTIVITY_ROW + index], "w:tc");
         set_cell_text(&tree, cells[0], &activity.toronto_time(), true, &mut edits)?;
-        set_cell_text(&tree, cells[1], &activity.message, true, &mut edits)?;
+        if let Some(content) = table::render(&activity.message, "", 26) {
+            if let Some(placeholder) = tree.child(cells[1], "w:p") {
+                replace(&mut edits, tree.nodes[placeholder].range.clone(), content);
+            } else {
+                append_child(&tree, cells[1], &content, &mut edits)?;
+            }
+        } else {
+            set_cell_text(&tree, cells[1], &activity.message, true, &mut edits)?;
+        }
     }
     let modified = apply_edits(xml, edits)?;
     // Reparse and recheck the contract after the edits before creating the ZIP.
@@ -477,12 +485,10 @@ fn value_after_label(tree: &XmlTree<'_>, cell: usize, label: &str) -> Result<Str
 
 impl Structure {
     fn validate(tree: &XmlTree<'_>) -> Result<Self, ReportError> {
-        let tables: Vec<_> = tree
-            .nodes
-            .iter()
-            .enumerate()
-            .filter_map(|(i, n)| (n.name == "w:tbl").then_some(i))
-            .collect();
+        let body = tree
+            .child(0, "w:body")
+            .ok_or_else(|| template_error("document body not found"))?;
+        let tables = tree.children(body, "w:tbl");
         if tables.len() < 2 {
             return Err(template_error("activity table not found"));
         }
@@ -572,12 +578,15 @@ impl Structure {
             }
         }
         let mut note_cell = None;
-        for (index, _) in tree
-            .nodes
+        let note_cells = tables
             .iter()
-            .enumerate()
-            .filter(|(_, n)| n.name == "w:tc")
-        {
+            .skip(2)
+            .flat_map(|&table| tree.children(table, "w:tr"))
+            .flat_map(|row| tree.children(row, "w:tc"))
+            .flat_map(|cell| tree.children(cell, "w:tbl"))
+            .flat_map(|table| tree.children(table, "w:tr"))
+            .flat_map(|row| tree.children(row, "w:tc"));
+        for index in note_cells {
             if let Some(paragraph) = tree.child(index, "w:p")
                 && tree.text(paragraph)?.trim().starts_with("Note to ")
                 && note_cell.replace(index).is_some()
@@ -1128,6 +1137,86 @@ mod tests {
         }
         writer.finish().unwrap().into_inner()
     }
+
+    #[test]
+    fn pasted_table_is_editable_with_seven_cells_and_word_line_breaks() {
+        let pasted = concat!(
+            "| **Floor 4** | **Sample Resident** | **Visitor** | **2 of 5** | ",
+            "**Blue Hatchback**<br>**TEST123** | **2026-12-11**<br>**11:09 AM** | ",
+            "**2026-12-11**<br>**05:09 PM** |\r\n",
+            "| :---: | :---: | :---: | :---: | :---: | :---: | :---: |"
+        );
+        let mut output = Cursor::new(Vec::new());
+        render_docx(shift(), &[activity(1, pasted)], &[], "", &mut output).unwrap();
+        let xml = document(output.get_ref());
+        let tree = XmlTree::parse(&xml).unwrap();
+        let structure = Structure::validate(&tree).unwrap();
+        let cells = tree.children(structure.activity_rows[FIRST_ACTIVITY_ROW], "w:tc");
+        assert_eq!(tree.text(cells[0]).unwrap(), "22:05");
+        let table = tree.child(cells[1], "w:tbl").unwrap();
+        let row = tree.children(table, "w:tr");
+        assert_eq!(row.len(), 1);
+        assert_eq!(tree.children(row[0], "w:tc").len(), 7);
+        let vehicle = tree.children(row[0], "w:tc")[4];
+        assert_eq!(tree.text(vehicle).unwrap(), "Blue HatchbackTEST123");
+        assert_eq!(tree.descendants(vehicle, "w:br").len(), 1);
+        let paragraph = tree.child(vehicle, "w:p").unwrap();
+        for run in tree.children(paragraph, "w:r") {
+            if !tree.text(run).unwrap().is_empty() {
+                let bold = tree.descendants(run, "w:b")[0];
+                assert!(xml[tree.nodes[bold].range.clone()].contains("w:val=\"1\""));
+            }
+        }
+        let alignment = tree.descendants(vehicle, "w:jc")[0];
+        assert!(xml[tree.nodes[alignment].range.clone()].contains("w:val=\"center\""));
+        assert!(tree.child(cells[1], "w:p").unwrap() > table);
+        assert!(!xml.contains(pasted.lines().nth(1).unwrap()));
+    }
+
+    #[test]
+    fn table_body_preserves_prose_escaping_and_handover_notes() {
+        let plain = "Gate A | Gate B\n| --- |";
+        let handover = concat!(
+            "Parking update\n\n",
+            "Location | Status\n",
+            ":--- | ---:\n",
+            "Note to next guard | A & B \\| <tag><br />**Done**\n\n",
+            "End of update"
+        );
+        let mut output = Cursor::new(Vec::new());
+        render_docx(
+            shift(),
+            &[activity(1, plain)],
+            &[note(1, handover)],
+            "",
+            &mut output,
+        )
+        .unwrap();
+        let xml = document(output.get_ref());
+        let tree = XmlTree::parse(&xml).unwrap();
+        let structure = Structure::validate(&tree).unwrap();
+        let cells = tree.children(structure.activity_rows[FIRST_ACTIVITY_ROW], "w:tc");
+        assert!(tree.child(cells[1], "w:tbl").is_none());
+        assert_eq!(tree.text(cells[1]).unwrap(), plain);
+        let table = tree.child(structure.note_cell, "w:tbl").unwrap();
+        let rows = tree.children(table, "w:tr");
+        assert_eq!(rows.len(), 2);
+        let cells = tree.children(rows[1], "w:tc");
+        assert_eq!(tree.text(cells[0]).unwrap(), "Note to next guard");
+        assert_eq!(tree.text(cells[1]).unwrap(), "A & B | <tag>Done");
+        assert_eq!(tree.descendants(cells[1], "w:br").len(), 1);
+        let align = tree.descendants(cells[1], "w:jc")[0];
+        assert!(xml[tree.nodes[align].range.clone()].contains("w:val=\"right\""));
+        let paragraphs = tree.children(structure.note_cell, "w:p");
+        assert!(paragraphs[1] < table);
+        assert_eq!(tree.text(paragraphs[1]).unwrap(), "Parking update");
+        assert!(paragraphs.last().unwrap() > &table);
+        assert_eq!(
+            tree.text(*paragraphs.last().unwrap()).unwrap(),
+            "End of update"
+        );
+    }
+
     #[test]
     fn selected_date_toronto_times_notes_and_members_match_legacy() {
         let activities = [activity(1, "A < B & C > D")];
