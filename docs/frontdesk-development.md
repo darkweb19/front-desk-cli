@@ -68,6 +68,8 @@ A successful import of a nonempty directory snapshot is recorded against its can
 
 ## Set guard profiles for a shift
 
+Use **New guard profile** in the **Guard profiles** dropdown to create a profile. Choose **Add preset** beside a profile to enter the relieved and relieving guards. You can give the preset a name and set a personal Word export folder. A profile can have several presets, ready to apply to a shift.
+
 Open **Guard profiles** in the left sidebar and choose a saved handoff preset. Review the names and select **Save for this shift**. The main header shows the saved on-duty guard for the selected date and shift code. **Preset applied** means the saved names and export folder match the current preset. **Saved preset snapshot** means the shift keeps a saved version that differs from the preset as it exists today.
 
 Use **Guard details and presets** in the sidebar to create or manage presets. **Guard details** under Reports opens the same editor for handoff corrections. Reports use the saved shift details and can prefill the export folder from the applied preset.
