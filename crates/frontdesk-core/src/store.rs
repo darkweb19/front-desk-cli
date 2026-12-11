@@ -39,6 +39,16 @@ pub enum Error {
     InvalidGuardFolder,
     #[error("the selected guard preset no longer exists")]
     MissingGuardPreset,
+    #[error("the selected guard profile no longer exists")]
+    MissingGuardProfile,
+    #[error("a guard profile with that name already exists")]
+    DuplicateGuardProfile,
+    #[error("enter a guard profile name from 1 to 80 characters on one line")]
+    InvalidGuardProfileName,
+    #[error("keep the preset name to 80 characters or fewer on one line")]
+    InvalidGuardPresetName,
+    #[error("the selected preset belongs to a different guard profile")]
+    GuardPresetProfileMismatch,
     #[error("could not read the default guard details from the Word template: {0}")]
     GuardTemplate(#[source] crate::report::ReportError),
 }

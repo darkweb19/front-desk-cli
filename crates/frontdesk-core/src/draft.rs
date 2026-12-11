@@ -201,6 +201,7 @@ mod tests {
             log.connection
                 .execute_batch(
                     "DROP TABLE imported_report; DROP TABLE shift_guards; DROP TABLE guard_preset;
+                     DROP TABLE guard_profile;
                      DROP TABLE shift_draft; PRAGMA user_version = 4;",
                 )
                 .unwrap();

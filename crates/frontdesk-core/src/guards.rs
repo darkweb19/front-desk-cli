@@ -1,10 +1,17 @@
 use std::path::Path;
 use std::sync::OnceLock;
 
-use rusqlite::{OptionalExtension, Row, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 
 use crate::{Error, Shift, ShiftLog};
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GuardProfile {
+    pub id: i64,
+    pub name: String,
+}
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -18,6 +25,8 @@ pub struct GuardDetails {
 #[serde(rename_all = "camelCase")]
 pub struct GuardPreset {
     pub id: i64,
+    pub profile_id: i64,
+    pub name: String,
     pub details: GuardDetails,
     pub word_folder: String,
 }
@@ -57,6 +66,141 @@ fn checked_name(name: &str, role: &'static str) -> Result<String, Error> {
     Ok(name.to_owned())
 }
 
+pub(crate) fn checked_guard_profile_name(name: &str) -> Result<String, Error> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 80 || name.chars().any(invalid_field_character) {
+        return Err(Error::InvalidGuardProfileName);
+    }
+    Ok(name.to_owned())
+}
+
+pub(crate) fn checked_guard_preset_name(name: &str) -> Result<String, Error> {
+    let name = name.trim();
+    if name.chars().count() > 80 || name.chars().any(invalid_field_character) {
+        return Err(Error::InvalidGuardPresetName);
+    }
+    Ok(name.to_owned())
+}
+
+fn checked_word_folder(word_folder: &str) -> Result<String, Error> {
+    let word_folder = word_folder.trim();
+    if !word_folder.is_empty()
+        && (!Path::new(word_folder).is_absolute()
+            || word_folder.chars().any(invalid_field_character))
+    {
+        return Err(Error::InvalidGuardFolder);
+    }
+    Ok(word_folder.to_owned())
+}
+
+fn find_guard_profile(connection: &Connection, name: &str) -> Result<Option<GuardProfile>, Error> {
+    let key = name.to_lowercase();
+    let mut statement = connection.prepare("SELECT id, name FROM guard_profile ORDER BY id")?;
+    let profiles = statement
+        .query_map([], |row| {
+            Ok(GuardProfile {
+                id: row.get(0)?,
+                name: row.get(1)?,
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(profiles
+        .into_iter()
+        .find(|profile| profile.name.to_lowercase() == key))
+}
+
+fn create_guard_profile_tx(
+    transaction: &Transaction<'_>,
+    name: &str,
+) -> Result<GuardProfile, Error> {
+    let name = checked_guard_profile_name(name)?;
+    if find_guard_profile(transaction, &name)?.is_some() {
+        return Err(Error::DuplicateGuardProfile);
+    }
+    let id = transaction.query_row(
+        "INSERT INTO guard_profile (name) VALUES (?1) RETURNING id",
+        [&name],
+        |row| row.get(0),
+    )?;
+    Ok(GuardProfile { id, name })
+}
+
+fn find_or_create_guard_profile_tx(
+    transaction: &Transaction<'_>,
+    name: &str,
+) -> Result<GuardProfile, Error> {
+    let name = checked_guard_profile_name(name)?;
+    match find_guard_profile(transaction, &name)? {
+        Some(profile) => Ok(profile),
+        None => create_guard_profile_tx(transaction, &name),
+    }
+}
+
+fn write_guard_preset(
+    transaction: &Transaction<'_>,
+    id: Option<i64>,
+    profile_id: i64,
+    name: &str,
+    details: GuardDetails,
+    word_folder: String,
+    allow_profile_change: bool,
+) -> Result<GuardPreset, Error> {
+    let preset_id = match id {
+        Some(id) => {
+            let existing_profile: Option<Option<i64>> = transaction
+                .query_row(
+                    "SELECT profile_id FROM guard_preset WHERE id = ?1",
+                    [id],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            match existing_profile {
+                None => return Err(Error::MissingGuardPreset),
+                Some(None) => return Err(Error::MissingGuardProfile),
+                Some(Some(existing)) if existing != profile_id && !allow_profile_change => {
+                    return Err(Error::GuardPresetProfileMismatch);
+                }
+                Some(Some(_)) => {}
+            }
+            transaction.execute(
+                "UPDATE guard_preset SET profile_id = ?1, name = ?2, on_duty = ?3,
+                    relieved = ?4, relieving = ?5, word_folder = ?6 WHERE id = ?7",
+                params![
+                    profile_id,
+                    name,
+                    details.on_duty,
+                    details.relieved,
+                    details.relieving,
+                    word_folder,
+                    id
+                ],
+            )?;
+            id
+        }
+        None => transaction.query_row(
+            "INSERT INTO guard_preset
+                (profile_id, name, on_duty, relieved, relieving, word_folder)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6) RETURNING id",
+            params![
+                profile_id,
+                name,
+                details.on_duty,
+                details.relieved,
+                details.relieving,
+                word_folder
+            ],
+            |row| row.get(0),
+        )?,
+    };
+    Ok(GuardPreset {
+        id: preset_id,
+        profile_id,
+        name: name.to_owned(),
+        details,
+        word_folder,
+    })
+}
+
 pub(crate) fn invalid_field_character(character: char) -> bool {
     character.is_control() || matches!(character, '\u{FFFE}' | '\u{FFFF}')
 }
@@ -71,21 +215,93 @@ fn template_details() -> Result<GuardDetails, Error> {
 }
 
 impl ShiftLog {
+    pub fn guard_profiles(&self) -> Result<Vec<GuardProfile>, Error> {
+        let mut statement = self
+            .connection
+            .prepare("SELECT id, name FROM guard_profile ORDER BY name COLLATE NOCASE, id")?;
+        let profiles = statement
+            .query_map([], |row| {
+                Ok(GuardProfile {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(profiles)
+    }
+
+    pub fn create_guard_profile(&self, name: &str) -> Result<GuardProfile, Error> {
+        let name = checked_guard_profile_name(name)?;
+        let tx =
+            rusqlite::Transaction::new_unchecked(&self.connection, TransactionBehavior::Immediate)?;
+        let profile = create_guard_profile_tx(&tx, &name)?;
+        tx.commit()?;
+        Ok(profile)
+    }
+
     pub fn guard_presets(&self) -> Result<Vec<GuardPreset>, Error> {
         let mut statement = self.connection.prepare(
-            "SELECT id, on_duty, relieved, relieving, word_folder FROM guard_preset
-             ORDER BY on_duty COLLATE NOCASE, id",
+            "SELECT preset.id, preset.profile_id, preset.name, preset.on_duty,
+                    preset.relieved, preset.relieving, preset.word_folder
+             FROM guard_preset AS preset
+             JOIN guard_profile AS profile ON profile.id = preset.profile_id
+             ORDER BY profile.name COLLATE NOCASE, preset.name COLLATE NOCASE, preset.id",
         )?;
         let presets = statement
             .query_map([], |row| {
                 Ok(GuardPreset {
                     id: row.get(0)?,
-                    details: GuardDetails::from_row(row, 1)?,
-                    word_folder: row.get(4)?,
+                    profile_id: row.get(1)?,
+                    name: row.get(2)?,
+                    details: GuardDetails::from_row(row, 3)?,
+                    word_folder: row.get(6)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(presets)
+    }
+
+    /// Save a named preset owned by one guard profile. The on-duty name always
+    /// comes from the profile, and editing cannot move a preset to another.
+    pub fn save_profile_guard_preset(
+        &self,
+        id: Option<i64>,
+        profile_id: i64,
+        name: &str,
+        details: &GuardDetails,
+        word_folder: &str,
+    ) -> Result<GuardPreset, Error> {
+        let name = checked_guard_preset_name(name)?;
+        let relieved = checked_name(&details.relieved, "The relieved guard's name")?;
+        let relieving = checked_name(&details.relieving, "The relieving guard's name")?;
+        let word_folder = checked_word_folder(word_folder)?;
+        let tx =
+            rusqlite::Transaction::new_unchecked(&self.connection, TransactionBehavior::Immediate)?;
+        let profile_name: Option<String> = tx
+            .query_row(
+                "SELECT name FROM guard_profile WHERE id = ?1",
+                [profile_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let profile_name = profile_name.ok_or(Error::MissingGuardProfile)?;
+
+        let effective_details = GuardDetails {
+            on_duty: profile_name.clone(),
+            relieved,
+            relieving,
+        };
+        let preset = write_guard_preset(
+            &tx,
+            id,
+            profile_id,
+            &name,
+            effective_details,
+            word_folder,
+            false,
+        )?;
+        tx.commit()?;
+        Ok(preset)
     }
 
     pub fn save_guard_preset(
@@ -95,41 +311,30 @@ impl ShiftLog {
         word_folder: &str,
     ) -> Result<GuardPreset, Error> {
         let details = details.validated()?;
-        let word_folder = word_folder.trim();
-        if !word_folder.is_empty()
-            && (!Path::new(word_folder).is_absolute()
-                || word_folder.chars().any(invalid_field_character))
-        {
-            return Err(Error::InvalidGuardFolder);
-        }
-        let id = match id {
-            Some(id) => {
-                if self.connection.execute(
-                    "UPDATE guard_preset SET on_duty = ?1, relieved = ?2, relieving = ?3, word_folder = ?4 WHERE id = ?5",
-                    params![details.on_duty, details.relieved, details.relieving, word_folder, id],
-                )? == 0
-                {
-                    return Err(Error::MissingGuardPreset);
-                }
-                id
-            }
-            None => self.connection.query_row(
-                "INSERT INTO guard_preset (on_duty, relieved, relieving, word_folder)
-                 VALUES (?1, ?2, ?3, ?4) RETURNING id",
-                params![
-                    details.on_duty,
-                    details.relieved,
-                    details.relieving,
-                    word_folder
-                ],
-                |row| row.get(0),
-            )?,
+        let word_folder = checked_word_folder(word_folder)?;
+        let tx =
+            rusqlite::Transaction::new_unchecked(&self.connection, TransactionBehavior::Immediate)?;
+        let profile = find_or_create_guard_profile_tx(&tx, &details.on_duty)?;
+        let preset_name = match id {
+            Some(id) => tx
+                .query_row("SELECT name FROM guard_preset WHERE id = ?1", [id], |row| {
+                    row.get::<_, String>(0)
+                })
+                .optional()?
+                .ok_or(Error::MissingGuardPreset)?,
+            None => String::new(),
         };
-        Ok(GuardPreset {
+        let preset = write_guard_preset(
+            &tx,
             id,
+            profile.id,
+            &preset_name,
             details,
-            word_folder: word_folder.to_owned(),
-        })
+            word_folder,
+            true,
+        )?;
+        tx.commit()?;
+        Ok(preset)
     }
 
     pub fn delete_guard_preset(&mut self, id: i64) -> Result<(), Error> {
@@ -318,7 +523,7 @@ mod tests {
             log.record(shift, "Sample activity").unwrap();
             log.connection
                 .execute_batch(
-                    "DROP TABLE imported_report; DROP TABLE shift_guards; DROP TABLE guard_preset; PRAGMA user_version = 5;",
+                    "DROP TABLE imported_report; DROP TABLE shift_guards; DROP TABLE guard_preset; DROP TABLE guard_profile; PRAGMA user_version = 5;",
                 )
                 .unwrap();
         }

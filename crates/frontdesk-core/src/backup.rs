@@ -1,5 +1,6 @@
 //! A single-file backup of the SQLite records and the publication spool.
 
+use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io;
 use std::path::Path;
@@ -17,7 +18,7 @@ use crate::{Shift, ShiftLog, schema, store};
 const FORMAT: i64 = 1;
 const APPLICATION_ID: i64 = 0x4652_4442; // FRDB
 const BACKUP: &str = "backup";
-const TABLES: [&str; 11] = [
+const TABLES: [&str; 12] = [
     "activity",
     "handover_note",
     "activity_template",
@@ -26,6 +27,7 @@ const TABLES: [&str; 11] = [
     "publication_claim",
     "selected_shift",
     "shift_draft",
+    "guard_profile",
     "guard_preset",
     "shift_guards",
     "imported_report",
@@ -154,6 +156,7 @@ pub fn restore(database: &Path, source: &Path) -> Result<(), BackupError> {
              UNION ALL SELECT 1 FROM activity_template UNION ALL SELECT 1 FROM legacy_import
              UNION ALL SELECT 1 FROM publication_job UNION ALL SELECT 1 FROM publication_claim
              UNION ALL SELECT 1 FROM shift_draft
+             UNION ALL SELECT 1 FROM guard_profile
              UNION ALL SELECT 1 FROM guard_preset UNION ALL SELECT 1 FROM shift_guards
              UNION ALL SELECT 1 FROM imported_report
          )",
@@ -237,7 +240,7 @@ fn copy_records(connection: &Connection, source: &str, destination: &str) -> rus
          INSERT INTO {destination}.sqlite_sequence (name, seq)
          SELECT name, MAX(seq) FROM {source}.sqlite_sequence
          WHERE name IN ('activity', 'handover_note', 'activity_template', 'publication_job',
-                        'guard_preset', 'imported_report')
+                        'guard_profile', 'guard_preset', 'imported_report')
            AND name NOT IN (SELECT name FROM {destination}.sqlite_sequence)
          GROUP BY name;"
     ))
@@ -325,6 +328,39 @@ fn validate_backup(connection: &Connection) -> Result<String, BackupError> {
         let folder: String = row.get(3)?;
         if details.validated().map_err(|_| BackupError::Invalid)? != details
             || folder.chars().any(crate::guards::invalid_field_character)
+        {
+            return Err(BackupError::Invalid);
+        }
+    }
+    let mut profiles = connection.prepare("SELECT name FROM backup.guard_profile")?;
+    let mut profiles = profiles.query([])?;
+    let mut profile_names = HashSet::new();
+    while let Some(row) = profiles.next()? {
+        let name: String = row.get(0)?;
+        if !crate::guards::checked_guard_profile_name(&name).is_ok_and(|checked| checked == name)
+            || !profile_names.insert(name.to_lowercase())
+        {
+            return Err(BackupError::Invalid);
+        }
+    }
+    let mut presets = connection.prepare(
+        "SELECT preset.profile_id, preset.name, preset.on_duty, profile.name
+         FROM backup.guard_preset AS preset
+         LEFT JOIN backup.guard_profile AS profile ON profile.id = preset.profile_id",
+    )?;
+    let mut presets = presets.query([])?;
+    while let Some(row) = presets.next()? {
+        let profile_id: Option<i64> = row.get(0)?;
+        let name: String = row.get(1)?;
+        let on_duty: String = row.get(2)?;
+        let profile_name: Option<String> = row.get(3)?;
+        if profile_id.is_none()
+            || (!name.is_empty()
+                && !crate::guards::checked_guard_preset_name(&name)
+                    .is_ok_and(|checked| checked == name))
+            || profile_name
+                .as_deref()
+                .is_none_or(|profile_name| profile_name.to_lowercase() != on_duty.to_lowercase())
         {
             return Err(BackupError::Invalid);
         }
@@ -564,6 +600,7 @@ mod tests {
         connection
             .execute_batch(
                 "DROP TABLE imported_report; DROP TABLE shift_guards; DROP TABLE guard_preset;
+                 DROP TABLE guard_profile;
                  DROP TABLE shift_draft; PRAGMA user_version = 4;",
             )
             .unwrap();

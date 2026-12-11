@@ -1,8 +1,10 @@
-use rusqlite::{Connection, TransactionBehavior};
+use std::collections::HashMap;
+
+use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 
 use crate::Error;
 
-pub(crate) const CURRENT_VERSION: i64 = 7;
+pub(crate) const CURRENT_VERSION: i64 = 8;
 
 pub(super) fn migrate(connection: &mut Connection) -> Result<(), Error> {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -39,7 +41,7 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<(), Error> {
         4 => {
             transaction.execute_batch(DRAFT_SCHEMA)?;
         }
-        5 | 6 | CURRENT_VERSION => {}
+        5 | 6 | 7 | CURRENT_VERSION => {}
         _ => return Err(Error::SchemaVersion(version)),
     }
     if version < 6 {
@@ -47,6 +49,11 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<(), Error> {
     }
     if version < 7 {
         transaction.execute_batch(IMPORTED_REPORT_SCHEMA)?;
+    }
+    if version < 8 {
+        migrate_guard_profiles(&transaction)?;
+    }
+    if version < CURRENT_VERSION {
         transaction.pragma_update(None, "user_version", CURRENT_VERSION)?;
     }
     transaction.commit()?;
@@ -150,3 +157,48 @@ CREATE TABLE imported_report (
     text TEXT NOT NULL CHECK (length(CAST(text AS BLOB)) BETWEEN 1 AND 524288)
 ) STRICT;
 CREATE INDEX imported_report_shift ON imported_report (shift_date, shift_code, id);";
+
+fn migrate_guard_profiles(transaction: &Transaction<'_>) -> Result<(), Error> {
+    transaction.execute_batch(
+        "CREATE TABLE guard_profile (
+             id INTEGER PRIMARY KEY AUTOINCREMENT,
+             name TEXT NOT NULL COLLATE NOCASE UNIQUE
+                 CHECK (length(name) BETWEEN 1 AND 80)
+         ) STRICT;
+         ALTER TABLE guard_preset ADD COLUMN profile_id INTEGER REFERENCES guard_profile(id);
+         ALTER TABLE guard_preset ADD COLUMN name TEXT NOT NULL DEFAULT ''
+             CHECK (length(name) <= 80);
+         CREATE INDEX guard_preset_profile ON guard_preset(profile_id, id);",
+    )?;
+
+    let legacy_presets = {
+        let mut statement =
+            transaction.prepare("SELECT id, on_duty FROM guard_preset ORDER BY id")?;
+        statement
+            .query_map([], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?
+    };
+    let mut profiles = HashMap::<String, i64>::new();
+    for (preset_id, on_duty) in legacy_presets {
+        let key = on_duty.to_lowercase();
+        let profile_id = match profiles.get(&key) {
+            Some(profile_id) => *profile_id,
+            None => {
+                let profile_id = transaction.query_row(
+                    "INSERT INTO guard_profile (name) VALUES (?1) RETURNING id",
+                    [&on_duty],
+                    |row| row.get(0),
+                )?;
+                profiles.insert(key, profile_id);
+                profile_id
+            }
+        };
+        transaction.execute(
+            "UPDATE guard_preset SET profile_id = ?1 WHERE id = ?2",
+            params![profile_id, preset_id],
+        )?;
+    }
+    Ok(())
+}
