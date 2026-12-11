@@ -9,6 +9,7 @@ import {
   type Activity,
   type AppInfo,
   type GuardPreset,
+  type GuardProfile,
   type MutationResult,
   type Note,
   type Shift,
@@ -34,6 +35,12 @@ import { ShiftGuardStatus } from "./components/ShiftGuardStatus";
 import { GuardSwitcher } from "./components/GuardSwitcher";
 import { GuardDetailsDialog } from "./components/GuardDetails";
 import { useGuardProfiles, useShiftGuards } from "./guards/useGuards";
+
+type GuardEditor = {
+  screen: "shift" | "new-profile" | "new-preset";
+  preset?: GuardPreset;
+  profile?: GuardProfile;
+};
 
 const UI_SCALE_STORAGE_KEY = "frontdesk.fontScale";
 const UI_SCALE_STEPS = [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4];
@@ -115,9 +122,9 @@ export default function App() {
     });
   }
   const [view, setView] = useState<ShiftView | null>(null);
-  const [guardEditor, setGuardEditor] = useState<{ shift: Shift; preset: GuardPreset | null } | null>(null);
+  const [guardEditor, setGuardEditor] = useState<(GuardEditor & { shift: Shift }) | null>(null);
   const guards = useShiftGuards(info && !info.quickCapture ? view?.shift ?? null : null);
-  const presets = useGuardProfiles(Boolean(info && !info.quickCapture));
+  const guardProfiles = useGuardProfiles(Boolean(info && !info.quickCapture));
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -275,7 +282,7 @@ export default function App() {
       await flushDraft();
       await api.restoreBackup(path);
       guards.reload();
-      presets.reload();
+      guardProfiles.reload();
       setReportsVisited(false);
       setHistoryVisited(false);
       setPage("activity");
@@ -521,10 +528,10 @@ export default function App() {
       { inDialog: true, affectsReport: target.kind !== "template" },
     );
   }
-  function editGuards(preset: GuardPreset | null = null) {
+  function openGuardEditor(editor: GuardEditor) {
     if (!view || !ready || busyRef.current) return;
     invalidateProbe();
-    setGuardEditor({ shift: view.shift, preset });
+    setGuardEditor({ shift: view.shift, ...editor });
   }
 
   function navigate(next: Page) {
@@ -698,12 +705,15 @@ export default function App() {
         toggleTheme={toggleTheme}
         guardSwitcher={<GuardSwitcher
           assignment={guards.assignment}
-          presets={presets.presets}
-          loading={presets.loading}
-          error={presets.error}
+          profiles={guardProfiles.profiles}
+          presets={guardProfiles.presets}
+          loading={guardProfiles.loading}
+          error={guardProfiles.error}
           disabled={!ready || busy}
-          onRetry={presets.reload}
-          onEdit={editGuards}
+          onRetry={guardProfiles.reload}
+          onEdit={(preset) => openGuardEditor({ screen: "shift", preset })}
+          onNewProfile={() => openGuardEditor({ screen: "new-profile" })}
+          onNewPreset={(profile) => openGuardEditor({ screen: "new-preset", profile })}
         />}
       />
       <div className="main-shell">
@@ -720,7 +730,7 @@ export default function App() {
             </div>
             <ShiftGuardStatus
               assignment={guards.assignment}
-              presets={presets.presets}
+              presets={guardProfiles.presets}
               loading={guards.loading || !view}
               unavailable={Boolean(guards.error) || (!ready && Boolean(error))}
             />
@@ -872,7 +882,7 @@ export default function App() {
                 active={page === "reports"}
                 revision={reportRevision}
                 guardDetails={guards.assignment}
-                onEditGuards={() => editGuards()}
+                onEditGuards={() => openGuardEditor({ screen: "shift" })}
               />
             </div>
           )}
@@ -992,20 +1002,22 @@ export default function App() {
       {guardEditor && view && sameShift(guardEditor.shift, view.shift) && (
         <GuardDetailsDialog
           shift={guardEditor.shift}
-          initialPreset={guardEditor.preset}
+          initialPreset={guardEditor.preset ?? null}
+          initialScreen={guardEditor.screen}
+          initialProfile={guardEditor.profile ?? null}
           assignment={guards.assignment}
           loading={guards.loading}
           loadError={guards.error}
           onReload={guards.reload}
-          profiles={presets.profiles}
-          presets={presets.presets}
-          presetsLoading={presets.loading}
-          presetsError={presets.error}
-          onReloadPresets={presets.reload}
-          onProfileSaved={presets.addProfile}
-          onPresetSaved={presets.save}
+          profiles={guardProfiles.profiles}
+          presets={guardProfiles.presets}
+          presetsLoading={guardProfiles.loading}
+          presetsError={guardProfiles.error}
+          onReloadPresets={guardProfiles.reload}
+          onProfileSaved={guardProfiles.addProfile}
+          onPresetSaved={guardProfiles.save}
           onPresetDeleted={(id) => {
-            presets.remove(id);
+            guardProfiles.remove(id);
             if (guards.assignment?.presetId === id) {
               guards.save(guardEditor.shift, { ...guards.assignment, presetId: null });
             }

@@ -74,7 +74,13 @@
   padding: 3px 5px;
 }
 
+.guard-switcher-panel header input {
+  width: 100%;
+  min-width: 0;
+}
+
 .guard-switcher-results {
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 4px;
@@ -85,6 +91,48 @@
   padding: 5px 4px;
   color: var(--muted);
   overflow-wrap: anywhere;
+}
+
+.guard-switcher-group + .guard-switcher-group {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid var(--line);
+}
+
+.guard-switcher-group-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.guard-switcher-group-heading .guard-switcher-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.guard-switcher-add {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--mint-dark);
+  font-size: .75rem;
+  font-weight: 700;
+}
+
+.guard-switcher-add:hover,
+.guard-switcher-add:focus-visible {
+  background: var(--surface-soft);
+}
+
+.guard-switcher-results .guard-switcher-empty {
+  padding: 4px 8px 8px;
+  font-size: .75rem;
 }
 
 .guard-switcher-results .guard-switcher-name {
@@ -115,6 +163,8 @@
 
 .guard-switcher-option small {
   color: var(--muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .guard-switcher-option:hover,
@@ -128,6 +178,18 @@
   gap: 3px;
   color: var(--mint-dark);
   font-size: .75rem;
+}
+
+.guard-switcher-footer {
+  display: grid;
+  gap: 6px;
+}
+
+.guard-switcher-footer .button {
+  width: 100%;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
 }
 
 @media (max-width: 800px), (max-height: 620px) {

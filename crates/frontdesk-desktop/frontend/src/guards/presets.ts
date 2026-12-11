@@ -1,4 +1,4 @@
-import type { GuardPreset, ShiftGuards } from "../api";
+import type { GuardPreset, GuardProfile, ShiftGuards } from "../api";
 
 export function handoffLabel(preset: GuardPreset) {
   return `Relieved ${preset.details.relieved} · Relieving ${preset.details.relieving}`;
@@ -16,14 +16,12 @@ export function matchesPreset(assignment: ShiftGuards | null, preset: GuardPrese
     && assignment.wordFolder === preset.wordFolder;
 }
 
-export function groupGuardPresets(presets: GuardPreset[]) {
-  const groups = new Map<string, { name: string; presets: GuardPreset[] }>();
+export function groupGuardPresets(profiles: GuardProfile[], presets: GuardPreset[]) {
+  const groups = new Map<number, { profile: GuardProfile; presets: GuardPreset[] }>(
+    profiles.map((profile) => [profile.id, { profile, presets: [] }]),
+  );
   for (const preset of presets) {
-    const name = preset.details.onDuty;
-    const key = name.toLowerCase();
-    const group = groups.get(key);
-    if (group) group.presets.push(preset);
-    else groups.set(key, { name, presets: [preset] });
+    groups.get(preset.profileId)?.presets.push(preset);
   }
-  return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return [...groups.values()].sort((a, b) => a.profile.name.localeCompare(b.profile.name));
 }

@@ -1,25 +1,31 @@
-import { Check, ChevronDown, UserRound } from "lucide-react";
+import { Check, ChevronDown, Plus, UserRound } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import type { GuardPreset, ShiftGuards } from "../api";
+import type { GuardPreset, GuardProfile, ShiftGuards } from "../api";
 import { groupGuardPresets, handoffLabel, matchesPreset, presetLabel } from "../guards/presets";
 import "./guard-switcher.css";
 
 export function GuardSwitcher({
   assignment,
+  profiles,
   presets,
   loading,
   error,
   disabled,
   onRetry,
   onEdit,
+  onNewProfile,
+  onNewPreset,
 }: {
   assignment: ShiftGuards | null;
+  profiles: GuardProfile[];
   presets: GuardPreset[];
   loading: boolean;
   error: string;
   disabled: boolean;
   onRetry: () => void;
   onEdit: (preset?: GuardPreset) => void;
+  onNewProfile: () => void;
+  onNewPreset: (profile: GuardProfile) => void;
 }) {
   const panelId = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -29,7 +35,13 @@ export function GuardSwitcher({
   const [search, setSearch] = useState("");
   const name = assignment?.saved ? assignment.details.onDuty : "Choose a preset";
   const query = search.toLowerCase().trim();
-  const groups = groupGuardPresets(presets.filter((preset) => presetLabel(preset).toLowerCase().includes(query)));
+  const groups = groupGuardPresets(profiles, presets).map((group) => {
+    if (!query || group.profile.name.toLowerCase().includes(query)) return group;
+    return {
+      ...group,
+      presets: group.presets.filter((preset) => presetLabel(preset).toLowerCase().includes(query)),
+    };
+  }).filter((group) => !query || group.profile.name.toLowerCase().includes(query) || group.presets.length > 0);
 
   useEffect(() => {
     if (!open) return;
@@ -45,6 +57,18 @@ export function GuardSwitcher({
     trigger.current?.focus();
     setOpen(false);
     onEdit(preset);
+  }
+
+  function createProfile() {
+    trigger.current?.focus();
+    setOpen(false);
+    onNewProfile();
+  }
+
+  function createPreset(profile: GuardProfile) {
+    trigger.current?.focus();
+    setOpen(false);
+    onNewPreset(profile);
   }
 
   return (
@@ -83,42 +107,55 @@ export function GuardSwitcher({
       <section id={panelId} className="guard-switcher-panel" aria-label="Saved guard profiles" hidden={!open}>
         <header>
           <strong>Guard profiles</strong>
-          {presets.length > 6 && <input
+          <input
             ref={filter}
             type="search"
             aria-label="Find a guard or preset"
             placeholder="Find a guard or preset"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-          />}
+          />
         </header>
         <div className="guard-switcher-results">
-          {loading ? <p role="status">Loading presets…</p> : error ? (
+          {loading ? <p role="status">Loading guard profiles…</p> : error ? (
             <div>
-              <p role="alert">Could not load presets. {error}</p>
+              <p role="alert">Could not load guard profiles or presets. {error}</p>
               <button className="button small" type="button" onClick={onRetry}>Try again</button>
             </div>
-          ) : groups.length ? groups.map(({ name, presets }) => (
-            <div key={name} role="group" aria-label={name}>
-              <p className="guard-switcher-name">{name}</p>
-              {presets.map((preset) => {
+          ) : groups.length ? groups.map(({ profile, presets: profilePresets }) => (
+            <div className="guard-switcher-group" key={profile.id} role="group" aria-label={profile.name}>
+              <div className="guard-switcher-group-heading">
+                <p className="guard-switcher-name">{profile.name}</p>
+                <button className="guard-switcher-add" type="button" aria-haspopup="dialog"
+                  aria-label={`Add a preset for ${profile.name}`} disabled={disabled} onClick={() => createPreset(profile)}>
+                  <Plus size={14} aria-hidden="true" /> Add preset
+                </button>
+              </div>
+              {profilePresets.map((preset) => {
                 const active = matchesPreset(assignment, preset);
                 return (
                   <button className="guard-switcher-option" type="button" key={preset.id}
                     aria-haspopup="dialog" disabled={disabled} onClick={() => edit(preset)}>
-                    <span>{handoffLabel(preset)}
+                    <span><strong>{preset.name || "Saved preset"}</strong>
+                      <small>{handoffLabel(preset)}</small>
                       {preset.wordFolder && <small title={preset.wordFolder}>{preset.wordFolder}</small>}
                     </span>
                     {active && <span className="guard-switcher-active"><Check size={14} aria-hidden="true" /> Applied</span>}
                   </button>
                 );
               })}
+              {!profilePresets.length && <p className="guard-switcher-empty">No presets yet.</p>}
             </div>
-          )) : <p>{query ? "No matching guards or presets." : "No saved presets yet."}</p>}
+          )) : <p>{query ? "No matching guards or presets." : "No guard profiles yet. Create one to save presets."}</p>}
         </div>
-        <button className="button small" type="button" aria-haspopup="dialog" disabled={disabled} onClick={() => edit()}>
-          Guard details and presets
-        </button>
+        <div className="guard-switcher-footer">
+          <button className="button small" type="button" aria-haspopup="dialog" disabled={disabled || loading || Boolean(error)} onClick={createProfile}>
+            <Plus size={15} aria-hidden="true" /> New guard profile
+          </button>
+          <button className="button small" type="button" aria-haspopup="dialog" disabled={disabled} onClick={() => edit()}>
+            Guard details and presets
+          </button>
+        </div>
       </section>
     </div>
   );
