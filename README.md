@@ -2,7 +2,7 @@
 
 FrontDesk is a desktop app for keeping a shift log, writing handover notes, and preparing reports. It saves your work on your computer. This repo also includes `tm`, the older command-line tool.
 
-![FrontDesk activity log with the Guard profiles sidebar control, the on-duty guard and applied preset in the header, and five sample entries](docs/images/frontdesk-activity-log.png)
+![FrontDesk Activity Log with time to the left of the description, the applied guard preset, and five sample entries](docs/images/frontdesk-activity-log.png)
 
 ## Download and install FrontDesk
 
@@ -79,7 +79,9 @@ The first full desktop launch opens the Activity Log for today's date in the Ame
 
 When the window is narrow, hover over a sidebar icon to see its name and keyboard shortcut. Press Tab and choose **Skip to workspace** to move past the navigation. In a short window, use **Add activity** and **Timeline** to switch between capture and saved records.
 
-Use the Activity Log to record, edit, and delete activities. Enter saves an activity. Use **Find an activity** to filter the selected shift by time or description. Scroll within the Activity timeline to see more entries while keeping its heading and search field in place. Tab to the timeline to scroll using the keyboard. Use these shortcuts to capture entries and switch views.
+In the Activity Log and quick capture, enter an optional time on the left and describe the activity on the right. Leave the time blank to record it now, or enter a Toronto time such as `15:25` and press **Tab** to move to the description. Press **Enter** to save.
+
+Use **Find an activity** to filter the selected shift by time or description. Scroll within the Activity timeline to see more entries while keeping its heading and search field in place. Tab to the timeline to scroll using the keyboard. Use these shortcuts to capture entries and switch views.
 
 - **Ctrl+K** or **Command+K** focuses the activity entry.
 - **Ctrl+Enter** or **Command+Enter** saves from the Activity Log or quick-capture window.

@@ -22,7 +22,7 @@ cargo build --locked --workspace
 
 ## Capture a sample activity
 
-Set `FRONTDESK_DATA_DIR` to an absolute directory reserved for this test, or use the default local application data directory. Both frontends read the same database. The SQLite prototype uses a separate data location from the Go CLI.
+Set `FRONTDESK_DATA_DIR` to a fresh absolute directory reserved for this test. Both frontends read the same database. The SQLite prototype uses a separate data location from the Go CLI.
 
 ```sh
 cargo run --locked -p frontdesk-cli -- "Inspected the service entrance"
@@ -31,7 +31,7 @@ cd crates/frontdesk-desktop/frontend
 npm run tauri -- dev
 ```
 
-Check that the CLI activity appears in the desktop timeline. Enter a second activity and press Enter. Check that the CLI lists both activities after restarting the desktop. Use Refresh to show new activities added by the CLI while the desktop is already open. FrontDesk follows today's Toronto date with shift code 2 by default. A manually selected report date and shift code stay selected across restarts and midnight.
+Check that the CLI activity appears in the desktop timeline. Enter `15:25` in the time field on the left and press **Tab**. Type a second activity in the description on the right. Use **Shift+Enter** to add a line, then **Enter** to save. Confirm the timeline shows one new entry at `15:25` with both lines. Check that the CLI lists both activities after restarting the desktop. Use Refresh to show new activities added by the CLI while the desktop is already open. FrontDesk follows today's Toronto date with shift code 2 by default. A manually selected report date and shift code stay selected across restarts and midnight.
 
 ## Manage a shift
 
@@ -41,6 +41,8 @@ Use the desktop Shift Log, Handover, and Templates views to add, edit, and delet
 cd crates/frontdesk-desktop/frontend
 npm run tauri -- dev -- --quick-capture
 ```
+
+In quick capture, narrow the window to 360 pixels. Check that the time and description stay side by side and **Add activity** remains visible below them. Leave the time blank, enter a description and save. Open the full log to verify the entry.
 
 The CLI offers the same durable shift selection, activity, handover, and template storage. For example:
 
