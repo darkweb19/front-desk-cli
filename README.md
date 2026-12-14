@@ -108,9 +108,19 @@ Copy a table from a webpage or paste a Markdown table with its `| --- | --- |` s
 
 Save drafts before previewing. Reopening **Reports** reuses the prepared PDF when the saved activities, handover notes, and guard details are unchanged. Use **Refresh preview** to rebuild it while Reports is open. Each report supports up to 24 activities. If the weather service is unavailable, the report uses “Weather unavailable.”
 
-Open **Guard profiles → New guard profile** in the left sidebar to save a guard. Use **Add preset** beside that profile to save handoff details with an optional preset name and personal Word export folder. A guard can have several presets for different handoffs.
+### Guard profiles and presets
 
-Choose a preset from the sidebar, review the names, and select **Save for this shift** to apply it. **Reports → Guard details** lets you adjust the names for an individual shift. The preview, exported files, and generated publication use the saved names, including the signature and handover details. Editing or deleting a preset leaves already saved shifts intact. The Export tab lets you choose a different folder for a particular export.
+A profile identifies the on-duty guard. A preset stores a handoff for that guard, with an optional name and personal Word export folder.
+
+1. Open **Guard profiles → New guard profile** in the sidebar. Save the guard’s name, then add a preset now or choose **Add preset** beside their name later.
+2. Enter the relieved and relieving guards and choose **Save preset**. You can save several handoffs for the same guard.
+3. Find a preset in **Guard profiles** by typing a guard’s name, a preset name, or both. For example, `Morgan evening` narrows the list to matching handoffs. Choose a result, review the names and select **Save for this shift**.
+
+**Applied** means the shift matches the preset. **Saved snapshot** means the shift has its own saved names or folder that differ from the current preset. The report uses the shift’s saved names for the signature and handover. You can choose a different folder in **Export**.
+
+Open **Reports → Guard details** to correct one shift. Choose **Manage presets** to search, edit or remove reusable handoffs grouped by guard. Editing or removing a preset leaves previously saved shifts intact.
+
+### Publish reports
 
 Publishing looks for the synced Dropbox folder `Family Room/Security Reports/Daily Reports`. For a December 2026 report it creates or reuses `2026 Shift Reports/SHIFT REPORT - DECEMBER 2026`. If discovery cannot find it, choose the Daily Reports folder in **Publish → Destinations**. To publish saved Word reports, choose files in **Bulk Word**. Each PDF is routed by its report filename, and Word originals stay in place. **Publication results** shows each file’s status and lets you retry jobs individually. Publishing uses LibreOffice Writer.
 

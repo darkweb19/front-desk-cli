@@ -73,11 +73,13 @@ A successful import of a nonempty directory snapshot is recorded against its can
 
 ## Set guard profiles for a shift
 
-Use **New guard profile** in the **Guard profiles** dropdown to create a profile. Choose **Add preset** beside a profile to enter the relieved and relieving guards. You can give the preset a name and set a personal Word export folder. A profile can have several presets, ready to apply to a shift.
+Use sample names in an isolated data directory. Check the difference between saving a reusable handoff and applying it to the displayed shift.
 
-Open **Guard profiles** in the left sidebar and choose a saved handoff preset. Review the names and select **Save for this shift**. The main header shows the saved on-duty guard for the selected date and shift code. **Preset applied** means the saved names and export folder match the current preset. **Saved preset snapshot** means the shift keeps a saved version that differs from the preset as it exists today.
-
-Use **Guard details and presets** in the sidebar to create or manage presets. **Guard details** under Reports opens the same editor for handoff corrections. Reports use the saved shift details and can prefill the export folder from the applied preset.
+1. In **Guard profiles**, create a profile and save two presets with different handoffs. Create another profile without presets. Verify that the sidebar still offers **Add preset** for the empty profile.
+2. Search for part of a guard’s name and a preset name in either order. Only handoffs matching both terms should remain. Try a missing name, choose **Clear search**, then press **Escape**. Focus should return to **Guard profiles**.
+3. Select a preset and cancel the review. The header should stay unchanged. Select it again and choose **Save for this shift**. Verify the date, shift code, on-duty guard and **Preset applied** status.
+4. Open **Reports → Guard details → Manage presets**. Find the selected handoff, edit a name and save the preset. Close the dialog. The header should show **Saved preset snapshot** and the sidebar should show **Saved snapshot**. Verify that the previously saved shift retained its original names and Word folder.
+5. In **Manage presets**, start removing a preset and choose **Keep preset**. Check that the row remains and keyboard focus returns to its remove button. Repeat the check in a short window with enlarged text.
 
 ## Generate and publish a report
 
