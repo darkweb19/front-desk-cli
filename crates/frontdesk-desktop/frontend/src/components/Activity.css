@@ -1,5 +1,6 @@
 /* Activity-specific surfaces use the application palette in both themes. */
 .capture.activity-capture {
+  container-type: inline-size;
   border-color: var(--line-strong);
   border-radius: var(--radius-panel);
   box-shadow: 0 4px 18px #15354a0a;
@@ -36,9 +37,29 @@
   font-weight: 600;
 }
 
-@media (max-width: 540px) {
+/* Keep the two fields together when the submit button needs a second row. */
+@container (max-width: 530px) {
+  .activity-capture .capture-form {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+
   .activity-capture .capture-time {
     width: auto;
+  }
+
+  .capture-submit {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (max-width: 365px) {
+  .activity-capture .capture-message textarea {
+    min-height: 62px;
+  }
+
+  .activity-capture .capture-message textarea::placeholder {
+    font-size: 13px;
   }
 }
 

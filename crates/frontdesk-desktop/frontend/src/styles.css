@@ -1328,13 +1328,6 @@ dialog::backdrop {
   }
 }
 @media (max-width: 540px) {
-  .capture-form {
-    display: grid;
-    grid-template-columns: 96px minmax(0, 1fr);
-  }
-  .capture-submit {
-    grid-column: 1 / -1;
-  }
   .capture-foot {
     flex-wrap: wrap;
   }
