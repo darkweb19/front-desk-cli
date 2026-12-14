@@ -53,7 +53,10 @@
   top: calc(100% + 6px);
   left: 0;
   width: min(340px, calc(100vw / var(--frontdesk-ui-scale, 1) - 72px));
-  max-height: min(530px, calc(69dvh / var(--frontdesk-ui-scale, 1)));
+  /* Reserve the space above the panel plus an 8px bottom margin, in unscaled pixels. */
+  --panel-clearance: 168px;
+  max-height: min(530px, calc(100dvh / var(--frontdesk-ui-scale, 1) - var(--panel-clearance)));
+  container-type: inline-size;
   padding: 10px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-panel);
@@ -234,6 +237,7 @@
   }
 
   .guard-switcher-panel {
+    --panel-clearance: 102px;
     top: 0;
     left: calc(100% + 8px);
   }
@@ -241,8 +245,7 @@
 
 @media (max-height: 620px) {
   .guard-switcher-panel {
-    /* The compact sidebar places the trigger about 58px below the top. */
-    max-height: min(530px, calc(100dvh / var(--frontdesk-ui-scale, 1) - 66px));
+    --panel-clearance: 66px;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -277,7 +280,29 @@
 
 @media (max-height: 400px) {
   .guard-switcher-panel {
-    /* The shorter sidebar reduces the trigger's top offset to about 46px. */
-    max-height: calc(100dvh / var(--frontdesk-ui-scale, 1) - 54px);
+    --panel-clearance: 54px;
+  }
+}
+
+@container (max-width: 235px) {
+  .guard-switcher-group-heading,
+  .guard-switcher-option {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .guard-switcher-footer {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-height: 400px) and (max-width: 440px) {
+  @container (max-width: 235px) {
+    /* Use one scroll area when enlarged text leaves little room between controls. */
+    .guard-switcher-results {
+      flex: none;
+      overflow-y: visible;
+    }
   }
 }
