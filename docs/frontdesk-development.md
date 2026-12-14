@@ -7,11 +7,14 @@ Install and build the frontend before compiling the Rust workspace. Tauri runs i
 ```sh
 cd crates/frontdesk-desktop/frontend
 npm ci
+npm test
 npm run build
 cd ../../..
 ```
 
-From the repository root:
+The frontend tests use Node’s built-in test runner with TypeScript support (Node 22.6 or later). They check guard and preset matching without launching Tauri.
+
+Run the Rust checks from the repository root.
 
 ```sh
 cargo fmt --all --check

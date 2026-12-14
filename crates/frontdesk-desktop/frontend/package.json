@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 1420 --strictPort",
+    "test": "node --experimental-strip-types --test",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "tauri": "cd .. && tauri"
