@@ -140,12 +140,12 @@ export function GuardSwitcher({
                 return (
                   <button className="guard-switcher-option" type="button" key={preset.id}
                     aria-haspopup="dialog" disabled={disabled} onClick={() => edit(preset)}>
-                    <span><strong>{preset.name || "Saved preset"}</strong>
+                    <span><span className="sr-only">{profile.name} · </span><strong>{preset.name || "Saved preset"}</strong>
                       <small>{handoffLabel(preset)}</small>
-                      {preset.wordFolder && <small title={preset.wordFolder}>{preset.wordFolder}</small>}
+                      {preset.wordFolder && <small title={preset.wordFolder}>Word folder: {preset.wordFolder}</small>}
                     </span>
                     {active ? (
-                      <span className="guard-switcher-active"><Check size={14} aria-hidden="true" /> Applied</span>
+                      <span className="guard-switcher-active"><Check size={14} aria-hidden="true" /> Applied<span className="sr-only"> to the selected shift</span></span>
                     ) : linked ? (
                       <span className="guard-switcher-active guard-switcher-snapshot"
                         title="This shift has saved details or a folder that differ from this preset">
