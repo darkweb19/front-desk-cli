@@ -34,6 +34,9 @@ export function GuardSwitcher({
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const name = assignment?.saved ? assignment.details.onDuty : "Choose a preset";
+  const triggerLabel = assignment?.saved
+    ? `Guard profiles. On duty for the selected shift: ${assignment.details.onDuty}`
+    : assignment ? "Guard profiles. No guard details saved for this shift" : "Guard profiles";
   const query = search.toLowerCase().trim();
   const groups = groupGuardPresets(profiles, presets).map((group) => {
     if (!query || group.profile.name.toLowerCase().includes(query)) return group;
@@ -90,10 +93,10 @@ export function GuardSwitcher({
         ref={trigger}
         type="button"
         className="button guard-switcher-trigger"
-        aria-label="Guard profiles"
+        aria-label={triggerLabel}
         aria-expanded={open}
         aria-controls={panelId}
-        title={`Guard profiles · ${name}`}
+        title={triggerLabel}
         disabled={disabled}
         onClick={() => {
           setSearch("");
@@ -132,7 +135,8 @@ export function GuardSwitcher({
                 </button>
               </div>
               {profilePresets.map((preset) => {
-                const active = matchesPreset(assignment, preset);
+                const linked = assignment?.saved && assignment.presetId === preset.id;
+                const active = linked && matchesPreset(assignment, preset);
                 return (
                   <button className="guard-switcher-option" type="button" key={preset.id}
                     aria-haspopup="dialog" disabled={disabled} onClick={() => edit(preset)}>
@@ -140,7 +144,14 @@ export function GuardSwitcher({
                       <small>{handoffLabel(preset)}</small>
                       {preset.wordFolder && <small title={preset.wordFolder}>{preset.wordFolder}</small>}
                     </span>
-                    {active && <span className="guard-switcher-active"><Check size={14} aria-hidden="true" /> Applied</span>}
+                    {active ? (
+                      <span className="guard-switcher-active"><Check size={14} aria-hidden="true" /> Applied</span>
+                    ) : linked ? (
+                      <span className="guard-switcher-active guard-switcher-snapshot"
+                        title="This shift has saved details or a folder that differ from this preset">
+                        Saved snapshot<span className="sr-only">: this shift has saved details or a folder that differ from this preset</span>
+                      </span>
+                    ) : null}
                   </button>
                 );
               })}
