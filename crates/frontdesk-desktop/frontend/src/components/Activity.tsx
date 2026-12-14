@@ -50,6 +50,19 @@ export function Capture({
         </h2>
       )}
       <form className="capture-form" onSubmit={submit}>
+        <label className="capture-time">
+          <Clock3 size={17} aria-hidden="true" />
+          <span className="sr-only">Optional activity time, in HH:MM format</span>
+          <input
+            value={time}
+            onChange={(event) => setTime(event.target.value)}
+            placeholder="HH:MM"
+            title="Optional time, for example 14:30"
+            aria-describedby="capture-time-help"
+            disabled={!ready || busy}
+            autoComplete="off"
+          />
+        </label>
         <label className="capture-message">
           <span className="sr-only">Activity description</span>
           <textarea
@@ -66,19 +79,6 @@ export function Capture({
               }
             }}
             placeholder="What happened during the shift?"
-            disabled={!ready || busy}
-            autoComplete="off"
-          />
-        </label>
-        <label className="capture-time">
-          <Clock3 size={17} aria-hidden="true" />
-          <span className="sr-only">Optional activity time, in HH:MM format</span>
-          <input
-            value={time}
-            onChange={(event) => setTime(event.target.value)}
-            placeholder="HH:MM"
-            title="Optional time, for example 14:30"
-            aria-describedby="capture-time-help"
             disabled={!ready || busy}
             autoComplete="off"
           />

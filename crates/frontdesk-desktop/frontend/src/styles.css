@@ -1329,13 +1329,11 @@ dialog::backdrop {
 }
 @media (max-width: 540px) {
   .capture-form {
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
   }
-  .capture-message {
-    flex: 1 0 100%;
-  }
-  .capture-time {
-    flex: 1;
+  .capture-submit {
+    grid-column: 1 / -1;
   }
   .capture-foot {
     flex-wrap: wrap;
@@ -1572,12 +1570,6 @@ dialog {
   }
   .app-footer {
     padding-inline: 12px;
-  }
-  .capture-form {
-    flex-wrap: wrap;
-  }
-  .capture-message {
-    flex-basis: 100%;
   }
   .template-fields {
     grid-template-columns: 1fr;
