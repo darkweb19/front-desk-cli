@@ -1,7 +1,7 @@
 import { Check, ChevronDown, Plus, UserRound } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { GuardPreset, GuardProfile, ShiftGuards } from "../api";
-import { groupGuardPresets, handoffLabel, matchesPreset, presetLabel } from "../guards/presets";
+import { filterGuardPresets, handoffLabel, matchesPreset } from "../guards/presets";
 import "./guard-switcher.css";
 
 export function GuardSwitcher({
@@ -37,14 +37,12 @@ export function GuardSwitcher({
   const triggerLabel = assignment?.saved
     ? `Guard profiles. On duty for the selected shift: ${assignment.details.onDuty}`
     : assignment ? "Guard profiles. No guard details saved for this shift" : "Guard profiles";
-  const query = search.toLowerCase().trim();
-  const groups = groupGuardPresets(profiles, presets).map((group) => {
-    if (!query || group.profile.name.toLowerCase().includes(query)) return group;
-    return {
-      ...group,
-      presets: group.presets.filter((preset) => presetLabel(preset).toLowerCase().includes(query)),
-    };
-  }).filter((group) => !query || group.profile.name.toLowerCase().includes(query) || group.presets.length > 0);
+  const query = search.trim();
+  const groups = filterGuardPresets(profiles, presets, search);
+  const presetCount = groups.reduce((count, group) => count + group.presets.length, 0);
+  const resultSummary = groups.length
+    ? `${groups.length} ${groups.length === 1 ? "profile" : "profiles"} · ${presetCount} ${presetCount === 1 ? "preset" : "presets"}${query ? " found" : ""}`
+    : query ? "No matching guards or presets." : "";
 
   useEffect(() => {
     if (!open) return;
@@ -110,6 +108,7 @@ export function GuardSwitcher({
       <section id={panelId} className="guard-switcher-panel" aria-label="Saved guard profiles" hidden={!open}>
         <header>
           <strong>Guard profiles</strong>
+          <p>Choose a preset to review it before saving it for this shift.</p>
           <input
             ref={filter}
             type="search"
@@ -120,6 +119,7 @@ export function GuardSwitcher({
           />
         </header>
         <div className="guard-switcher-results">
+          <p className="guard-switcher-summary" role="status" aria-atomic="true">{!loading && !error && resultSummary}</p>
           {loading ? <p role="status">Loading guard profiles…</p> : error ? (
             <div>
               <p role="alert">Could not load guard profiles or presets. {error}</p>
@@ -157,7 +157,15 @@ export function GuardSwitcher({
               })}
               {!profilePresets.length && <p className="guard-switcher-empty">No presets yet.</p>}
             </div>
-          )) : <p>{query ? "No matching guards or presets." : "No guard profiles yet. Create one to save presets."}</p>}
+          )) : query ? (
+            <div className="guard-switcher-no-results">
+              <p>Try another name or show all profiles.</p>
+              <button className="text-button" type="button" onClick={() => {
+                setSearch("");
+                filter.current?.focus();
+              }}>Clear search</button>
+            </div>
+          ) : <p>No guard profiles yet. Create one to save presets.</p>}
         </div>
         <div className="guard-switcher-footer">
           <button className="button small" type="button" aria-haspopup="dialog" disabled={disabled || loading || Boolean(error)} onClick={createProfile}>

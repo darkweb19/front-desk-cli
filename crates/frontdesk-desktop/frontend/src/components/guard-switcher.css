@@ -79,6 +79,12 @@
   min-width: 0;
 }
 
+.guard-switcher-panel header p {
+  color: var(--muted);
+  font-size: .8rem;
+  line-height: 1.4;
+}
+
 .guard-switcher-results {
   min-height: 0;
   overflow-y: auto;
@@ -91,6 +97,19 @@
   padding: 5px 4px;
   color: var(--muted);
   overflow-wrap: anywhere;
+}
+
+.guard-switcher-results .guard-switcher-summary {
+  font-size: .75rem;
+}
+
+.guard-switcher-summary:empty {
+  display: none;
+}
+
+.guard-switcher-no-results .text-button {
+  margin: 2px 4px;
+  padding: 4px 0;
 }
 
 .guard-switcher-group + .guard-switcher-group {
