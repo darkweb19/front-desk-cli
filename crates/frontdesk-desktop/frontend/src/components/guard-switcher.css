@@ -104,7 +104,7 @@
 }
 
 .guard-switcher-summary:empty {
-  display: none;
+  padding: 0;
 }
 
 .guard-switcher-no-results .text-button {
@@ -236,5 +236,48 @@
   .guard-switcher-panel {
     top: 0;
     left: calc(100% + 8px);
+  }
+}
+
+@media (max-height: 620px) {
+  .guard-switcher-panel {
+    /* The compact sidebar places the trigger about 58px below the top. */
+    max-height: min(530px, calc(100dvh / var(--frontdesk-ui-scale, 1) - 66px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .guard-switcher-results {
+    /* Keep results reachable even when enlarged text fills the panel. */
+    min-height: 72px;
+  }
+}
+
+@media (max-height: 500px) {
+  .guard-switcher-panel header p {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .guard-switcher-footer {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .guard-switcher-footer .button {
+    padding: 4px 6px;
+  }
+}
+
+@media (max-height: 400px) {
+  .guard-switcher-panel {
+    /* The shorter sidebar reduces the trigger's top offset to about 46px. */
+    max-height: calc(100dvh / var(--frontdesk-ui-scale, 1) - 54px);
   }
 }
