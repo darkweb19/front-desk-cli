@@ -416,11 +416,13 @@ export function GuardDetailsDialog({
           <form className="guard-form" onSubmit={createProfile}>
             <div className="guard-intro">
               <h3 ref={screenHeading} tabIndex={-1}>New guard profile</h3>
-              <p>Create a profile to group this guard’s presets. This does not change the selected shift.</p>
+              <p>A profile groups handovers by the on-duty guard and does not change the selected shift.</p>
+              <p>After saving, you can add a preset for future reuse.</p>
             </div>
             {listStatus}
             <label className="field">
               <span>Guard name</span>
+              <small>This name becomes the on-duty guard in each preset.</small>
               <input value={profileName} onChange={(event) => setProfileName(event.target.value)}
                 required maxLength={80} disabled={working} autoComplete="off" />
             </label>
@@ -433,7 +435,7 @@ export function GuardDetailsDialog({
                 } else onClose();
               }}>{profileBackScreen ? "Back" : "Cancel"}</button>
               <button className="button primary" disabled={mutationsDisabled}>
-                {working ? "Saving…" : "Save guard profile"}
+                {working ? "Saving…" : "Save profile and continue"}
               </button>
             </div>
           </form>
@@ -441,7 +443,14 @@ export function GuardDetailsDialog({
           <form className="guard-form" onSubmit={savePreset}>
             <div className="guard-intro">
               <h3 ref={screenHeading} tabIndex={-1}>{form.id === null ? "New preset" : "Edit preset"}</h3>
-              <p>Save handover names and an optional personal Word folder for future shifts. This does not change a saved shift.</p>
+              {form.id === null ? (
+                <>
+                  <p>Choose a guard profile and enter handover details to reuse them on future shifts.</p>
+                  <p>Saving a preset does not apply it to the selected shift.</p>
+                </>
+              ) : (
+                <p>Changes update this preset for future use. Shifts already saved keep their original details and folder.</p>
+              )}
             </div>
             {listStatus}
             <label className="field">
@@ -460,6 +469,7 @@ export function GuardDetailsDialog({
                   <option value={form.profileId}>{form.details.onDuty} (profile unavailable)</option>}
                 {profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
               </select>
+              <small>{form.id === null ? "The profile name is saved as the on-duty guard." : "This preset stays grouped with its guard profile."}</small>
             </label>
             {form.id === null && <button type="button" className="text-button guard-manage"
               disabled={mutationsDisabled} onClick={() => {
@@ -472,7 +482,7 @@ export function GuardDetailsDialog({
             <label className="field">
               <span>Preset name (optional)</span>
               <input value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
-                placeholder="For example, Weekday" maxLength={80} disabled={working} autoComplete="off" />
+                placeholder="For example, Weekday morning" maxLength={80} disabled={working} autoComplete="off" />
             </label>
             <NamesFields value={form.details} onChange={(details) => setForm((current) => ({ ...current, details }))}
               disabled={working} includeOnDuty={false} />
