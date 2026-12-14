@@ -123,6 +123,7 @@ export function GuardDetailsDialog({
   const [error, setError] = useState("");
   const pending = useRef(false);
   const screenHeading = useRef<HTMLHeadingElement>(null);
+  const presetSearchInput = useRef<HTMLInputElement>(null);
   const deleteConfirmKeep = useRef<HTMLButtonElement>(null);
   const deleteActionButtons = useRef(new Map<number, HTMLButtonElement>());
   const returnDeleteFocusTo = useRef<number | null>(null);
@@ -172,8 +173,9 @@ export function GuardDetailsDialog({
   const selected = presets.find((preset) => preset.id === presetId);
   const presetsUnavailable = presetsLoading || Boolean(presetsError);
   const mutationsDisabled = working || presetsUnavailable;
-  const matchingPresetGroups = filterGuardPresets(profiles, presets, presetSearch)
-    .filter(({ presets: matches }) => matches.length > 0);
+  const matchingPresetGroups = screen === "presets"
+    ? filterGuardPresets(profiles, presets, presetSearch).filter((group) => group.presets.length > 0)
+    : [];
   // The assignment is a snapshot: editing a preset does not change the
   // folder already copied to a saved shift.
   const effectiveFolder = assignment && presetId === assignment.presetId
@@ -340,7 +342,7 @@ export function GuardDetailsDialog({
           <div className="guard-form">
             <div className="guard-intro">
               <h3 ref={screenHeading} tabIndex={-1}>Saved presets</h3>
-              <p>Choose Use to review a preset, then save it for this shift.</p>
+              <p>Select <strong>Use</strong> to review a preset before saving it for this shift.</p>
               <p>Editing or removing a preset leaves saved shifts unchanged.</p>
             </div>
             <button type="button" className="button guard-new-preset" onClick={createPreset} disabled={mutationsDisabled}>
@@ -350,7 +352,7 @@ export function GuardDetailsDialog({
               <>
                 <label className="field guard-preset-search">
                   <span>Find a preset</span>
-                  <input type="search" value={presetSearch} onChange={(event) => {
+                  <input ref={presetSearchInput} type="search" value={presetSearch} onChange={(event) => {
                     setPresetSearch(event.target.value);
                     setConfirmDelete(null);
                   }}
@@ -402,7 +404,10 @@ export function GuardDetailsDialog({
                   ))}
                 </div> : <div className="guard-note guard-preset-no-results">
                   <p>No presets match “{presetSearch}”.</p>
-                  <button type="button" className="text-button" onClick={() => setPresetSearch("")}>Clear search</button>
+                  <button type="button" className="text-button" onClick={() => {
+                    setPresetSearch("");
+                    presetSearchInput.current?.focus();
+                  }}>Clear search</button>
                 </div>}
               </>
             ) : <p className="guard-note">No saved presets yet. Save the current details to create one.</p>}
