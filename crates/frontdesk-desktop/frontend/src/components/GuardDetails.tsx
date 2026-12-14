@@ -10,7 +10,7 @@ import {
   type Shift,
   type ShiftGuards,
 } from "../api";
-import { presetLabel } from "../guards/presets";
+import { filterGuardPresets, presetLabel } from "../guards/presets";
 import { PathField } from "./Fields";
 import { Modal } from "./Modal";
 import "./guard-details.css";
@@ -117,6 +117,7 @@ export function GuardDetailsDialog({
   );
   const [profileBackScreen, setProfileBackScreen] = useState<"preset-form" | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
+  const [presetSearch, setPresetSearch] = useState("");
   const [working, setWorking] = useState(false);
   const [message, setMessage] = useState(initialPreset ? "Preset selected. Save for this shift to use it in this report." : "");
   const [error, setError] = useState("");
@@ -154,6 +155,8 @@ export function GuardDetailsDialog({
   const selected = presets.find((preset) => preset.id === presetId);
   const presetsUnavailable = presetsLoading || Boolean(presetsError);
   const mutationsDisabled = working || presetsUnavailable;
+  const matchingPresetGroups = filterGuardPresets(profiles, presets, presetSearch)
+    .filter(({ presets: matches }) => matches.length > 0);
   // The assignment is a snapshot: editing a preset does not change the
   // folder already copied to a saved shift.
   const effectiveFolder = assignment && presetId === assignment.presetId
@@ -310,38 +313,56 @@ export function GuardDetailsDialog({
           <div className="guard-form">
             <div className="guard-intro">
               <h3 ref={screenHeading} tabIndex={-1}>Saved presets</h3>
-              <p>Presets are saved on this device and can be reused for other shifts.</p>
-              <p>Changing or removing one does not change a shift already saved.</p>
+              <p>Presets save a handover and personal Word folder for reuse on future shifts.</p>
+              <p>Each shift keeps its saved copy when a preset changes or is removed.</p>
             </div>
             <button type="button" className="button guard-new-preset" onClick={createPreset} disabled={mutationsDisabled}>
               <Plus size={16} aria-hidden="true" /> Save current details as preset
             </button>
-            {presetsUnavailable ? listStatus : presets.length ? <ul className="guard-preset-list" aria-label="Saved guard presets">
-              {presets.map((preset) => <li key={preset.id}>
-                <div className="guard-preset-copy">
-                  <strong>{preset.name || "Saved preset"}</strong>
-                  <span>Guard: {preset.details.onDuty}</span>
-                  <span>Relieved: {preset.details.relieved} · Relieving: {preset.details.relieving}</span>
-                  {preset.wordFolder && <code>{preset.wordFolder}</code>}
-                </div>
-                {confirmDelete === preset.id ? (
-                  <div className="guard-delete-confirm">
-                    <span>Remove this preset?</span>
-                    <button type="button" className="button small" disabled={working} onClick={() => setConfirmDelete(null)}>Keep</button>
-                    <button type="button" className="button danger small" disabled={mutationsDisabled} onClick={() => deletePreset(preset.id)}>Remove</button>
-                  </div>
-                ) : <div className="guard-preset-actions">
-                  <button type="button" className="button small" aria-label={`Use preset for ${presetLabel(preset)}`} disabled={mutationsDisabled} onClick={() => {
-                    setPresetId(preset.id);
-                    setDetails({ ...preset.details });
-                    setScreen("shift");
-                    setMessage("Preset selected. Save for this shift to use it in this report.");
-                  }}>Use</button>
-                  <button type="button" className="icon-button" aria-label={`Edit preset for ${presetLabel(preset)}`} title="Edit preset" disabled={mutationsDisabled} onClick={() => editPreset(preset)}><Pencil size={16} aria-hidden="true" /></button>
-                  <button type="button" className="icon-button danger-icon" aria-label={`Remove preset for ${presetLabel(preset)}`} title="Remove preset" disabled={mutationsDisabled} onClick={() => setConfirmDelete(preset.id)}><Trash2 size={16} aria-hidden="true" /></button>
+            {presetsUnavailable ? listStatus : presets.length ? (
+              <>
+                <label className="field guard-preset-search">
+                  <span>Find a preset</span>
+                  <input type="search" value={presetSearch} onChange={(event) => setPresetSearch(event.target.value)}
+                    placeholder="Search guard, preset, or handover" autoComplete="off" />
+                </label>
+                {matchingPresetGroups.length ? <div className="guard-preset-groups">
+                  {matchingPresetGroups.map(({ profile, presets: profilePresets }) => (
+                    <section className="guard-preset-group" key={profile.id} aria-labelledby={`guard-preset-group-${profile.id}`}>
+                      <h4 id={`guard-preset-group-${profile.id}`}>{profile.name}<span>{profilePresets.length} {profilePresets.length === 1 ? "preset" : "presets"}</span></h4>
+                      <ul className="guard-preset-list">
+                        {profilePresets.map((preset) => <li key={preset.id}>
+                          <div className="guard-preset-copy">
+                            <strong>{preset.name || "Unnamed preset"}</strong>
+                            <span>Relieved: {preset.details.relieved} · Relieving: {preset.details.relieving}</span>
+                            {preset.wordFolder && <code>{preset.wordFolder}</code>}
+                          </div>
+                          {confirmDelete === preset.id ? (
+                            <div className="guard-delete-confirm">
+                              <span>Remove this preset?</span>
+                              <button type="button" className="button small" disabled={working} onClick={() => setConfirmDelete(null)}>Keep</button>
+                              <button type="button" className="button danger small" disabled={mutationsDisabled} onClick={() => deletePreset(preset.id)}>Remove</button>
+                            </div>
+                          ) : <div className="guard-preset-actions">
+                            <button type="button" className="button small" aria-label={`Use preset for ${presetLabel(preset)}`} disabled={mutationsDisabled} onClick={() => {
+                              setPresetId(preset.id);
+                              setDetails({ ...preset.details });
+                              setScreen("shift");
+                              setMessage("Preset selected. Save for this shift to use it in this report.");
+                            }}>Use</button>
+                            <button type="button" className="icon-button" aria-label={`Edit preset for ${presetLabel(preset)}`} title="Edit preset" disabled={mutationsDisabled} onClick={() => editPreset(preset)}><Pencil size={16} aria-hidden="true" /></button>
+                            <button type="button" className="icon-button danger-icon" aria-label={`Remove preset for ${presetLabel(preset)}`} title="Remove preset" disabled={mutationsDisabled} onClick={() => setConfirmDelete(preset.id)}><Trash2 size={16} aria-hidden="true" /></button>
+                          </div>}
+                        </li>)}
+                      </ul>
+                    </section>
+                  ))}
+                </div> : <div className="guard-note guard-preset-no-results">
+                  <p>No presets match “{presetSearch}”.</p>
+                  <button type="button" className="text-button" onClick={() => setPresetSearch("")}>Clear search</button>
                 </div>}
-              </li>)}
-            </ul> : <p className="guard-note">No saved presets yet. Save the current details to create one.</p>}
+              </>
+            ) : <p className="guard-note">No saved presets yet. Save the current details to create one.</p>}
             {message && <p className="guard-message" role="status">{message}</p>}
             {error && <p className="form-error" role="alert">{error}</p>}
             <div className="modal-actions">

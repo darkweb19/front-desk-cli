@@ -60,6 +60,32 @@ dialog.guard-dialog[open] {
 .guard-notice p { flex: 1 1 180px; overflow-wrap: anywhere; }
 .guard-manage { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; padding: 0; }
 .guard-new-preset { align-self: flex-start; max-width: 100%; white-space: normal; }
+.guard-preset-search { gap: 5px; }
+.guard-preset-search input { width: 100%; }
+
+.guard-preset-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.guard-preset-group { min-width: 0; }
+.guard-preset-group h4 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 2px 6px;
+  color: var(--ink);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.guard-preset-group h4 span {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
 
 .guard-folder {
   display: flex;
@@ -78,7 +104,7 @@ dialog.guard-dialog[open] {
 .guard-preset-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   padding: 0;
   margin: 0;
   list-style: none;
@@ -111,6 +137,9 @@ dialog.guard-dialog[open] {
 .guard-preset-actions,
 .guard-delete-confirm { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .guard-delete-confirm span { margin-right: 5px; font-size: 12px; }
+.guard-preset-no-results { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.guard-preset-no-results p { margin: 0; overflow-wrap: anywhere; }
+.guard-preset-no-results .text-button { flex: 0 0 auto; padding: 4px 0; }
 .guard-dialog .modal-actions { flex-wrap: wrap-reverse; }
 .guard-dialog .modal-actions .button { max-width: 100%; white-space: normal; }
 
@@ -122,4 +151,5 @@ dialog.guard-dialog[open] {
 @media (max-height: 620px) {
   .guard-form { gap: 10px; }
   .guard-names { gap: 8px; }
+  .guard-preset-groups { gap: 9px; }
 }
