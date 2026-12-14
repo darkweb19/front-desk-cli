@@ -34,6 +34,12 @@ test("terms in any order must match a single handoff within the profile", () => 
   assert.deepEqual(filterGuardPresets(profiles, presets, "west"), [{ profile: profiles[0], presets }]);
 });
 
+test("a partial name matches data without matching the static Relieved label", () => {
+  assert.deepEqual(filterGuardPresets(profiles, presets, "eve"), [
+    { profile: profiles[0], presets: [evening] },
+  ]);
+});
+
 test("an applied preset must still match the shift's saved names and folder", () => {
   const saved = { saved: true, presetId: morning.id, details: morning.details, wordFolder: "" };
   assert.ok(matchesPreset(saved, morning));

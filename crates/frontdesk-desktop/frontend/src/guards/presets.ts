@@ -36,7 +36,10 @@ export function filterGuardPresets(profiles: GuardProfile[], presets: GuardPrese
   return groups.flatMap(({ profile, presets }) => {
     const name = profile.name.toLowerCase();
     if (matches(name)) return [{ profile, presets }];
-    const filtered = presets.filter((preset) => matches(`${name} ${presetLabel(preset).toLowerCase()}`));
+    const filtered = presets.filter((preset) => {
+      const { onDuty, relieved, relieving } = preset.details;
+      return matches([name, preset.name, onDuty, relieved, relieving].join(" ").toLowerCase());
+    });
     return filtered.length ? [{ profile, presets: filtered }] : [];
   });
 }
