@@ -131,12 +131,35 @@ dialog.guard-dialog[open] {
   overflow-wrap: anywhere;
 }
 
+.guard-preset-title { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
 .guard-preset-copy strong { font-size: 14px; }
 .guard-preset-copy span,
 .guard-preset-copy code { color: var(--muted); font-size: 13px; line-height: 1.4; }
+.guard-preset-selected {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--mint-soft);
+  color: var(--mint-dark) !important;
+  font-size: 11px !important;
+  font-weight: 700;
+}
 .guard-preset-actions,
-.guard-delete-confirm { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
-.guard-delete-confirm span { margin-right: 5px; font-size: 12px; }
+.guard-delete-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.guard-delete-confirm {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 9px;
+  padding: 10px;
+  border: 1px solid var(--danger-bg);
+  border-radius: var(--radius-control);
+  background: var(--danger-bg);
+}
+.guard-delete-copy { display: grid; flex: 1 1 170px; gap: 3px; min-width: 0; }
+.guard-delete-copy strong { font-size: 12px; }
+.guard-delete-copy span { color: var(--muted); font-size: 11px; line-height: 1.4; }
 .guard-preset-no-results { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .guard-preset-no-results p { margin: 0; overflow-wrap: anywhere; }
 .guard-preset-no-results .text-button { flex: 0 0 auto; padding: 4px 0; }

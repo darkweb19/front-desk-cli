@@ -123,10 +123,27 @@ export function GuardDetailsDialog({
   const [error, setError] = useState("");
   const pending = useRef(false);
   const screenHeading = useRef<HTMLHeadingElement>(null);
+  const deleteConfirmKeep = useRef<HTMLButtonElement>(null);
+  const deleteActionButtons = useRef(new Map<number, HTMLButtonElement>());
+  const returnDeleteFocusTo = useRef<number | null>(null);
+  const focusHeadingAfterDelete = useRef(false);
 
   useEffect(() => {
     screenHeading.current?.focus();
   }, [screen]);
+
+  useEffect(() => {
+    if (confirmDelete !== null) {
+      deleteConfirmKeep.current?.focus();
+    } else if (focusHeadingAfterDelete.current) {
+      focusHeadingAfterDelete.current = false;
+      screenHeading.current?.focus();
+    } else if (returnDeleteFocusTo.current !== null) {
+      const id = returnDeleteFocusTo.current;
+      returnDeleteFocusTo.current = null;
+      deleteActionButtons.current.get(id)?.focus();
+    }
+  }, [confirmDelete]);
 
   useEffect(() => {
     if (assignment && !initialized) {
@@ -202,6 +219,8 @@ export function GuardDetailsDialog({
       details: { ...details },
       wordFolder: effectiveFolder,
     });
+    setPresetSearch("");
+    setConfirmDelete(null);
     setPresetBackScreen("presets");
     setScreen("preset-form");
     setError("");
@@ -216,6 +235,8 @@ export function GuardDetailsDialog({
       details: { ...preset.details },
       wordFolder: preset.wordFolder,
     });
+    setPresetSearch("");
+    setConfirmDelete(null);
     setPresetBackScreen("presets");
     setScreen("preset-form");
     setError("");
@@ -263,9 +284,15 @@ export function GuardDetailsDialog({
       await api.deleteGuardPreset(id);
       if (presetId === id) setPresetId(null);
       onPresetDeleted(id);
+      focusHeadingAfterDelete.current = true;
       setConfirmDelete(null);
       setMessage("Preset removed. Saved shifts keep their details and folder.");
     });
+  }
+
+  function keepPreset(id: number) {
+    returnDeleteFocusTo.current = id;
+    setConfirmDelete(null);
   }
 
   return (
@@ -313,8 +340,8 @@ export function GuardDetailsDialog({
           <div className="guard-form">
             <div className="guard-intro">
               <h3 ref={screenHeading} tabIndex={-1}>Saved presets</h3>
-              <p>Presets save a handover and personal Word folder for reuse on future shifts.</p>
-              <p>Each shift keeps its saved copy when a preset changes or is removed.</p>
+              <p>Choose Use to review a preset, then save it for this shift.</p>
+              <p>Editing or removing a preset leaves saved shifts unchanged.</p>
             </div>
             <button type="button" className="button guard-new-preset" onClick={createPreset} disabled={mutationsDisabled}>
               <Plus size={16} aria-hidden="true" /> Save current details as preset
@@ -323,7 +350,10 @@ export function GuardDetailsDialog({
               <>
                 <label className="field guard-preset-search">
                   <span>Find a preset</span>
-                  <input type="search" value={presetSearch} onChange={(event) => setPresetSearch(event.target.value)}
+                  <input type="search" value={presetSearch} onChange={(event) => {
+                    setPresetSearch(event.target.value);
+                    setConfirmDelete(null);
+                  }}
                     placeholder="Search guard, preset, or handover" autoComplete="off" />
                 </label>
                 {matchingPresetGroups.length ? <div className="guard-preset-groups">
@@ -333,25 +363,38 @@ export function GuardDetailsDialog({
                       <ul className="guard-preset-list">
                         {profilePresets.map((preset) => <li key={preset.id}>
                           <div className="guard-preset-copy">
-                            <strong>{preset.name || "Unnamed preset"}</strong>
+                            <div className="guard-preset-title">
+                              <strong>{preset.name || "Unnamed preset"}</strong>
+                              {presetId === preset.id && <span className="guard-preset-selected">Selected</span>}
+                            </div>
                             <span>Relieved: {preset.details.relieved} · Relieving: {preset.details.relieving}</span>
                             {preset.wordFolder && <code>{preset.wordFolder}</code>}
                           </div>
                           {confirmDelete === preset.id ? (
-                            <div className="guard-delete-confirm">
-                              <span>Remove this preset?</span>
-                              <button type="button" className="button small" disabled={working} onClick={() => setConfirmDelete(null)}>Keep</button>
-                              <button type="button" className="button danger small" disabled={mutationsDisabled} onClick={() => deletePreset(preset.id)}>Remove</button>
+                            <div className="guard-delete-confirm" role="group" aria-label={`Remove ${preset.name || "unnamed preset"}`}>
+                              <div className="guard-delete-copy">
+                                <strong>Remove {preset.name ? `“${preset.name}”` : "this preset"}?</strong>
+                                <span>It will no longer be available to reuse. Saved shifts keep their details.</span>
+                              </div>
+                              <div className="guard-delete-actions">
+                                <button ref={deleteConfirmKeep} type="button" className="button small" disabled={working} onClick={() => keepPreset(preset.id)}>Keep preset</button>
+                                <button type="button" className="button danger small" disabled={mutationsDisabled} onClick={() => deletePreset(preset.id)}>Remove preset</button>
+                              </div>
                             </div>
                           ) : <div className="guard-preset-actions">
                             <button type="button" className="button small" aria-label={`Use preset for ${presetLabel(preset)}`} disabled={mutationsDisabled} onClick={() => {
                               setPresetId(preset.id);
                               setDetails({ ...preset.details });
+                              setPresetSearch("");
+                              setConfirmDelete(null);
                               setScreen("shift");
                               setMessage("Preset selected. Save for this shift to use it in this report.");
                             }}>Use</button>
                             <button type="button" className="icon-button" aria-label={`Edit preset for ${presetLabel(preset)}`} title="Edit preset" disabled={mutationsDisabled} onClick={() => editPreset(preset)}><Pencil size={16} aria-hidden="true" /></button>
-                            <button type="button" className="icon-button danger-icon" aria-label={`Remove preset for ${presetLabel(preset)}`} title="Remove preset" disabled={mutationsDisabled} onClick={() => setConfirmDelete(preset.id)}><Trash2 size={16} aria-hidden="true" /></button>
+                            <button ref={(element) => {
+                              if (element) deleteActionButtons.current.set(preset.id, element);
+                              else deleteActionButtons.current.delete(preset.id);
+                            }} type="button" className="icon-button danger-icon" aria-label={`Remove preset for ${presetLabel(preset)}`} title="Remove preset" disabled={mutationsDisabled} onClick={() => setConfirmDelete(preset.id)}><Trash2 size={16} aria-hidden="true" /></button>
                           </div>}
                         </li>)}
                       </ul>
@@ -366,7 +409,7 @@ export function GuardDetailsDialog({
             {message && <p className="guard-message" role="status">{message}</p>}
             {error && <p className="form-error" role="alert">{error}</p>}
             <div className="modal-actions">
-              <button type="button" className="button" disabled={working} onClick={() => { setScreen("shift"); setConfirmDelete(null); setMessage(""); setError(""); }}>Back to shift</button>
+              <button type="button" className="button" disabled={working} onClick={() => { setScreen("shift"); setPresetSearch(""); setConfirmDelete(null); setMessage(""); setError(""); }}>Back to shift</button>
             </div>
           </div>
         ) : screen === "profile-form" ? (
