@@ -90,6 +90,7 @@ h2 { letter-spacing: -0.015em; }
 .theme-toggle:hover { color: var(--ink); }
 
 .topbar {
+  container: shift-bar / inline-size;
   background: var(--surface);
   box-shadow: 0 1px 0 rgb(20 46 41 / 2%);
 }
@@ -97,23 +98,6 @@ h2 { letter-spacing: -0.015em; }
 .calendar-icon { border-radius: 10px; }
 .current-shift strong { letter-spacing: -0.01em; }
 .compact-shift-icon { display: none; }
-
-@media (max-width: 540px) {
-  .topbar .change-shift-button {
-    min-width: 34px;
-    padding-inline: 6px;
-  }
-
-  .change-shift-button span,
-  .change-shift-button .shift-chevron { display: none; }
-
-  .change-shift-button .compact-shift-icon { display: block; }
-
-  .topbar .current-shift strong {
-    overflow-wrap: anywhere;
-    white-space: normal;
-  }
-}
 
 .button {
   border-radius: var(--radius-control);
@@ -178,8 +162,14 @@ dialog::backdrop { background: rgb(13 22 29 / 50%); }
 
 .header-shift-context .current-shift {
   min-width: 0;
-  flex: 0 1 auto;
+  flex: none;
+  max-width: 52%;
   margin: 0;
+}
+
+.header-shift-context .current-shift strong {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .header-shift-context .calendar-icon {
@@ -187,6 +177,7 @@ dialog::backdrop { background: rgb(13 22 29 / 50%); }
 }
 
 .shift-guard-status {
+  flex: 1;
   min-width: 0;
   padding-inline-start: clamp(2px, 1vw, 16px);
   border-inline-start: 1px solid var(--line);
@@ -243,28 +234,34 @@ dialog::backdrop { background: rgb(13 22 29 / 50%); }
   font-size: .85rem;
 }
 
-@media (max-width: 800px) {
-  .shift-guard-icon {
-    display: none;
-  }
+/* Use the space left after the sidebar and app text scaling. */
+@container shift-bar (max-width: 730px) {
+  .shift-guard-icon,
+  .header-shift-context .calendar-icon { display: none; }
+  .header-shift-context { gap: 12px; }
 }
 
-@media (max-width: 620px) {
+@container shift-bar (max-width: 630px) {
+  .topbar .change-shift-button,
+  .topbar .backup-button {
+    min-width: 34px;
+    padding-inline: 6px;
+  }
+  .change-shift-button span,
+  .change-shift-button .shift-chevron,
+  .backup-button span { display: none; }
+  .change-shift-button .compact-shift-icon { display: block; }
+}
+
+@container shift-bar (max-width: 440px) {
   .header-shift-context {
     flex-direction: column;
     align-items: stretch;
-    gap: 5px;
+    gap: 4px;
   }
 
-  .header-shift-context .calendar-icon {
-    display: none;
-  }
-
-  .shift-guard-status {
-    padding: 0;
-    border: 0;
-  }
-
+  .header-shift-context .current-shift { max-width: 100%; }
+  .shift-guard-status { flex: none; padding: 0; border: 0; }
   .shift-guard-action { padding-inline: 0 4px; }
 }
 
