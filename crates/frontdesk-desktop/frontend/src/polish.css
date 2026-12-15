@@ -267,3 +267,5 @@ dialog::backdrop { background: rgb(13 22 29 / 50%); }
 
   .shift-guard-action { padding-inline: 0 4px; }
 }
+
+.handover-recipient { overflow-wrap: anywhere; }

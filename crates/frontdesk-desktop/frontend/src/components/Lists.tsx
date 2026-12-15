@@ -1,10 +1,11 @@
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import type { Note, Template } from "../api";
+import type { Note, ShiftGuards, Template } from "../api";
 import { pasteTable } from "../tableClipboard";
 import { PaginatedList } from "./PaginatedList";
 
 export function Handover({
+  assignment,
   notes,
   draft,
   setDraft,
@@ -14,6 +15,7 @@ export function Handover({
   onEdit,
   onDelete,
 }: {
+  assignment: ShiftGuards | null;
   notes: Note[];
   draft: string;
   setDraft: (value: string) => void;
@@ -42,7 +44,11 @@ export function Handover({
       </div>
       <form className={`editor-panel ${pane !== "compose" ? "compact-pane-hidden" : ""}`} onSubmit={submit}>
         <label className="field">
-          <span>New handover note</span>
+          <span className="handover-recipient">
+            New handover note{assignment && (
+              <> for <bdi>{assignment.details.relieving}</bdi>{!assignment.saved && " (template default)"}</>
+            )}
+          </span>
           <textarea
             rows={3}
             value={draft}

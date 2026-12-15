@@ -815,6 +815,7 @@ export default function App() {
           )}
           {page === "handover" && (
             <Handover
+              assignment={guards.assignment}
               notes={view?.notes ?? []}
               draft={draftState.note}
               setDraft={(value) => updateDraft({ note: value })}
