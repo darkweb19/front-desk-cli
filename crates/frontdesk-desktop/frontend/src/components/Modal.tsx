@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { X } from "lucide-react";
 import "./modal.css";
 
@@ -9,11 +9,19 @@ interface ModalProps {
   className?: string;
 }
 
+// Native ::backdrop clicks target the dialog itself, just like clicks on its padding.
+function isBackdrop(event: MouseEvent<HTMLDialogElement>) {
+  if (event.target !== event.currentTarget) return false;
+  const { left, top, right, bottom } = event.currentTarget.getBoundingClientRect();
+  return event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom;
+}
+
 // The native dialog contains focus. Restore the opener explicitly after React
 // removes the dialog, since removal does not consistently restore it itself.
 export function Modal({ title, children, onClose, className }: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const backdropRef = useRef<HTMLDivElement>(null);
+  const pressedOutside = useRef(false);
   const titleId = useId();
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -84,13 +92,23 @@ export function Modal({ title, children, onClose, className }: ModalProps) {
   }, []);
   return (
     <>
-      <div ref={backdropRef} className="modal-fallback-backdrop" hidden aria-hidden="true" />
+      <div ref={backdropRef} className="modal-fallback-backdrop" hidden aria-hidden="true" onClick={onClose} />
       <dialog
         ref={ref}
         className={className}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        onPointerDown={(event) => {
+          pressedOutside.current = event.isPrimary && event.button === 0 && isBackdrop(event);
+        }}
+        onPointerCancel={() => { pressedOutside.current = false; }}
+        onClick={(event) => {
+          // A drag that starts inside the dialog should never dismiss it.
+          const dismiss = pressedOutside.current && isBackdrop(event);
+          pressedOutside.current = false;
+          if (dismiss) onClose();
+        }}
         onCancel={(event) => {
           event.preventDefault();
           closeRef.current();
