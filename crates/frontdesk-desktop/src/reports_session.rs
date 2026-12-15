@@ -360,6 +360,36 @@ mod tests {
     }
 
     #[test]
+    fn changing_the_handoff_invalidates_export_until_the_new_names_are_previewed() {
+        let directory = tempfile::tempdir().unwrap();
+        let database_path = directory.path().join("frontdesk.sqlite3");
+        let shift = Shift::parse("2026-08-15", 2).unwrap();
+        let mut session = ReportsSession::new(database_path.clone(), shift);
+        let mut log = ShiftLog::open(&database_path).unwrap();
+        let mut guards = frontdesk_core::GuardDetails {
+            on_duty: "Casey Example".into(),
+            relieved: "Morgan".into(),
+            relieving: "Taylor".into(),
+        };
+        log.save_shift_guards(shift, &guards, None).unwrap();
+        let first = refresh(&mut session).unwrap();
+        assert!(first.text.contains("Note to S/O Taylor:"));
+
+        guards.relieving = "Avery".into();
+        log.save_shift_guards(shift, &guards, None).unwrap();
+        let error = session
+            .perform(ReportAction::ExportWord(directory.path().to_owned()))
+            .unwrap_err();
+        assert!(error.starts_with("The saved report details have changed"));
+        assert!(!directory.path().join("202608152.docx").exists());
+        let next = refresh(&mut session).unwrap();
+        assert_ne!(first.preview_id, next.preview_id);
+        assert!(next.text.contains("site cell phone to Avery."));
+        assert!(next.text.contains("Note to S/O Avery:"));
+        assert!(!next.text.contains("Taylor"));
+    }
+
+    #[test]
     fn failed_reopen_clears_the_cached_preview() {
         let directory = tempfile::tempdir().unwrap();
         let database_path = directory.path().join("frontdesk.sqlite3");
