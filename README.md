@@ -110,15 +110,23 @@ Save drafts before previewing. Reopening **Reports** reuses the prepared PDF whe
 
 ### Guard profiles and presets
 
-A profile identifies the on-duty guard. A preset stores a handoff for that guard, with an optional name and personal Word export folder.
+Open **Guard profiles** in the sidebar. Search by guard or preset name, then select a handoff to review it. You can combine terms such as `Casey weekend`. Check the date and shift code before choosing **Save for this shift**.
 
-1. Open **Guard profiles → New guard profile** in the sidebar. Save the guard’s name, then add a preset now or choose **Add preset** beside their name later.
-2. Enter the relieved and relieving guards and choose **Save preset**. You can save several handoffs for the same guard.
-3. Find a preset in **Guard profiles** by typing a guard’s name, a preset name, or both. For example, `Morgan evening` narrows the list to matching handoffs. Choose a result, review the names and select **Save for this shift**.
+| Find a preset | Review the selected shift |
+| --- | --- |
+| ![Guard profiles grouped by on-duty guard with a Weekend preset applied](docs/images/guard-directory.png) | ![Shift review showing the on-duty guard, previous guard and next guard](docs/images/guard-review.png) |
 
-**Applied** means the shift matches the preset. **Saved snapshot** means the shift has its own saved names or folder that differ from the current preset. The report uses the shift’s saved names for the signature and handover. You can choose a different folder in **Export**.
+To set up a guard for the first time, choose **New guard profile**, enter the on-duty name and select **Save profile and continue**. Enter the previous and next guards. You can also name the preset and choose a personal Word folder. **Save preset** opens the review. **Save for this shift** applies the names to the report. Use **Add preset** beside a profile to save another handoff.
 
-Open **Reports → Guard details** to correct one shift. Choose **Manage presets** to search, edit or remove reusable handoffs grouped by guard. Editing or removing a preset leaves previously saved shifts intact.
+| Shift field | Where it appears in the report |
+| --- | --- |
+| On-duty guard | Security Guard header, first and last duty descriptions, and signature |
+| Previous guard | Relieved, the opening meeting and the 07:15 update |
+| Next guard | Relieved by, the closing handoff and the **Note to S/O** heading |
+
+For a one-time correction, select **On duty** in the header or **Reports → Guard details**, edit the names and save the shift. **Handover** shows the recipient as you write. Until you save guard details for a shift, reports use the full names from the template header.
+
+**Applied** means the shift matches the preset. **Saved snapshot** means the shift has its own names or folder that differ from the preset. Editing or removing a preset leaves saved shifts intact. You can choose a different folder in **Export**.
 
 ### Publish reports
 
