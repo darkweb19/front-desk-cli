@@ -25,6 +25,29 @@ const START_HANDOVER_ROW: usize = 1;
 const FIXED_ACTIVITY_ROW: usize = 2;
 const HANDOVER_ACTIVITY_ROW: usize = FIRST_ACTIVITY_ROW + MAX_ACTIVITIES + 1;
 
+impl GuardDetails {
+    /// First fixed duty entry in the report, before the logged activities.
+    pub fn opening_description(&self) -> String {
+        format!(
+            "S/G {} on site; on duty. Met S/G {}; received a set of keys, site cell phone and one radio walkie-talkie.",
+            self.on_duty, self.relieved,
+        )
+    }
+
+    /// Final handoff, after the logged activities.
+    pub fn closing_description(&self) -> String {
+        format!(
+            "S/G {} off duty, handed over the keys and site cell phone to {}.",
+            self.on_duty, self.relieving,
+        )
+    }
+
+    /// Heading above the notes for the next guard, even when no notes were logged.
+    pub fn handoff_heading(&self) -> String {
+        format!("Note to S/O {}:", self.relieving)
+    }
+}
+
 #[derive(Debug, Error)]
 pub enum ReportError {
     #[error("too many activities: maximum is {MAX_ACTIVITIES}, got {0}")]
@@ -659,136 +682,48 @@ fn set_guard_details(
             return Err(ReportError::InvalidText("guard name"));
         }
     }
-    replace_between(
-        tree,
-        structure.on_duty_cell,
-        "Security Guard:",
-        None,
-        &guards.on_duty,
-        edits,
-    )?;
-    replace_between(
-        tree,
-        structure.relieved_cell,
-        "Relieved:",
-        None,
-        &guards.relieved,
-        edits,
-    )?;
-    replace_between(
-        tree,
-        structure.relieving_cell,
-        "Relieved by:",
-        None,
-        &guards.relieving,
-        edits,
-    )?;
-    replace_between(
-        tree,
-        structure.signature_paragraph,
-        "Signature:",
-        None,
-        &guards.on_duty,
-        edits,
-    )?;
-    replace_between(
-        tree,
-        structure.note_cell,
-        "Note to S/O ",
-        Some(":"),
-        &guards.relieving,
-        edits,
-    )?;
-
-    let start = structure.start_handover_cell;
-    replace_between(
-        tree,
-        start,
-        "S/G ",
-        Some(" on site"),
-        &guards.on_duty,
-        edits,
-    )?;
-    replace_between(
-        tree,
-        start,
-        "Met S/G ",
-        Some("; received"),
-        &guards.relieved,
-        edits,
-    )?;
-    let end = structure.end_handover_cell;
-    replace_between(
-        tree,
-        end,
-        "S/G ",
-        Some(" off duty,"),
-        &guards.on_duty,
-        edits,
-    )?;
-    replace_between(tree, end, " to ", Some("."), &guards.relieving, edits)?;
+    // Word can merge both names into one run. Replace each complete description
+    // once while leaving the paragraph, run styling and surrounding spaces intact.
+    let heading = tree.child(structure.note_cell, "w:p").unwrap();
+    for (target, label, value) in [
+        (structure.on_duty_cell, "Security Guard:", &guards.on_duty),
+        (structure.relieved_cell, "Relieved:", &guards.relieved),
+        (structure.relieving_cell, "Relieved by:", &guards.relieving),
+        (structure.signature_paragraph, "Signature:", &guards.on_duty),
+        (
+            structure.start_handover_cell,
+            "",
+            &guards.opening_description(),
+        ),
+        (
+            structure.end_handover_cell,
+            "",
+            &guards.closing_description(),
+        ),
+        (heading, "", &guards.handoff_heading()),
+    ] {
+        replace_guard_text(tree, target, label, value, edits)?;
+    }
     Ok(())
 }
 
-fn replace_between(
+fn replace_guard_text(
     tree: &XmlTree<'_>,
     parent: usize,
-    prefix: &str,
-    suffix: Option<&str>,
+    label: &str,
     value: &str,
     edits: &mut Vec<Edit>,
 ) -> Result<(), ReportError> {
     let text = tree.text(parent)?;
-    let mut start = text
-        .find(prefix)
-        .map(|index| index + prefix.len())
-        .ok_or_else(|| template_error(format!("expected {prefix:?} text not found")))?;
-    while start < text.len() {
-        let character = text[start..]
-            .chars()
-            .next()
-            .ok_or_else(|| template_error("invalid guard text range"))?;
-        if !matches!(character, ' ' | '\t' | '\r' | '\n') {
-            break;
-        }
-        start += character.len_utf8();
-    }
-    let end = if let Some(suffix) = suffix {
-        start
-            + text[start..]
-                .find(suffix)
-                .ok_or_else(|| template_error(format!("expected {suffix:?} text not found")))?
-    } else {
-        let mut end = text.len();
-        while end > start {
-            let character = text[..end]
-                .chars()
-                .next_back()
-                .ok_or_else(|| template_error("invalid guard text range"))?;
-            if !matches!(character, ' ' | '\t' | '\r' | '\n') {
-                break;
-            }
-            end -= character.len_utf8();
-        }
-        end
-    };
-    replace_text_span(tree, parent, start..end, value, edits)
-}
-
-fn replace_text_span(
-    tree: &XmlTree<'_>,
-    parent: usize,
-    span: Range<usize>,
-    value: &str,
-    edits: &mut Vec<Edit>,
-) -> Result<(), ReportError> {
-    let text = tree.text(parent)?;
-    if span.start > span.end
-        || span.end > text.len()
-        || !text.is_char_boundary(span.start)
-        || !text.is_char_boundary(span.end)
-    {
-        return Err(template_error("invalid guard text range"));
+    let after_label = text
+        .trim_start()
+        .strip_prefix(label)
+        .ok_or_else(|| template_error(format!("expected {label:?} label not found")))?
+        .trim_start();
+    let start = text.len() - after_label.len();
+    let span = start..start + after_label.trim_end().len();
+    if &text[span.clone()] == value {
+        return Ok(());
     }
 
     let mut offset = 0;
