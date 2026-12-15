@@ -8,8 +8,6 @@ import {
   sameShift,
   type Activity,
   type AppInfo,
-  type GuardPreset,
-  type GuardProfile,
   type MutationResult,
   type Note,
   type Shift,
@@ -36,11 +34,7 @@ import { GuardSwitcher } from "./components/GuardSwitcher";
 import { GuardDetailsDialog } from "./components/GuardDetails";
 import { useGuardProfiles, useShiftGuards } from "./guards/useGuards";
 
-type GuardEditor = {
-  screen: "shift" | "new-profile" | "new-preset";
-  preset?: GuardPreset;
-  profile?: GuardProfile;
-};
+type GuardEditor = { screen: "shift" | "presets" };
 
 const UI_SCALE_STORAGE_KEY = "frontdesk.fontScale";
 const UI_SCALE_STEPS = [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4];
@@ -705,15 +699,8 @@ export default function App() {
         toggleTheme={toggleTheme}
         guardSwitcher={<GuardSwitcher
           assignment={guards.assignment}
-          profiles={guardProfiles.profiles}
-          presets={guardProfiles.presets}
-          loading={guardProfiles.loading}
-          error={guardProfiles.error}
           disabled={!ready || busy}
-          onRetry={guardProfiles.reload}
-          onEdit={(preset) => openGuardEditor({ screen: "shift", preset })}
-          onNewProfile={() => openGuardEditor({ screen: "new-profile" })}
-          onNewPreset={(profile) => openGuardEditor({ screen: "new-preset", profile })}
+          onOpen={() => openGuardEditor({ screen: "presets" })}
         />}
       />
       <div className="main-shell">
@@ -1002,9 +989,7 @@ export default function App() {
       {guardEditor && view && sameShift(guardEditor.shift, view.shift) && (
         <GuardDetailsDialog
           shift={guardEditor.shift}
-          initialPreset={guardEditor.preset ?? null}
           initialScreen={guardEditor.screen}
-          initialProfile={guardEditor.profile ?? null}
           assignment={guards.assignment}
           loading={guards.loading}
           loadError={guards.error}

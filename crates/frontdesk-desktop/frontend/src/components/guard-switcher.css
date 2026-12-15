@@ -1,45 +1,43 @@
-.guard-switcher {
-  position: relative;
+.guard-switcher.button {
   flex: none;
-  width: 100%;
-  margin: -12px 0 18px;
-}
-
-.guard-switcher-trigger.button {
   justify-content: flex-start;
   width: 100%;
-  min-height: 48px;
-  padding: 6px 8px;
+  min-height: 52px;
+  margin: -12px 0 18px;
+  padding: 8px;
   text-align: left;
 }
 
 .guard-avatar {
   display: grid;
-  flex: 0 0 30px;
-  height: 30px;
+  flex: 0 0 32px;
+  height: 32px;
   place-items: center;
   border-radius: 50%;
   background: var(--mint-soft);
   color: var(--mint-dark);
+  font-size: .8125rem;
+  font-weight: 700;
 }
 
 .guard-switcher-copy {
   display: grid;
-  gap: 2px;
   flex: 1;
+  gap: 2px;
   min-width: 0;
+}
+
+.guard-switcher-copy small,
+.guard-switcher-copy strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .guard-switcher-copy small {
   color: var(--muted);
-  font-size: .7rem;
-}
-
-.guard-switcher-copy strong,
-.guard-switcher-option small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: .75rem;
+  font-weight: 400;
 }
 
 .guard-switcher-chevron {
@@ -47,262 +45,17 @@
   color: var(--muted);
 }
 
-.guard-switcher-panel {
-  position: absolute;
-  z-index: 8;
-  top: calc(100% + 6px);
-  left: 0;
-  width: min(340px, calc(100vw / var(--frontdesk-ui-scale, 1) - 72px));
-  /* Reserve the space above the panel plus an 8px bottom margin, in unscaled pixels. */
-  --panel-clearance: 168px;
-  max-height: min(530px, calc(100dvh / var(--frontdesk-ui-scale, 1) - var(--panel-clearance)));
-  container-type: inline-size;
-  padding: 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-panel);
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: 0 12px 30px rgb(14 40 37 / 16%);
-}
-
-.guard-switcher-panel:not([hidden]) {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.guard-switcher-panel header {
-  display: grid;
-  gap: 8px;
-  padding: 3px 5px;
-}
-
-.guard-switcher-panel header input {
-  width: 100%;
-  min-width: 0;
-}
-
-.guard-switcher-panel header p {
-  color: var(--muted);
-  font-size: .8rem;
-  line-height: 1.4;
-}
-
-.guard-switcher-results {
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 4px;
-}
-
-.guard-switcher-results p {
-  margin: 0;
-  padding: 5px 4px;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-
-.guard-switcher-results .guard-switcher-summary {
-  font-size: .75rem;
-}
-
-.guard-switcher-summary:empty {
-  padding: 0;
-}
-
-.guard-switcher-no-results .text-button {
-  margin: 2px 4px;
-  padding: 4px 0;
-}
-
-.guard-switcher-group + .guard-switcher-group {
-  margin-top: 5px;
-  padding-top: 5px;
-  border-top: 1px solid var(--line);
-}
-
-.guard-switcher-group-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.guard-switcher-group-heading .guard-switcher-name {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.guard-switcher-add {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 3px;
-  padding: 6px 4px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--mint-dark);
-  font-size: .75rem;
-  font-weight: 700;
-}
-
-.guard-switcher-add:hover,
-.guard-switcher-add:focus-visible {
-  background: var(--surface-soft);
-}
-
-.guard-switcher-results .guard-switcher-empty {
-  padding: 4px 8px 8px;
-  font-size: .75rem;
-}
-
-.guard-switcher-results .guard-switcher-name {
-  font-weight: 700;
-  color: var(--ink);
-}
-
-.guard-switcher-option {
-  display: flex;
-  align-items: start;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  padding: 8px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  color: var(--ink);
-  text-align: left;
-}
-
-.guard-switcher-option > span:first-child {
-  display: grid;
-  gap: 3px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.guard-switcher-option small {
-  color: var(--muted);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.guard-switcher-option:hover,
-.guard-switcher-option:focus-visible {
-  background: var(--surface-soft);
-}
-
-.guard-switcher-active {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 3px;
-  color: var(--mint-dark);
-  font-size: .75rem;
-}
-
-.guard-switcher-snapshot {
-  color: var(--muted);
-}
-
-.guard-switcher-footer {
-  display: grid;
-  gap: 6px;
-}
-
-.guard-switcher-footer .button {
-  width: 100%;
-  max-width: 100%;
-  white-space: normal;
-  text-align: center;
-}
-
 @media (max-width: 800px), (max-height: 620px) {
-  .guard-switcher {
-    width: 38px;
+  .guard-switcher.button {
+    width: 44px;
+    min-height: 44px;
     margin: 0 0 8px;
-  }
-
-  .guard-switcher-trigger.button {
     justify-content: center;
-    min-height: 38px;
     padding: 0;
   }
 
   .guard-switcher-copy,
   .guard-switcher-chevron {
     display: none;
-  }
-
-  .guard-switcher-panel {
-    --panel-clearance: 102px;
-    top: 0;
-    left: calc(100% + 8px);
-  }
-}
-
-@media (max-height: 620px) {
-  .guard-switcher-panel {
-    --panel-clearance: 66px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-
-  .guard-switcher-results {
-    /* Keep results reachable even when enlarged text fills the panel. */
-    min-height: 72px;
-  }
-}
-
-@media (max-height: 500px) {
-  .guard-switcher-panel header p {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
-
-  .guard-switcher-footer {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .guard-switcher-footer .button {
-    padding: 4px 6px;
-  }
-}
-
-@media (max-height: 400px) {
-  .guard-switcher-panel {
-    --panel-clearance: 54px;
-  }
-}
-
-@container (max-width: 235px) {
-  .guard-switcher-group-heading,
-  .guard-switcher-option {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-  }
-
-  .guard-switcher-footer {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-height: 400px) and (max-width: 440px) {
-  @container (max-width: 235px) {
-    /* Use one scroll area when enlarged text leaves little room between controls. */
-    .guard-switcher-results {
-      flex: none;
-      overflow-y: visible;
-    }
   }
 }

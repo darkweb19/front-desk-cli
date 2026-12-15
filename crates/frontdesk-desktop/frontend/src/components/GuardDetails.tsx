@@ -10,7 +10,7 @@ import {
   type Shift,
   type ShiftGuards,
 } from "../api";
-import { filterGuardPresets, presetLabel } from "../guards/presets";
+import { filterGuardPresets, presetLabel, presetStatus } from "../guards/presets";
 import { PathField } from "./Fields";
 import { Modal } from "./Modal";
 import "./guard-details.css";
@@ -25,7 +25,7 @@ type PresetForm = {
   wordFolder: string;
 };
 type Screen = "shift" | "presets" | "preset-form" | "profile-form";
-type InitialScreen = "shift" | "new-profile" | "new-preset";
+type InitialScreen = "shift" | "presets";
 
 function NamesFields({
   value,
@@ -69,9 +69,7 @@ export function GuardDetailsDialog({
   onPresetDeleted,
   onPresetSaved,
   onProfileSaved,
-  initialPreset,
   initialScreen = "shift",
-  initialProfile = null,
   profiles,
   presets,
   presetsLoading,
@@ -88,9 +86,7 @@ export function GuardDetailsDialog({
   onPresetDeleted: (id: number) => void;
   onPresetSaved: (preset: GuardPreset) => void;
   onProfileSaved: (profile: GuardProfile) => void;
-  initialPreset: GuardPreset | null;
   initialScreen?: InitialScreen;
-  initialProfile?: GuardProfile | null;
   profiles: GuardProfile[];
   presets: GuardPreset[];
   presetsLoading: boolean;
@@ -98,28 +94,23 @@ export function GuardDetailsDialog({
   onReloadPresets: () => void;
   onClose: () => void;
 }) {
-  const [details, setDetails] = useState<GuardDetails>(initialPreset?.details ?? assignment?.details ?? emptyDetails);
-  const [presetId, setPresetId] = useState<number | null>(initialPreset?.id ?? assignment?.presetId ?? null);
-  const [initialized, setInitialized] = useState(Boolean(assignment || initialPreset));
-  const [screen, setScreen] = useState<Screen>(
-    initialScreen === "new-profile" ? "profile-form" : initialScreen === "new-preset" ? "preset-form" : "shift",
-  );
+  const [details, setDetails] = useState<GuardDetails>(assignment?.details ?? emptyDetails);
+  const [presetId, setPresetId] = useState<number | null>(assignment?.presetId ?? null);
+  const [initialized, setInitialized] = useState(Boolean(assignment));
+  const [screen, setScreen] = useState<Screen>(initialScreen);
   const [form, setForm] = useState<PresetForm>(() => ({
     id: null,
-    profileId: initialProfile?.id ?? null,
+    profileId: null,
     name: "",
-    details: { ...emptyDetails, onDuty: initialProfile?.name ?? "" },
+    details: { ...emptyDetails, onDuty: "" },
     wordFolder: "",
   }));
   const [profileName, setProfileName] = useState("");
-  const [presetBackScreen, setPresetBackScreen] = useState<"presets" | null>(
-    initialScreen === "shift" ? "presets" : null,
-  );
-  const [profileBackScreen, setProfileBackScreen] = useState<"preset-form" | null>(null);
+  const [profileBackScreen, setProfileBackScreen] = useState<"preset-form" | "presets">("presets");
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
   const [presetSearch, setPresetSearch] = useState("");
   const [working, setWorking] = useState(false);
-  const [message, setMessage] = useState(initialPreset ? "Preset selected. Save for this shift to use it in this report." : "");
+  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const pending = useRef(false);
   const screenHeading = useRef<HTMLHeadingElement>(null);
@@ -130,7 +121,7 @@ export function GuardDetailsDialog({
   const focusHeadingAfterDelete = useRef(false);
 
   useEffect(() => {
-    screenHeading.current?.focus();
+    (screen === "presets" ? presetSearchInput.current ?? screenHeading.current : screenHeading.current)?.focus();
   }, [screen]);
 
   useEffect(() => {
@@ -174,7 +165,7 @@ export function GuardDetailsDialog({
   const presetsUnavailable = presetsLoading || Boolean(presetsError);
   const mutationsDisabled = working || presetsUnavailable;
   const matchingPresetGroups = screen === "presets"
-    ? filterGuardPresets(profiles, presets, presetSearch).filter((group) => group.presets.length > 0)
+    ? filterGuardPresets(profiles, presets, presetSearch)
     : [];
   // The assignment is a snapshot: editing a preset does not change the
   // folder already copied to a saved shift.
@@ -210,20 +201,19 @@ export function GuardDetailsDialog({
     });
   }
 
-  function createPreset() {
+  function createPreset(profile?: GuardProfile) {
     const matchingProfiles = profiles.filter((profile) =>
       profile.name.trim().toLocaleLowerCase() === details.onDuty.trim().toLocaleLowerCase(),
     );
     setForm({
       id: null,
-      profileId: matchingProfiles.length === 1 ? matchingProfiles[0].id : null,
+      profileId: profile?.id ?? (matchingProfiles.length === 1 ? matchingProfiles[0].id : null),
       name: "",
-      details: { ...details },
-      wordFolder: effectiveFolder,
+      details: profile ? { ...emptyDetails, onDuty: profile.name } : { ...details },
+      wordFolder: profile ? "" : effectiveFolder,
     });
     setPresetSearch("");
     setConfirmDelete(null);
-    setPresetBackScreen("presets");
     setScreen("preset-form");
     setError("");
     setMessage("");
@@ -239,7 +229,6 @@ export function GuardDetailsDialog({
     });
     setPresetSearch("");
     setConfirmDelete(null);
-    setPresetBackScreen("presets");
     setScreen("preset-form");
     setError("");
     setMessage("");
@@ -298,7 +287,7 @@ export function GuardDetailsDialog({
   }
 
   return (
-    <Modal className="guard-dialog" title="Guard details" onClose={() => { if (!pending.current) onClose(); }}>
+    <Modal className="guard-dialog" title={screen === "shift" ? "Guard details" : "Guard profiles"} onClose={() => { if (!pending.current) onClose(); }}>
       <div className="modal-form guard-dialog-content">
         {screen === "shift" ? (
           <form className="guard-form" onSubmit={saveShift}>
@@ -341,17 +330,25 @@ export function GuardDetailsDialog({
         ) : screen === "presets" ? (
           <div className="guard-form">
             <div className="guard-intro">
-              <h3 ref={screenHeading} tabIndex={-1}>Saved presets</h3>
+              <h3 ref={screenHeading} tabIndex={-1}>{shiftName(shift)}</h3>
               <p>Select <strong>Use</strong> to review a preset before saving it for this shift.</p>
               <p>Editing or removing a preset leaves saved shifts unchanged.</p>
             </div>
-            <button type="button" className="button guard-new-preset" onClick={createPreset} disabled={mutationsDisabled}>
+            <button type="button" className="button guard-new-preset" disabled={mutationsDisabled} onClick={() => {
+              setProfileBackScreen("presets");
+              setForm({ id: null, profileId: null, name: "", details: emptyDetails, wordFolder: "" });
+              setProfileName("");
+              setScreen("profile-form");
+              setError("");
+              setMessage("");
+            }}><Plus size={16} aria-hidden="true" /> New guard profile</button>
+            <button type="button" className="button guard-new-preset" onClick={() => createPreset()} disabled={mutationsDisabled}>
               <Plus size={16} aria-hidden="true" /> Save current details as preset
             </button>
-            {presetsUnavailable ? listStatus : presets.length ? (
+            {presetsUnavailable ? listStatus : profiles.length ? (
               <>
                 <label className="field guard-preset-search">
-                  <span>Find a preset</span>
+                  <span>Find a guard or preset</span>
                   <input ref={presetSearchInput} type="search" value={presetSearch} onChange={(event) => {
                     setPresetSearch(event.target.value);
                     setConfirmDelete(null);
@@ -361,13 +358,17 @@ export function GuardDetailsDialog({
                 {matchingPresetGroups.length ? <div className="guard-preset-groups">
                   {matchingPresetGroups.map(({ profile, presets: profilePresets }) => (
                     <section className="guard-preset-group" key={profile.id} aria-labelledby={`guard-preset-group-${profile.id}`}>
-                      <h4 id={`guard-preset-group-${profile.id}`}>{profile.name}<span>{profilePresets.length} {profilePresets.length === 1 ? "preset" : "presets"}</span></h4>
+                      <h4 id={`guard-preset-group-${profile.id}`}>{profile.name}
+                        <button type="button" className="text-button" aria-label={`Add a preset for ${profile.name}`}
+                          disabled={mutationsDisabled} onClick={() => createPreset(profile)}>Add preset</button>
+                      </h4>
+                      {!profilePresets.length && <p>No presets yet.</p>}
                       <ul className="guard-preset-list">
                         {profilePresets.map((preset) => <li key={preset.id}>
                           <div className="guard-preset-copy">
                             <div className="guard-preset-title">
                               <strong>{preset.name || "Unnamed preset"}</strong>
-                              {presetId === preset.id && <span className="guard-preset-selected">Selected</span>}
+                              {presetStatus(assignment, preset) && <span className="guard-preset-selected">{presetStatus(assignment, preset)}</span>}
                             </div>
                             <span>Relieved: {preset.details.relieved} · Relieving: {preset.details.relieving}</span>
                             {preset.wordFolder && <code>{preset.wordFolder}</code>}
@@ -403,18 +404,18 @@ export function GuardDetailsDialog({
                     </section>
                   ))}
                 </div> : <div className="guard-note guard-preset-no-results">
-                  <p>No presets match “{presetSearch}”.</p>
+                  <p>No profiles or presets match “{presetSearch}”.</p>
                   <button type="button" className="text-button" onClick={() => {
                     setPresetSearch("");
                     presetSearchInput.current?.focus();
                   }}>Clear search</button>
                 </div>}
               </>
-            ) : <p className="guard-note">No saved presets yet. Save the current details to create one.</p>}
+            ) : <p className="guard-note">Create a guard profile to start saving presets.</p>}
             {message && <p className="guard-message" role="status">{message}</p>}
             {error && <p className="form-error" role="alert">{error}</p>}
             <div className="modal-actions">
-              <button type="button" className="button" disabled={working} onClick={() => { setScreen("shift"); setPresetSearch(""); setConfirmDelete(null); setMessage(""); setError(""); }}>Back to shift</button>
+              <button type="button" className="button" disabled={working} onClick={() => { setScreen("shift"); setPresetSearch(""); setConfirmDelete(null); setMessage(""); setError(""); }}>Shift details</button>
             </div>
           </div>
         ) : screen === "profile-form" ? (
@@ -434,11 +435,9 @@ export function GuardDetailsDialog({
             {error && <p className="form-error" role="alert">{error}</p>}
             <div className="modal-actions">
               <button type="button" className="button" disabled={working} onClick={() => {
-                if (profileBackScreen) {
-                  setScreen(profileBackScreen);
-                  setError("");
-                } else onClose();
-              }}>{profileBackScreen ? "Back" : "Cancel"}</button>
+                setScreen(profileBackScreen);
+                setError("");
+              }}>Back</button>
               <button className="button primary" disabled={mutationsDisabled}>
                 {working ? "Saving…" : "Save profile and continue"}
               </button>
@@ -498,12 +497,10 @@ export function GuardDetailsDialog({
             {error && <p className="form-error" role="alert">{error}</p>}
             <div className="modal-actions">
               <button type="button" className="button" disabled={working} onClick={() => {
-                if (presetBackScreen) {
-                  setScreen(presetBackScreen);
-                  setError("");
-                  setMessage("");
-                } else onClose();
-              }}>{presetBackScreen ? "Back" : "Close"}</button>
+                setScreen("presets");
+                setError("");
+                setMessage("");
+              }}>Back</button>
               <button className="button primary" disabled={mutationsDisabled || !profiles.some((profile) => profile.id === form.profileId)}>
                 {working ? "Saving…" : "Save preset"}
               </button>
