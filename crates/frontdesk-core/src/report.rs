@@ -203,9 +203,8 @@ fn render_from_template(
     set_signature_date(&tree, structure.signature_date, shift.date(), &mut edits)?;
 
     let mut note_content = String::new();
-    let heading = tree.child(structure.note_cell, "w:p").unwrap();
     let heading_properties = tree
-        .child(heading, "w:pPr")
+        .child(structure.note_heading, "w:pPr")
         .map(|p| &xml[tree.nodes[p].range.clone()])
         .unwrap_or("");
     for note in notes {
@@ -476,6 +475,7 @@ struct Structure {
     weather_values: Vec<usize>,
     activity_rows: Vec<usize>,
     note_cell: usize,
+    note_heading: usize,
     start_handover_cell: usize,
     end_handover_cell: usize,
     signature_paragraph: usize,
@@ -607,7 +607,7 @@ impl Structure {
                 )));
             }
         }
-        let mut note_cell = None;
+        let mut note_section = None;
         let note_cells = tables
             .iter()
             .skip(2)
@@ -616,15 +616,26 @@ impl Structure {
             .flat_map(|cell| tree.children(cell, "w:tbl"))
             .flat_map(|table| tree.children(table, "w:tr"))
             .flat_map(|row| tree.children(row, "w:tc"));
-        for index in note_cells {
-            if let Some(paragraph) = tree.child(index, "w:p")
-                && tree.text(paragraph)?.trim().starts_with("Note to ")
-                && note_cell.replace(index).is_some()
+        for cell in note_cells {
+            let Some(heading) = tree.child(cell, "w:p") else {
+                continue;
+            };
+            let text = tree.text(heading)?;
+            let Some(recipient) = text.trim().strip_prefix("Note to S/O ") else {
+                continue;
+            };
+            if recipient
+                .strip_suffix(':')
+                .is_none_or(|name| name.trim().is_empty())
             {
+                return Err(template_error("invalid handoff note heading"));
+            }
+            if note_section.replace((cell, heading)).is_some() {
                 return Err(template_error("multiple note sections"));
             }
         }
-        let note_cell = note_cell.ok_or_else(|| template_error("note section not found"))?;
+        let (note_cell, note_heading) =
+            note_section.ok_or_else(|| template_error("note section not found"))?;
         let row = tree.nodes[note_cell]
             .parent
             .ok_or_else(|| template_error("invalid note table"))?;
@@ -668,6 +679,7 @@ impl Structure {
             weather_values: weather_nodes[1..].to_vec(),
             activity_rows,
             note_cell,
+            note_heading,
             start_handover_cell: start_handover_cells[1],
             end_handover_cell: end_handover_cells[1],
             signature_paragraph: signature_paragraph
@@ -691,7 +703,6 @@ fn set_guard_details(
     }
     // Word can merge both names into one run. Replace each complete description
     // once while leaving the paragraph, run styling and surrounding spaces intact.
-    let heading = tree.child(structure.note_cell, "w:p").unwrap();
     for (target, label, value) in [
         (structure.on_duty_cell, "Security Guard:", &guards.on_duty),
         (structure.relieved_cell, "Relieved:", &guards.relieved),
@@ -707,7 +718,7 @@ fn set_guard_details(
             "",
             &guards.closing_description(),
         ),
-        (heading, "", &guards.handoff_heading()),
+        (structure.note_heading, "", &guards.handoff_heading()),
     ] {
         replace_guard_text(tree, target, label, value, edits)?;
     }
@@ -1234,9 +1245,7 @@ mod tests {
             defaults.closing_description()
         );
         assert_eq!(
-            tree.text(tree.child(s.note_cell, "w:p").unwrap())
-                .unwrap()
-                .trim(),
+            tree.text(s.note_heading).unwrap().trim(),
             defaults.handoff_heading()
         );
         let cells = tree.children(s.activity_rows[3], "w:tc");
@@ -1277,9 +1286,7 @@ mod tests {
         let original = document(TEMPLATE);
         let original_tree = XmlTree::parse(&original).unwrap();
         let original_structure = Structure::validate(&original_tree).unwrap();
-        let original_heading = original_tree
-            .child(original_structure.note_cell, "w:p")
-            .unwrap();
+        let original_heading = original_structure.note_heading;
         assert_eq!(
             &original[original_tree.nodes[original_heading].range.clone()],
             &xml[tree.nodes[paragraphs[0]].range.clone()]
@@ -1477,11 +1484,12 @@ mod tests {
         let tree = XmlTree::parse(&original).unwrap();
         let s = Structure::validate(&tree).unwrap();
         let mut cases = Vec::new();
-        let heading = tree.child(s.note_cell, "w:p").unwrap();
-        cases.push(Edit {
-            range: tree.nodes[heading].range.clone(),
-            replacement: String::new(),
-        });
+        for replacement in ["", "<w:p><w:r><w:t>Note to S/O :</w:t></w:r></w:p>"] {
+            cases.push(Edit {
+                range: tree.nodes[s.note_heading].range.clone(),
+                replacement: replacement.into(),
+            });
+        }
         cases.push(Edit {
             range: tree.nodes[s.signature_date].range.clone(),
             replacement: String::new(),
