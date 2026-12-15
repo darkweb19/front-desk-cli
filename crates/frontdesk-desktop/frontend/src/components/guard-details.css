@@ -326,3 +326,17 @@ dialog.guard-dialog[open] {
   .guard-names { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--guard-gap); }
   .guard-on-duty { grid-column: 1 / -1; }
 }
+
+.guard-form-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1rem;
+}
+.guard-form-title svg { color: var(--mint-dark); }
+.guard-form .guard-message { font-size: var(--guard-small); }
+.guard-intro .guard-message { margin-top: 8px; }
+
+@container (max-width: 430px) {
+  .guard-choice .button { width: 100%; }
+}
