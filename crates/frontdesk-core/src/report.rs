@@ -117,11 +117,7 @@ pub(crate) fn template_guard_details() -> Result<GuardDetails, ReportError> {
         .map_err(|error| template_error(format!("word/document.xml is not UTF-8: {error}")))?;
     let tree = XmlTree::parse(xml)?;
     let structure = Structure::validate(&tree)?;
-    Ok(GuardDetails {
-        on_duty: value_after_label(&tree, structure.on_duty_cell, "Security Guard:")?,
-        relieved: value_after_label(&tree, structure.relieved_cell, "Relieved:")?,
-        relieving: value_after_label(&tree, structure.relieving_cell, "Relieved by:")?,
-    })
+    structure.header_guards(&tree)
 }
 
 fn template_error(message: impl Into<String>) -> ReportError {
@@ -229,19 +225,22 @@ fn render_from_template(
     }
     let fixed_cells = tree.children(structure.activity_rows[FIXED_ACTIVITY_ROW], "w:tc");
     set_cell_text(&tree, fixed_cells[0], "07:15", false, &mut edits)?;
-    let relieved_update = guards.map_or_else(
-        || "Got updates from Mario and checked emails/shift reports.".to_owned(),
-        |guards| {
-            format!(
-                "Got updates from {} and checked emails/shift reports.",
-                guards.relieved
-            )
-        },
+    // The template's fixed rows can abbreviate the on-duty name. Use the
+    // full header names for all handoffs even before a shift has been saved.
+    let defaults;
+    let guards = match guards {
+        Some(guards) => guards,
+        None => {
+            defaults = structure.header_guards(&tree)?;
+            &defaults
+        }
+    };
+    let relieved_update = format!(
+        "Got updates from {} and checked emails/shift reports.",
+        guards.relieved
     );
     set_cell_text(&tree, fixed_cells[1], &relieved_update, false, &mut edits)?;
-    if let Some(guards) = guards {
-        set_guard_details(&tree, &structure, guards, &mut edits)?;
-    }
+    set_guard_details(&tree, &structure, guards, &mut edits)?;
     for (index, activity) in activities.iter().enumerate() {
         let cells = tree.children(structure.activity_rows[FIRST_ACTIVITY_ROW + index], "w:tc");
         set_cell_text(&tree, cells[0], &activity.toronto_time(), true, &mut edits)?;
@@ -507,6 +506,14 @@ fn value_after_label(tree: &XmlTree<'_>, cell: usize, label: &str) -> Result<Str
 }
 
 impl Structure {
+    fn header_guards(&self, tree: &XmlTree<'_>) -> Result<GuardDetails, ReportError> {
+        Ok(GuardDetails {
+            on_duty: value_after_label(tree, self.on_duty_cell, "Security Guard:")?,
+            relieved: value_after_label(tree, self.relieved_cell, "Relieved:")?,
+            relieving: value_after_label(tree, self.relieving_cell, "Relieved by:")?,
+        })
+    }
+
     fn validate(tree: &XmlTree<'_>) -> Result<Self, ReportError> {
         let body = tree
             .child(0, "w:body")
@@ -1205,9 +1212,32 @@ mod tests {
         }
         let fixed = tree.children(s.activity_rows[2], "w:tc");
         assert_eq!(tree.text(fixed[0]).unwrap(), "07:15");
+        let defaults = template_guard_details().unwrap();
+        assert_eq!(s.header_guards(&tree).unwrap(), defaults);
+        assert_eq!(
+            value_after_label(&tree, s.signature_paragraph, "Signature:").unwrap(),
+            defaults.on_duty
+        );
         assert_eq!(
             tree.text(fixed[1]).unwrap(),
-            "Got updates from Mario and checked emails/shift reports."
+            format!(
+                "Got updates from {} and checked emails/shift reports.",
+                defaults.relieved
+            )
+        );
+        assert_eq!(
+            tree.text(s.start_handover_cell).unwrap().trim(),
+            defaults.opening_description()
+        );
+        assert_eq!(
+            tree.text(s.end_handover_cell).unwrap().trim(),
+            defaults.closing_description()
+        );
+        assert_eq!(
+            tree.text(tree.child(s.note_cell, "w:p").unwrap())
+                .unwrap()
+                .trim(),
+            defaults.handoff_heading()
         );
         let cells = tree.children(s.activity_rows[3], "w:tc");
         assert_eq!(tree.text(cells[0]).unwrap(), "22:05");
@@ -1255,7 +1285,7 @@ mod tests {
             &xml[tree.nodes[paragraphs[0]].range.clone()]
         );
         // Restoring the weather and removing added notes must recover the
-        // original blocks, allowing for the intentional signature date edit.
+        // original blocks, allowing for the signature name and date edits.
         let mut restored = Vec::new();
         for (generated, source) in s
             .weather_values
@@ -1273,15 +1303,23 @@ mod tests {
         for paragraph in &paragraphs[1..] {
             replace(&mut restored, tree.nodes[*paragraph].range.clone(), "");
         }
-        let mut expected_date_edit = Vec::new();
+        let mut signature_edits = Vec::new();
+        replace_guard_text(
+            &original_tree,
+            original_structure.signature_paragraph,
+            "Signature:",
+            &defaults.on_duty,
+            &mut signature_edits,
+        )
+        .unwrap();
         set_signature_date(
             &original_tree,
             original_structure.signature_date,
             shift().date(),
-            &mut expected_date_edit,
+            &mut signature_edits,
         )
         .unwrap();
-        let expected_signature_xml = apply_edits(&original, expected_date_edit).unwrap();
+        let expected_signature_xml = apply_edits(&original, signature_edits).unwrap();
         let expected_tree = XmlTree::parse(&expected_signature_xml).unwrap();
         let expected_structure = Structure::validate(&expected_tree).unwrap();
         let restored = apply_edits(&xml, restored).unwrap();
