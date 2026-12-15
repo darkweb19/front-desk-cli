@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { CalendarDays, Folder, LogIn, LogOut, Plus, UserRound, UsersRound } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   api,
@@ -10,7 +10,7 @@ import {
   type Shift,
   type ShiftGuards,
 } from "../api";
-import { presetLabel } from "../guards/presets";
+import { groupGuardPresets, handoffLabel } from "../guards/presets";
 import { GuardDirectory } from "./GuardDirectory";
 import { PathField } from "./Fields";
 import { Modal } from "./Modal";
@@ -41,20 +41,22 @@ function NamesFields({
 }) {
   return (
     <div className="guard-names">
-      {includeOnDuty && <label className="field">
-        <span>On-duty guard</span>
+      {includeOnDuty && <label className="field guard-on-duty">
+        <span><UserRound size={16} aria-hidden="true" /> On-duty guard</span>
         <input value={value.onDuty} onChange={(event) => onChange({ ...value, onDuty: event.target.value })}
           required maxLength={80} disabled={disabled} autoComplete="off" />
       </label>}
       <label className="field">
-        <span>Relieved guard</span>
-        <input value={value.relieved} onChange={(event) => onChange({ ...value, relieved: event.target.value })}
+        <span><LogIn size={16} aria-hidden="true" /> Previous guard</span>
+        <input aria-describedby="guard-previous" value={value.relieved} onChange={(event) => onChange({ ...value, relieved: event.target.value })}
           required maxLength={80} disabled={disabled} autoComplete="off" />
+        <small id="guard-previous">Relieved at shift start</small>
       </label>
       <label className="field">
-        <span>Relieving guard</span>
-        <input value={value.relieving} onChange={(event) => onChange({ ...value, relieving: event.target.value })}
+        <span><LogOut size={16} aria-hidden="true" /> Next guard</span>
+        <input aria-describedby="guard-next" value={value.relieving} onChange={(event) => onChange({ ...value, relieving: event.target.value })}
           required maxLength={80} disabled={disabled} autoComplete="off" />
+        <small id="guard-next">Receives the handoff note</small>
       </label>
     </div>
   );
@@ -95,9 +97,9 @@ export function GuardDetailsDialog({
   onReloadPresets: () => void;
   onClose: () => void;
 }) {
-  const [details, setDetails] = useState<GuardDetails>(assignment?.details ?? emptyDetails);
-  const [presetId, setPresetId] = useState<number | null>(assignment?.presetId ?? null);
-  const [initialized, setInitialized] = useState(Boolean(assignment));
+  // A late assignment may seed an untouched review, never replace a chosen preset or edits.
+  const [draft, setDraft] = useState<Pick<ShiftGuards, "details" | "presetId"> | null>(null);
+  const { details, presetId } = draft ?? assignment ?? { details: emptyDetails, presetId: null };
   const [screen, setScreen] = useState<Screen>(initialScreen);
   const [form, setForm] = useState<PresetForm>(() => ({
     id: null,
@@ -117,14 +119,6 @@ export function GuardDetailsDialog({
   useEffect(() => {
     screenHeading.current?.focus();
   }, [screen]);
-
-  useEffect(() => {
-    if (assignment && !initialized) {
-      setDetails(assignment.details);
-      setPresetId(assignment.presetId);
-      setInitialized(true);
-    }
-  }, [assignment, initialized]);
 
   async function perform(action: () => Promise<void>) {
     if (pending.current) return;
@@ -159,13 +153,13 @@ export function GuardDetailsDialog({
 
   function selectPreset(value: string) {
     if (!value) {
-      setPresetId(null);
+      setDraft({ details, presetId: null });
+      setMessage("");
       return;
     }
     const chosen = presets.find((preset) => preset.id === Number(value));
     if (!chosen) return;
-    setPresetId(chosen.id);
-    setDetails({ ...chosen.details });
+    review(chosen);
   }
 
   function saveShift(event: FormEvent) {
@@ -190,9 +184,7 @@ export function GuardDetailsDialog({
       details: profile ? { ...emptyDetails, onDuty: profile.name } : { ...details },
       wordFolder: profile ? "" : effectiveFolder,
     });
-    setScreen("preset-form");
-    setError("");
-    setMessage("");
+    navigate("preset-form");
   }
 
   function editPreset(preset: GuardPreset) {
@@ -203,9 +195,7 @@ export function GuardDetailsDialog({
       details: { ...preset.details },
       wordFolder: preset.wordFolder,
     });
-    setScreen("preset-form");
-    setError("");
-    setMessage("");
+    navigate("preset-form");
   }
 
   function savePreset(event: FormEvent) {
@@ -219,10 +209,13 @@ export function GuardDetailsDialog({
     void perform(async () => {
       const saved = await api.saveProfileGuardPreset(form.id, profileId, form.name, form.details, form.wordFolder);
       onPresetSaved(saved);
-      setScreen("presets");
-      setMessage(form.id === null
-        ? "Preset saved. Choose it to review the handoff for this shift."
-        : "Preset saved. Existing shifts keep their saved details and folder.");
+      if (form.id === null) {
+        review(saved);
+        setMessage("Preset saved. Review the names before saving this shift.");
+      } else {
+        navigate("presets");
+        setMessage("Preset updated. Saved shifts keep their details and folder.");
+      }
     });
   }
 
@@ -247,7 +240,7 @@ export function GuardDetailsDialog({
     if (presetsUnavailable) return;
     void perform(async () => {
       await api.deleteGuardPreset(id);
-      if (presetId === id) setPresetId(null);
+      if (presetId === id) setDraft({ details, presetId: null });
       onPresetDeleted(id);
       setMessage("Preset removed. Saved shifts keep their details and folder.");
     });
@@ -260,10 +253,7 @@ export function GuardDetailsDialog({
   }
 
   function review(preset: GuardPreset) {
-    // A review started while the shift is loading takes precedence over late results.
-    setInitialized(true);
-    setPresetId(preset.id);
-    setDetails({ ...preset.details });
+    setDraft({ details: preset.details, presetId: preset.id });
     navigate("shift");
   }
 
@@ -273,9 +263,10 @@ export function GuardDetailsDialog({
         {screen === "shift" ? (
           <form className="guard-form" onSubmit={saveShift}>
             <div className="guard-intro">
-              <h3 ref={screenHeading} tabIndex={-1}>Shift details</h3>
-              <p>For <strong>{shiftName(shift)}</strong></p>
-              <p>Choose a saved preset or enter names for this shift. Changes here do not alter a preset.</p>
+              <h3 ref={screenHeading} tabIndex={-1} className="guard-shift">
+                <CalendarDays size={17} aria-hidden="true" />{shiftName(shift)}
+              </h3>
+              <p>Review the names for this report. Edits apply only to this shift.</p>
             </div>
             {loading ? <p role="status">Loading guard details…</p> : loadError || !assignment ? (
               <div className="guard-notice" role="alert">
@@ -284,27 +275,40 @@ export function GuardDetailsDialog({
               </div>
             ) : (
               <>
-                {!assignment.saved && <p className="guard-note">Showing the existing report template names. Save to set them for this shift.</p>}
-                <label className="field">
-                  <span>Saved preset</span>
-                  <select value={presetId ?? ""} onChange={(event) => selectPreset(event.target.value)} disabled={working || presetsLoading || Boolean(presetsError)}>
-                    <option value="">No preset</option>
-                    {presetId !== null && !selected && <option value={presetId}>Selected preset</option>}
-                    {presets.map((preset) => <option key={preset.id} value={preset.id}>{presetLabel(preset)}</option>)}
-                  </select>
-                </label>
+                {message && <p className="guard-message" role="status">{message}</p>}
+                <div className="guard-choice">
+                  <label className="field">
+                    <span>Saved preset</span>
+                    <select value={presetId ?? ""} onChange={(event) => selectPreset(event.target.value)}
+                      disabled={mutationsDisabled}>
+                      <option value="">No preset</option>
+                      {presetId !== null && !selected && <option value={presetId}>Selected preset</option>}
+                      {groupGuardPresets(profiles, presets).map(({ profile, presets: forGuard }) =>
+                        forGuard.length > 0 && <optgroup key={profile.id} label={profile.name}>
+                          {forGuard.map((preset) => (
+                            <option key={preset.id} value={preset.id}>
+                              {profile.name} · {preset.name || handoffLabel(preset)}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                    </select>
+                  </label>
+                  <button type="button" className="button" disabled={mutationsDisabled} onClick={() => navigate("presets")}>
+                    <UsersRound size={16} aria-hidden="true" /> Manage presets
+                  </button>
+                </div>
                 {listStatus}
-                <NamesFields value={details} onChange={setDetails} disabled={working} />
-                {effectiveFolder && <p className="guard-folder"><span>Personal Word folder</span><code>{effectiveFolder}</code></p>}
+                {!assignment.saved && !draft && <p className="guard-note">These names come from the report template. Check them before saving.</p>}
+                <NamesFields value={details} onChange={(details) => setDraft({ details, presetId })} disabled={working} />
+                {effectiveFolder && <p className="guard-folder">
+                  <span><Folder size={16} aria-hidden="true" /> Personal Word folder</span><code>{effectiveFolder}</code>
+                </p>}
                 <button type="button" className="text-button guard-manage" disabled={mutationsDisabled} onClick={() => createPreset()}>
                   <Plus size={16} aria-hidden="true" /> Save current details as preset
                 </button>
-                <button type="button" className="text-button guard-manage" disabled={mutationsDisabled} onClick={() => navigate("presets")}>
-                  Manage presets
-                </button>
               </>
             )}
-            {message && <p className="guard-message" role="status">{message}</p>}
             {error && <p className="form-error" role="alert">{error}</p>}
             <div className="modal-actions">
               <button type="button" className="button" onClick={onClose} disabled={working}>Cancel</button>

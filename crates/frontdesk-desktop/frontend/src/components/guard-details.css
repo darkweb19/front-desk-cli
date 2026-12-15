@@ -293,3 +293,36 @@ dialog.guard-dialog[open] {
     }
   }
 }
+
+.guard-dialog h3.guard-shift { color: var(--ink); font-size: 1rem; }
+.guard-dialog .guard-intro h3:focus { outline: none; }
+.guard-dialog .field small,
+.guard-dialog .field-description {
+  font-size: var(--guard-small);
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.guard-choice {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.guard-choice > .field { flex: 1 1 200px; }
+.guard-dialog .field > input,
+.guard-dialog .field > select { font-size: var(--guard-body); }
+.guard-names .field > span,
+.guard-folder > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.guard-names .field svg,
+.guard-folder svg { color: var(--mint-dark); }
+
+@container (min-width: 440px) {
+  .guard-names { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--guard-gap); }
+  .guard-on-duty { grid-column: 1 / -1; }
+}
