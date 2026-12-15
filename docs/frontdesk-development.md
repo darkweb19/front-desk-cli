@@ -73,13 +73,18 @@ A successful import of a nonempty directory snapshot is recorded against its can
 
 ## Set guard profiles for a shift
 
-Use sample names in an isolated data directory. Check the difference between saving a reusable handoff and applying it to the displayed shift.
+Use sample names and a temporary, absolute `FRONTDESK_DATA_DIR`. A profile owns reusable presets. Each saved shift keeps its own copy of the three names and export folder. `ReportSnapshot` resolves those values once. The desktop and CLI both call `preview_text`, and the document renderer shares the opening, closing and handoff wording with the text preview. Fixed duty rows leave room for all 24 logged activities.
 
-1. In **Guard profiles**, create a profile and save two presets with different handoffs. Create another profile without presets. Verify that the sidebar still offers **Add preset** for the empty profile.
-2. Search for part of a guard’s name and a preset name in either order. Only handoffs matching both terms should remain. Try a missing name, choose **Clear search**, then press **Escape**. Focus should return to **Guard profiles**.
-3. Select a preset and cancel the review. The header should stay unchanged. Select it again and choose **Save for this shift**. Verify the date, shift code, on-duty guard and **Preset applied** status.
-4. Open **Reports → Guard details → Manage presets**. Find the selected handoff, edit a name and save the preset. Close the dialog. The header should show **Saved preset snapshot** and the sidebar should show **Saved snapshot**. Verify that the previously saved shift retained its original names and Word folder.
-5. In **Manage presets**, start removing a preset and choose **Keep preset**. Check that the row remains and keyboard focus returns to its remove button. Repeat the check in a short window with enlarged text.
+1. In **Guard profiles**, create a profile, save a preset and cancel the shift review. The preset should remain available and the header should be unchanged. Create another profile without a preset and verify **Add preset** is available beside its name.
+2. Search by parts of the profile and preset names in either order. Try a missing name, choose **Clear search**, then press **Escape**. Focus should return to **Guard profiles**.
+3. Choose a preset and select **Save for this shift**. Check the date, shift code, on-duty name and **Preset applied** status. Confirm **Handover** names the next guard. Add a note and check the recipient in **Read text**, Word and PDF.
+4. Open **On duty** in the header, change the next guard and save. Check that the previous preview is replaced before exporting. The note text should remain unchanged and its heading should identify the new recipient.
+5. In **Manage presets**, edit the reusable handoff. Verify **Saved snapshot** in the directory and confirm the earlier shift still has its saved names and folder. Apply the revised preset to another shift and switch back to check isolation.
+6. Start removing a preset and choose **Keep preset**. Focus should return to the remove button. Repeat in dark mode and in a short window at a larger text size.
+
+The directory and shift review share the native dialog and theme tokens in `guard-details.css`. Controls use a 44 px minimum height. At a dialog width of 440 px the previous and next guard fields sit side by side. On smaller screens they stack. Keep the search field and shift actions reachable when testing long names and folders.
+
+Run `cargo test --locked -p frontdesk-core --test guard_reports` to verify the exported documents after a preset change and database reopen.
 
 ## Generate and publish a report
 
