@@ -1451,6 +1451,57 @@ mod tests {
     }
 
     #[test]
+    fn merged_handover_runs_and_escaped_names_preserve_all_activities_and_notes() {
+        // Word may save either description as one text run spanning both names.
+        let original = document(TEMPLATE);
+        let tree = XmlTree::parse(&original).unwrap();
+        let structure = Structure::validate(&tree).unwrap();
+        let mut edits = Vec::new();
+        for cell in [structure.start_handover_cell, structure.end_handover_cell] {
+            set_cell_text(&tree, cell, &tree.text(cell).unwrap(), false, &mut edits).unwrap();
+        }
+        let template = template_with_document(&apply_edits(&original, edits).unwrap());
+        let guards = GuardDetails {
+            on_duty: "Example A & B".into(),
+            relieved: "Example <C>".into(),
+            relieving: "D. Éxample".into(),
+        };
+        let activities: Vec<_> = (0..MAX_ACTIVITIES)
+            .map(|id| activity(id as i64, &format!("S/G example entry {id}")))
+            .collect();
+        let notes = [note(
+            1,
+            "Note to S/O Example: keep this text & punctuation.",
+        )];
+        let output =
+            render_from_template(&template, shift(), &activities, &notes, "", Some(&guards))
+                .unwrap();
+
+        let xml = document(&output);
+        let tree = XmlTree::parse(&xml).unwrap();
+        let s = Structure::validate(&tree).unwrap();
+        assert_eq!(s.header_guards(&tree).unwrap(), guards);
+        assert_eq!(
+            tree.text(s.start_handover_cell).unwrap().trim(),
+            guards.opening_description()
+        );
+        assert_eq!(
+            tree.text(s.end_handover_cell).unwrap().trim(),
+            guards.closing_description()
+        );
+        assert_eq!(
+            tree.text(s.note_heading).unwrap().trim(),
+            guards.handoff_heading()
+        );
+        let paragraphs = tree.children(s.note_cell, "w:p");
+        assert_eq!(tree.text(paragraphs[1]).unwrap(), notes[0].message);
+        for (index, activity) in activities.iter().enumerate() {
+            let cells = tree.children(s.activity_rows[FIRST_ACTIVITY_ROW + index], "w:tc");
+            assert_eq!(tree.text(cells[1]).unwrap(), activity.message);
+        }
+    }
+
+    #[test]
     fn capacity_weather_fallback_and_invalid_inputs_do_not_touch_writer() {
         let activities: Vec<_> = (0..24).map(|i| activity(i, &format!("Item {i}"))).collect();
         let mut output = Cursor::new(Vec::new());
