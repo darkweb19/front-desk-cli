@@ -8,7 +8,7 @@ use thiserror::Error;
 use crate::file_install::install_new_file;
 use crate::pdf::{PdfError, render_word_pdf};
 use crate::publisher::ReportName;
-use crate::report::{ReportError, render_docx, render_docx_with_guards};
+use crate::report::{ReportError, render_docx_with_guards};
 use crate::weather;
 use crate::{Activity, Error, Note, Shift, ShiftGuards, ShiftLog};
 
@@ -144,21 +144,14 @@ impl ReportSnapshot {
     }
 
     fn render_word(&self, writer: impl Write + Seek) -> Result<(), ReportError> {
-        if self.guards.saved {
-            return render_docx_with_guards(
-                self.shift,
-                &self.activities,
-                &self.notes,
-                &self.weather,
-                &self.guards.details,
-                writer,
-            );
-        }
-        render_docx(
+        // The snapshot already resolved either a shift assignment or template defaults.
+        // Use those same names for every export, including the PDF conversion input.
+        render_docx_with_guards(
             self.shift,
             &self.activities,
             &self.notes,
             &self.weather,
+            &self.guards.details,
             writer,
         )
     }
