@@ -187,13 +187,28 @@ dialog::backdrop { background: rgb(13 22 29 / 50%); }
 }
 
 .shift-guard-status {
+  min-width: 0;
+  padding-inline-start: clamp(2px, 1vw, 16px);
+  border-inline-start: 1px solid var(--line);
+}
+
+.shift-guard-action {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 0;
-  padding-inline-start: clamp(10px, 2vw, 24px);
-  border-inline-start: 1px solid var(--line);
+  min-height: 44px;
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink);
+  text-align: start;
 }
+
+.shift-guard-action > svg { flex: none; color: var(--muted); }
+.shift-guard-action:hover:not(:disabled) { background: var(--surface-soft); }
+.shift-guard-action:active:not(:disabled) { background: var(--mint-soft); }
 
 .shift-guard-icon {
   display: grid;
@@ -250,8 +265,5 @@ dialog::backdrop { background: rgb(13 22 29 / 50%); }
     border: 0;
   }
 
-  .shift-guard-copy strong {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
+  .shift-guard-action { padding-inline: 0 4px; }
 }

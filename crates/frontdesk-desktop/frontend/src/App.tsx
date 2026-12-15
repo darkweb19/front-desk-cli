@@ -719,6 +719,8 @@ export default function App() {
               assignment={guards.assignment}
               presets={guardProfiles.presets}
               loading={guards.loading || !view}
+              disabled={!ready || busy}
+              onEdit={() => openGuardEditor({ screen: "shift" })}
               unavailable={Boolean(guards.error) || (!ready && Boolean(error))}
             />
           </div>
