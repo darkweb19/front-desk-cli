@@ -1,7 +1,7 @@
 import type { GuardPreset, GuardProfile, ShiftGuards } from "../api";
 
 export function handoffLabel(preset: GuardPreset) {
-  return `Relieved ${preset.details.relieved} · Relieving ${preset.details.relieving}`;
+  return `From ${preset.details.relieved} · To ${preset.details.relieving}`;
 }
 
 export function presetLabel(preset: GuardPreset) {
@@ -14,6 +14,17 @@ export function matchesPreset(assignment: ShiftGuards | null, preset: GuardPrese
     && assignment.details.relieved === preset.details.relieved
     && assignment.details.relieving === preset.details.relieving
     && assignment.wordFolder === preset.wordFolder;
+}
+
+export function profileInitials(name: string) {
+  const parts = name.trim().split(/\s+/);
+  const initials = parts.length > 1 ? [parts[0], parts[parts.length - 1]] : parts;
+  return initials.map((part) => Array.from(part)[0]).join("").toLocaleUpperCase();
+}
+
+export function presetStatus(assignment: ShiftGuards | null, preset: GuardPreset) {
+  if (!assignment?.saved || assignment.presetId !== preset.id) return null;
+  return matchesPreset(assignment, preset) ? "Applied" : "Saved snapshot";
 }
 
 export function groupGuardPresets(profiles: GuardProfile[], presets: GuardPreset[]) {

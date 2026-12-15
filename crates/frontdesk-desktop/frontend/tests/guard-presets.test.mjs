@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filterGuardPresets, matchesPreset } from "../src/guards/presets.ts";
+import { filterGuardPresets, matchesPreset, presetLabel, presetStatus, profileInitials } from "../src/guards/presets.ts";
 
 const profiles = [{ id: 1, name: "West" }, { id: 2, name: "East" }];
 const morning = {
@@ -46,4 +46,24 @@ test("an applied preset must still match the shift's saved names and folder", ()
   assert.equal(matchesPreset(saved, { ...morning, wordFolder: "/reports" }), false);
   assert.equal(matchesPreset(saved, { ...morning, details: evening.details }), false);
   assert.equal(matchesPreset({ ...saved, presetId: null }, morning), false);
+});
+
+test("profile initials use the first and last names and keep whole Unicode characters", () => {
+  assert.equal(profileInitials("  north  by west "), "NW");
+  assert.equal(profileInitials("south"), "S");
+  assert.equal(profileInitials("𠮷 山"), "𠮷山");
+});
+
+test("preset labels distinguish the previous guard from the next guard", () => {
+  assert.equal(presetLabel(morning), "West · Morning · From North · To South");
+  assert.equal(presetLabel({ ...morning, name: "" }), "West · From North · To South");
+});
+
+test("preset status always describes the saved shift, including changed folders", () => {
+  const saved = { saved: true, presetId: morning.id, details: morning.details, wordFolder: "" };
+  assert.equal(presetStatus(saved, morning), "Applied");
+  assert.equal(presetStatus({ ...saved, wordFolder: "/exports" }, morning), "Saved snapshot");
+  assert.equal(presetStatus(saved, evening), null);
+  assert.equal(presetStatus({ ...saved, saved: false }, morning), null);
+  assert.equal(presetStatus(null, morning), null);
 });
