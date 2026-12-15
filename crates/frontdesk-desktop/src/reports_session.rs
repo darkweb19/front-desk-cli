@@ -302,33 +302,7 @@ fn validate_activity_count(snapshot: &ReportSnapshot) -> Result<(), String> {
 }
 
 fn render_preview(snapshot: &ReportSnapshot, can_generate: bool) -> String {
-    let mut text = format!(
-        "Shift: {}\nOn duty: {}\nRelieved: {}\nRelieved by: {}\nWeather: {}\nActivities:\n",
-        snapshot.shift,
-        snapshot.guards.details.on_duty,
-        snapshot.guards.details.relieved,
-        snapshot.guards.details.relieving,
-        snapshot.weather
-    );
-    if snapshot.activities.is_empty() {
-        text.push_str("  (none)\n");
-    } else {
-        for activity in &snapshot.activities {
-            text.push_str(&format!(
-                "  {}  {}\n",
-                activity.label_for_shift(snapshot.shift),
-                activity.message
-            ));
-        }
-    }
-    text.push_str("Handover notes:\n");
-    if snapshot.notes.is_empty() {
-        text.push_str("  (none)\n");
-    } else {
-        for note in &snapshot.notes {
-            text.push_str(&format!("  {}\n", note.message));
-        }
-    }
+    let mut text = snapshot.preview_text();
     if !can_generate {
         text.push_str(&format!(
             "\nValidation: this report has {} activities. The maximum is {MAX_ACTIVITIES}. Remove activities before generating the report.\n",

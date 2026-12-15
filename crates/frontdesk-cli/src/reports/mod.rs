@@ -41,33 +41,7 @@ fn preview(output: &mut dyn Write) -> Result {
     let shift = log.active_shift()?;
     let snapshot = ReportSnapshot::load(&mut log, shift)?;
 
-    writeln!(output, "Shift: {}", snapshot.shift)?;
-    writeln!(output, "On duty: {}", snapshot.guards.details.on_duty)?;
-    writeln!(output, "Relieved: {}", snapshot.guards.details.relieved)?;
-    writeln!(output, "Relieved by: {}", snapshot.guards.details.relieving)?;
-    writeln!(output, "Activities:")?;
-    if snapshot.activities.is_empty() {
-        writeln!(output, "  (none)")?;
-    } else {
-        for activity in &snapshot.activities {
-            writeln!(
-                output,
-                "  {}  {}",
-                activity.label_for_shift(snapshot.shift),
-                activity.message
-            )?;
-        }
-    }
-
-    writeln!(output, "Handover notes:")?;
-    if snapshot.notes.is_empty() {
-        writeln!(output, "  (none)")?;
-    } else {
-        for note in &snapshot.notes {
-            writeln!(output, "  {}", note.message)?;
-        }
-    }
-    writeln!(output, "Weather: {}", snapshot.weather)?;
+    write!(output, "{}", snapshot.preview_text())?;
     Ok(())
 }
 

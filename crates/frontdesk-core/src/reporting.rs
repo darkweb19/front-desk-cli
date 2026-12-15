@@ -109,6 +109,41 @@ impl ReportSnapshot {
             && self.guards.details == guards.details)
     }
 
+    /// Show the same guard handoff as the document without adding fixed rows to the log.
+    pub fn preview_text(&self) -> String {
+        let guards = &self.guards.details;
+        let mut text = format!(
+            "Shift: {}\nOn duty: {}\nRelieved: {}\nRelieved by: {}\nWeather: {}\n\n{}\nActivities:\n",
+            self.shift,
+            guards.on_duty,
+            guards.relieved,
+            guards.relieving,
+            self.weather,
+            guards.opening_description(),
+        );
+        if self.activities.is_empty() {
+            text.push_str("  (none)\n");
+        }
+        for activity in &self.activities {
+            text.push_str(&format!(
+                "  {}  {}\n",
+                activity.label_for_shift(self.shift),
+                activity.message
+            ));
+        }
+        text.push_str(&guards.closing_description());
+        text.push_str("\n\n");
+        text.push_str(&guards.handoff_heading());
+        text.push('\n');
+        if self.notes.is_empty() {
+            text.push_str("  (none)\n");
+        }
+        for note in &self.notes {
+            text.push_str(&format!("  {}\n", note.message));
+        }
+        text
+    }
+
     pub fn export_word(&self, directory: &Path) -> Result<PathBuf, ExportError> {
         let name = self.report_name()?;
         let destination = directory.join(name.word_basename());
