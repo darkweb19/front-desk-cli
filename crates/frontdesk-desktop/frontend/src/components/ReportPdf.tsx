@@ -151,7 +151,7 @@ export default function ReportPdf({
   const [renderedPages, setRenderedPages] = useState<Set<number>>(() => new Set());
   const stage = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
-  const pageRatios = useRef(new Map<number, number>());
+  const scrollingToPage = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -162,7 +162,6 @@ export default function ReportPdf({
       setPage(1);
       setNearPages(new Set([1]));
       setRenderedPages(new Set());
-      pageRatios.current.clear();
 
       let bytes: ArrayBuffer;
       try {
@@ -226,21 +225,33 @@ export default function ReportPdf({
       },
       { root, rootMargin: "180px 0px", threshold: 0 },
     );
-    const positionObserver = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          const pageNumber = Number((entry.target as HTMLElement).dataset.pageNumber);
-          if (Number.isInteger(pageNumber)) {
-            pageRatios.current.set(pageNumber, entry.intersectionRatio);
-          }
-        }
-        const mostVisible = [...pageRatios.current.entries()]
-          .filter(([, ratio]) => ratio > 0)
-          .sort((left, right) => right[1] - left[1])[0]?.[0];
-        if (mostVisible) setPage(mostVisible);
-      },
-      { root, threshold: [0, 0.25, 0.5, 0.75, 1] },
-    );
+    // Measure on every scroll: intersection thresholds alone leave the counter
+    // behind when a page is much taller than the stage.
+    const showMostVisiblePage = () => {
+      if (scrollingToPage.current) return;
+      const view = root.getBoundingClientRect();
+      const heights = Array.from(pages, (element) => {
+        const box = element.getBoundingClientRect();
+        return Math.max(0, Math.min(box.bottom, view.bottom) - Math.max(box.top, view.top));
+      });
+      const most = Math.max(...heights);
+      if (most <= 0) return;
+      // A tie keeps the current page, such as when two whole pages fit the stage.
+      setPage((current) => (heights[current - 1] >= most - 1 ? current : heights.indexOf(most) + 1));
+    };
+    const positionObserver = new IntersectionObserver(showMostVisiblePage, { root, threshold: 0 });
+
+    let arrival: number | undefined;
+    const onScroll = () => {
+      window.clearTimeout(arrival);
+      if (!scrollingToPage.current) showMostVisiblePage();
+      // WebKit may lack scrollend, so a short pause marks the arrival.
+      else arrival = window.setTimeout(() => { scrollingToPage.current = false; }, 200);
+    };
+    const onUserInput = () => { scrollingToPage.current = false; };
+    const userInputs = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    root.addEventListener("scroll", onScroll, { passive: true });
+    for (const type of userInputs) root.addEventListener(type, onUserInput, { passive: true });
 
     for (const element of pages) {
       renderObserver.observe(element);
@@ -249,6 +260,10 @@ export default function ReportPdf({
     return () => {
       renderObserver.disconnect();
       positionObserver.disconnect();
+      window.clearTimeout(arrival);
+      scrollingToPage.current = false;
+      root.removeEventListener("scroll", onScroll);
+      for (const type of userInputs) root.removeEventListener(type, onUserInput);
     };
   }, [pdf]);
 
@@ -267,12 +282,17 @@ export default function ReportPdf({
       `[data-page-number="${pageNumber}"]`,
     );
     if (!viewport || !pageElement) return;
-    viewport.scrollTo({ top: Math.max(0, pageElement.offsetTop - 12), behavior });
+    const top = Math.max(0, pageElement.offsetTop - 12);
+    const reachable = Math.min(top, viewport.scrollHeight - viewport.clientHeight);
+    // Hold the requested number until the scroll arrives, so that another
+    // Previous or Next counts from it and not from a page passed on the way.
+    scrollingToPage.current = Math.abs(viewport.scrollTop - reachable) >= 1;
+    setPage(pageNumber);
+    viewport.scrollTo({ top, behavior });
   }
 
   function goToPage(next: number) {
     if (!pdf || next < 1 || next > pdf.numPages) return;
-    setPage(next);
     const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches
       ? "auto"
       : "smooth";
