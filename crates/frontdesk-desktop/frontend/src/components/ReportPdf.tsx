@@ -151,7 +151,8 @@ export default function ReportPdf({
   const [renderedPages, setRenderedPages] = useState<Set<number>>(() => new Set());
   const stage = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
-  const scrollingToPage = useRef(false);
+  const scrollingToPage = useRef<number | null>(null);
+  const arrival = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     let cancelled = false;
@@ -207,8 +208,9 @@ export default function ReportPdf({
 
   useEffect(() => {
     const root = stage.current;
-    const pages = paper.current?.querySelectorAll<HTMLElement>(".pdf-page");
-    if (!pdf || !root || !pages?.length) return;
+    const sheet = paper.current;
+    const pages = sheet?.querySelectorAll<HTMLElement>(".pdf-page");
+    if (!pdf || !root || !sheet || !pages?.length) return;
 
     const renderObserver = new IntersectionObserver(
       (entries) => {
@@ -228,7 +230,7 @@ export default function ReportPdf({
     // Measure on every scroll: intersection thresholds alone leave the counter
     // behind when a page is much taller than the stage.
     const showMostVisiblePage = () => {
-      if (scrollingToPage.current) return;
+      if (scrollingToPage.current !== null) return;
       const view = root.getBoundingClientRect();
       const heights = Array.from(pages, (element) => {
         const box = element.getBoundingClientRect();
@@ -239,29 +241,36 @@ export default function ReportPdf({
       // A tie keeps the current page, such as when two whole pages fit the stage.
       setPage((current) => (heights[current - 1] >= most - 1 ? current : heights.indexOf(most) + 1));
     };
-    const positionObserver = new IntersectionObserver(showMostVisiblePage, { root, threshold: 0 });
+    // A window resize or a fit change can move pages without a scroll.
+    const layoutObserver = new ResizeObserver(showMostVisiblePage);
+    layoutObserver.observe(root);
+    layoutObserver.observe(sheet);
 
-    let arrival: number | undefined;
-    const onScroll = () => {
-      window.clearTimeout(arrival);
-      if (!scrollingToPage.current) showMostVisiblePage();
-      // WebKit may lack scrollend, so a short pause marks the arrival.
-      else arrival = window.setTimeout(() => { scrollingToPage.current = false; }, 200);
+    const arrive = () => {
+      const requested = scrollingToPage.current;
+      scrollingToPage.current = null;
+      if (requested === null) return;
+      // A resize on the way moves the pages, and then the view decides the number.
+      const top = pageScrollTop(requested);
+      if (top !== null && Math.abs(root.scrollTop - top) >= 2) showMostVisiblePage();
     };
-    const onUserInput = () => { scrollingToPage.current = false; };
+    const onScroll = () => {
+      window.clearTimeout(arrival.current);
+      if (scrollingToPage.current === null) showMostVisiblePage();
+      // WebKit may lack scrollend, so a short pause marks the arrival.
+      else arrival.current = window.setTimeout(arrive, 200);
+    };
+    const onUserInput = () => { scrollingToPage.current = null; };
     const userInputs = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
     root.addEventListener("scroll", onScroll, { passive: true });
     for (const type of userInputs) root.addEventListener(type, onUserInput, { passive: true });
 
-    for (const element of pages) {
-      renderObserver.observe(element);
-      positionObserver.observe(element);
-    }
+    for (const element of pages) renderObserver.observe(element);
     return () => {
       renderObserver.disconnect();
-      positionObserver.disconnect();
-      window.clearTimeout(arrival);
-      scrollingToPage.current = false;
+      layoutObserver.disconnect();
+      window.clearTimeout(arrival.current);
+      scrollingToPage.current = null;
       root.removeEventListener("scroll", onScroll);
       for (const type of userInputs) root.removeEventListener(type, onUserInput);
     };
@@ -276,17 +285,25 @@ export default function ReportPdf({
     });
   }, []);
 
-  function scrollToPage(pageNumber: number, behavior: ScrollBehavior) {
+  function pageScrollTop(pageNumber: number) {
     const viewport = stage.current;
     const pageElement = paper.current?.querySelector<HTMLElement>(
       `[data-page-number="${pageNumber}"]`,
     );
-    if (!viewport || !pageElement) return;
+    if (!viewport || !pageElement) return null;
     const top = Math.max(0, pageElement.offsetTop - 12);
-    const reachable = Math.min(top, viewport.scrollHeight - viewport.clientHeight);
+    return Math.min(top, viewport.scrollHeight - viewport.clientHeight);
+  }
+
+  function scrollToPage(pageNumber: number, behavior: ScrollBehavior) {
+    const viewport = stage.current;
+    const top = pageScrollTop(pageNumber);
+    if (!viewport || top === null) return;
+    // A pause timer left by the last scroll must not end the hold on this one.
+    window.clearTimeout(arrival.current);
     // Hold the requested number until the scroll arrives, so that another
     // Previous or Next counts from it and not from a page passed on the way.
-    scrollingToPage.current = Math.abs(viewport.scrollTop - reachable) >= 1;
+    scrollingToPage.current = Math.abs(viewport.scrollTop - top) >= 1 ? pageNumber : null;
     setPage(pageNumber);
     viewport.scrollTo({ top, behavior });
   }
