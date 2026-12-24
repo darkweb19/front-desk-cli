@@ -33,7 +33,6 @@ const CLOSING_PARAGRAPH: &str = concat!(
 /// Blank activity rows in the template's table. A report with more activities
 /// gets a copy of the last one for each of the others.
 pub(crate) const TEMPLATE_ACTIVITY_ROWS: usize = 24;
-pub const MAX_ACTIVITIES: usize = TEMPLATE_ACTIVITY_ROWS;
 const FIRST_ACTIVITY_ROW: usize = 3;
 const START_HANDOVER_ROW: usize = 1;
 const FIXED_ACTIVITY_ROW: usize = 2;
