@@ -3,12 +3,16 @@
 //! The report is assembled and checked in memory before any bytes are written to
 //! the supplied writer. The caller is responsible for installing it atomically.
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::io::{Cursor, Read, Seek, Write};
 use std::ops::Range;
 
 use chrono::NaiveDate;
-use quick_xml::{Reader, escape, events::Event};
+use quick_xml::{
+    Reader, escape,
+    events::{BytesStart, Event},
+};
 use thiserror::Error;
 use zip::{ZipArchive, ZipWriter};
 
@@ -19,7 +23,8 @@ mod table;
 
 const TEMPLATE: &[u8] = include_bytes!("../../../legacy/tm/internal/template/Templates.docx");
 const DOCUMENT: &str = "word/document.xml";
-/// Blank activity rows in the template's table.
+/// Blank activity rows in the template's table. A report with more activities
+/// gets a copy of the last one for each of the others.
 pub(crate) const TEMPLATE_ACTIVITY_ROWS: usize = 24;
 pub const MAX_ACTIVITIES: usize = TEMPLATE_ACTIVITY_ROWS;
 const FIRST_ACTIVITY_ROW: usize = 3;
@@ -51,8 +56,6 @@ impl GuardDetails {
 
 #[derive(Debug, Error)]
 pub enum ReportError {
-    #[error("too many activities: maximum is {TEMPLATE_ACTIVITY_ROWS}, got {0}")]
-    TooManyActivities(usize),
     #[error("handover note cannot be empty")]
     EmptyNote,
     #[error("{0} contains a character that cannot be written to a Word document")]
@@ -68,7 +71,8 @@ pub enum ReportError {
 /// Render the selected shift into the tracked Word template.
 ///
 /// Activities and notes appear in their supplied order; activity times are
-/// shown on the Toronto clock. A blank weather value uses the legacy fallback.
+/// shown on the Toronto clock. The activity table grows past the template's
+/// blank rows as needed. A blank weather value uses the legacy fallback.
 /// Validate and atomically install the output separately from this function.
 pub fn render_docx(
     shift: Shift,
@@ -137,9 +141,6 @@ fn render_from_template(
     weather: &str,
     guards: Option<&GuardDetails>,
 ) -> Result<Vec<u8>, ReportError> {
-    if activities.len() > TEMPLATE_ACTIVITY_ROWS {
-        return Err(ReportError::TooManyActivities(activities.len()));
-    }
     for activity in activities {
         if !valid_xml_text(&activity.message) {
             return Err(ReportError::InvalidText("activity"));
@@ -182,8 +183,11 @@ fn render_from_template(
     let document = document.ok_or_else(|| template_error("word/document.xml is missing"))?;
     let xml = std::str::from_utf8(&document)
         .map_err(|e| template_error(format!("word/document.xml is not UTF-8: {e}")))?;
+    let rows = activities.len().max(TEMPLATE_ACTIVITY_ROWS);
+    let xml = fit_activity_rows(xml, rows)?;
+    let xml = xml.as_ref();
     let tree = XmlTree::parse(xml)?;
-    let structure = Structure::validate(&tree, TEMPLATE_ACTIVITY_ROWS)?;
+    let structure = Structure::validate(&tree, rows)?;
     let mut edits = Vec::new();
 
     set_cell_text(
@@ -257,7 +261,7 @@ fn render_from_template(
     let modified = apply_edits(xml, edits)?;
     // Reparse and recheck the contract after the edits before creating the ZIP.
     let modified_tree = XmlTree::parse(&modified)?;
-    Structure::validate(&modified_tree, TEMPLATE_ACTIVITY_ROWS)?;
+    Structure::validate(&modified_tree, rows)?;
 
     let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
     writer.set_raw_comment(archive.comment().into());
@@ -272,11 +276,70 @@ fn render_from_template(
         }
     }
     let bytes = writer.finish()?.into_inner();
-    validate_output(&bytes)?;
+    validate_output(&bytes, rows)?;
     Ok(bytes)
 }
 
-fn validate_output(bytes: &[u8]) -> Result<(), ReportError> {
+/// Check the template, then give its activity table `rows` activity rows.
+///
+/// Each row past the blank ones is a copy of the last blank row, inserted after
+/// it so that the fixed closing entries still follow the activities.
+fn fit_activity_rows(template: &str, rows: usize) -> Result<Cow<'_, str>, ReportError> {
+    let tree = XmlTree::parse(template)?;
+    let structure = Structure::validate(&tree, TEMPLATE_ACTIVITY_ROWS)?;
+    let extra = rows.saturating_sub(TEMPLATE_ACTIVITY_ROWS);
+    if extra == 0 {
+        return Ok(Cow::Borrowed(template));
+    }
+    let last_blank = structure.activity_rows[FIRST_ACTIVITY_ROW + TEMPLATE_ACTIVITY_ROWS - 1];
+    let copies = without_paragraph_ids(&tree, last_blank)?.repeat(extra);
+    let end = tree.nodes[last_blank].range.end;
+    let mut edits = Vec::new();
+    replace(&mut edits, end..end, copies);
+    Ok(Cow::Owned(apply_edits(template, edits)?))
+}
+
+/// An element's XML without its Word paragraph IDs, which must be unique in a
+/// document and so cannot be repeated by a copy.
+fn without_paragraph_ids(tree: &XmlTree<'_>, element: usize) -> Result<String, ReportError> {
+    let range = tree.nodes[element].range.clone();
+    let mut edits = Vec::new();
+    // Nodes are in document order, so the element's contents directly follow it.
+    for node in tree.nodes[element..]
+        .iter()
+        .take_while(|node| node.range.start < range.end)
+    {
+        let mut reader = Reader::from_str(&tree.xml[node.range.start..node.open_end]);
+        let (Event::Start(tag) | Event::Empty(tag)) = reader
+            .read_event()
+            .map_err(|e| template_error(e.to_string()))?
+        else {
+            return Err(template_error("invalid element in activity row"));
+        };
+        let mut kept = BytesStart::new(node.name.as_str());
+        let mut removed = false;
+        for attribute in tag.attributes() {
+            let attribute = attribute.map_err(|e| template_error(e.to_string()))?;
+            if matches!(attribute.key.as_ref(), b"w14:paraId" | b"w14:textId") {
+                removed = true;
+            } else {
+                kept.push_attribute(attribute);
+            }
+        }
+        if removed {
+            let content = std::str::from_utf8(&kept).map_err(|e| template_error(e.to_string()))?;
+            let close = if node.empty { "/>" } else { ">" };
+            replace(
+                &mut edits,
+                node.range.start - range.start..node.open_end - range.start,
+                format!("<{content}{close}"),
+            );
+        }
+    }
+    apply_edits(&tree.xml[range], edits)
+}
+
+fn validate_output(bytes: &[u8], rows: usize) -> Result<(), ReportError> {
     let mut archive = ZipArchive::new(Cursor::new(bytes))?;
     let mut names = HashSet::new();
     let mut found = false;
@@ -294,7 +357,7 @@ fn validate_output(bytes: &[u8]) -> Result<(), ReportError> {
             found = true;
             let xml = std::str::from_utf8(&data).map_err(|e| template_error(e.to_string()))?;
             let tree = XmlTree::parse(xml)?;
-            Structure::validate(&tree, TEMPLATE_ACTIVITY_ROWS)?;
+            Structure::validate(&tree, rows)?;
         }
     }
     if !found {
@@ -1510,7 +1573,7 @@ mod tests {
     }
 
     #[test]
-    fn capacity_weather_fallback_and_invalid_inputs_do_not_touch_writer() {
+    fn full_template_weather_fallback_and_invalid_inputs_do_not_touch_writer() {
         let activities: Vec<_> = (0..24).map(|i| activity(i, &format!("Item {i}"))).collect();
         let mut output = Cursor::new(Vec::new());
         render_docx(shift(), &activities, &[], "", &mut output).unwrap();
@@ -1523,10 +1586,7 @@ mod tests {
         );
         let cells = tree.children(s.activity_rows[26], "w:tc");
         assert_eq!(tree.text(cells[1]).unwrap(), "Item 23");
-        let mut original = activities;
-        original.push(activity(24, "overflow"));
         for (activities, notes, weather) in [
-            (original.as_slice(), &[][..], ""),
             (&[][..], &[note(1, " \n\t")][..], ""),
             (&[activity(1, "bad\u{1}")][..], &[][..], ""),
             (&[][..], &[][..], "bad\u{0}"),
@@ -1536,6 +1596,25 @@ mod tests {
             assert_eq!(output.into_inner(), b"existing");
         }
     }
+    #[test]
+    fn the_activity_after_the_last_blank_row_gets_its_own_row() {
+        let activities: Vec<_> = (0..=TEMPLATE_ACTIVITY_ROWS)
+            .map(|i| activity(i as i64, &format!("Item {i}")))
+            .collect();
+        let mut output = Cursor::new(Vec::new());
+        render_docx(shift(), &activities, &[], "", &mut output).unwrap();
+        let xml = document(&output.into_inner());
+        let tree = XmlTree::parse(&xml).unwrap();
+        let s = Structure::validate(&tree, activities.len()).unwrap();
+        for (index, activity) in activities.iter().enumerate() {
+            let cells = tree.children(s.activity_rows[FIRST_ACTIVITY_ROW + index], "w:tc");
+            assert_eq!(tree.text(cells[1]).unwrap(), activity.message);
+        }
+        let closing_entry = FIRST_ACTIVITY_ROW + activities.len();
+        let cells = tree.children(s.activity_rows[closing_entry], "w:tc");
+        assert_eq!(tree.text(cells[0]).unwrap(), "14:30");
+    }
+
     #[test]
     fn rejects_malformed_templates_and_missing_contract_elements() {
         assert!(render_from_template(b"not a zip", shift(), &[], &[], "", None).is_err());
