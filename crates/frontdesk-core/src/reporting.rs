@@ -300,6 +300,55 @@ mod tests {
     }
 
     #[test]
+    fn a_long_report_adds_pdf_pages_without_ending_on_a_blank_one() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut log = ShiftLog::open(directory.path().join("frontdesk.sqlite3")).unwrap();
+        let shift = Shift::parse("2026-08-15", 2).unwrap();
+        let time = shift.parse_activity_time("10:30").unwrap();
+        let mut recorded = 0;
+        // 24 entries fill the template. 60 once left a blank third page.
+        for (count, expected_pages) in [(24, 2), (60, 2), (100, 3)] {
+            for index in recorded + 1..=count {
+                log.record_at(shift, time, &format!("Checked zone {index:03}"))
+                    .unwrap();
+            }
+            recorded = count;
+            let snapshot =
+                ReportSnapshot::load_with_weather(&mut log, shift, || "Clear".to_owned()).unwrap();
+            let output = tempfile::tempdir().unwrap();
+            let path = snapshot.export_pdf(output.path()).unwrap();
+
+            let document = lopdf::Document::load(&path).unwrap();
+            let pages = document.get_pages();
+            assert_eq!(pages.len(), expected_pages, "{count} activities");
+            for (number, id) in pages {
+                let content = document.get_and_decode_page_content(id).unwrap();
+                assert!(
+                    content
+                        .operations
+                        .iter()
+                        .any(|operation| operation.operator == "BT"),
+                    "page {number} of {count} activities is blank"
+                );
+            }
+            // PDF text runs can wrap or split at any character.
+            let text: String = crate::local_reports::read_report(&path)
+                .unwrap()
+                .text
+                .split_whitespace()
+                .collect();
+            let mut after = 0;
+            for index in 1..=count {
+                let entry = format!("Checkedzone{index:03}");
+                let found = text[after..]
+                    .find(&entry)
+                    .unwrap_or_else(|| panic!("{entry} missing or out of order"));
+                after += found + entry.len();
+            }
+        }
+    }
+
+    #[test]
     fn exporting_the_retained_pdf_preserves_its_validated_bytes() {
         let directory = tempfile::tempdir().unwrap();
         let bytes = pdf_fixture(1);

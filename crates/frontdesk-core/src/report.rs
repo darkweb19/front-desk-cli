@@ -1655,6 +1655,7 @@ mod tests {
             assert_eq!(output.into_inner(), b"existing");
         }
     }
+
     fn paragraph_ids(xml: &str) -> Vec<&str> {
         xml.split("w14:paraId=\"")
             .skip(1)
