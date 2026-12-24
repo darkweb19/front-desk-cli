@@ -21,7 +21,7 @@ A spike copied blank rows and rendered the result with the PDF engine FrontDesk 
 | 200 | 6 | 0.22 s |
 | 500 | 12 | 0.45 s |
 
-Every row was present, with one closing handoff and one signature. Some counts, such as 59 to 62, ended with a blank page because of two empty paragraphs after the last table. LibreOffice did the same.
+Every row was present, with one closing handoff and one signature. Some counts, such as 59 to 62, ended with a blank page. The signature table ends with an empty row, and two empty paragraphs follow it. LibreOffice did the same.
 
 ## Decision
 
@@ -31,7 +31,7 @@ Copy a blank activity row in memory for each activity past the 24th, before the 
 - A report with 24 activities or fewer produces the same document as before.
 - Copied rows drop their Word paragraph IDs, which must be unique in a document.
 - Validation expects the exact number of rows, so the closing handoff is still checked in its new position.
-- A longer report also drops the spare empty paragraphs at the end that cause the blank page.
+- A longer report also drops the empty row and paragraphs at the end that cause the blank page. They are kept if the template puts content there.
 - There is no replacement limit.
 
 ## Options considered
@@ -82,3 +82,4 @@ Option B is the smallest change, but it affects every short report and still has
 - `canGenerate` only reported this limit, so the desktop no longer needs it.
 - The heading row does not repeat on later pages. The template never repeated it.
 - The legacy Go CLI keeps its own 24-activity limit.
+- Long reports were checked with the built-in PDF engine and LibreOffice. The layout in Microsoft Word still needs a manual check.
