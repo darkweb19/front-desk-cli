@@ -1,6 +1,8 @@
 use std::fs;
 use std::process::Command;
 
+use frontdesk_core::local_reports::read_report;
+
 #[test]
 fn separate_invocations_record_and_list_the_same_activity() {
     let directory = tempfile::tempdir().unwrap();
@@ -168,6 +170,42 @@ fn report_preview_prints_shift_activities_notes_and_weather() {
         line.strip_prefix("Weather: ")
             .is_some_and(|value| !value.trim().is_empty())
     }));
+}
+
+#[test]
+fn generates_word_and_pdf_reports_past_24_activities() {
+    let data = tempfile::tempdir().unwrap();
+    command(&data, &["--shift", "2026-08-15", "2"]);
+    for index in 0..30 {
+        let time = format!("10:{index:02}");
+        command(
+            &data,
+            &["--add-at", &time, &format!("Round {index:02} done")],
+        );
+    }
+
+    let output = tempfile::tempdir().unwrap();
+    let directory = output.path().to_str().unwrap();
+    for (flag, name) in [
+        ("--generate", "202608152.docx"),
+        ("--generate-pdf", "202608152.pdf"),
+    ] {
+        command(&data, &[flag, directory]);
+        // PDF text runs can wrap or split at any character.
+        let text: String = read_report(&output.path().join(name))
+            .unwrap()
+            .text
+            .split_whitespace()
+            .collect();
+        let mut rest = text.as_str();
+        for index in 0..30 {
+            let entry = format!("Round{index:02}done");
+            rest = rest
+                .split_once(&entry)
+                .unwrap_or_else(|| panic!("{name} missing or misordering {entry}"))
+                .1;
+        }
+    }
 }
 
 #[test]
