@@ -304,11 +304,7 @@ fn fit_activity_rows(template: &str, rows: usize) -> Result<Cow<'_, str>, Report
 fn without_paragraph_ids(tree: &XmlTree<'_>, element: usize) -> Result<String, ReportError> {
     let range = tree.nodes[element].range.clone();
     let mut edits = Vec::new();
-    // Nodes are in document order, so the element's contents directly follow it.
-    for node in tree.nodes[element..]
-        .iter()
-        .take_while(|node| node.range.start < range.end)
-    {
+    for node in &tree.nodes[tree.subtree(element)] {
         let mut reader = Reader::from_str(&tree.xml[node.range.start..node.open_end]);
         let (Event::Start(tag) | Event::Empty(tag)) = reader
             .read_event()
@@ -492,18 +488,17 @@ impl<'a> XmlTree<'a> {
             .filter(|&i| self.nodes[i].name == name)
             .collect()
     }
+    /// Indexes of an element and everything inside it. Nodes are stored in
+    /// document order, so these are contiguous.
+    fn subtree(&self, root: usize) -> Range<usize> {
+        let end = self.nodes[root].range.end;
+        let inside = self.nodes[root + 1..].partition_point(|node| node.range.start < end);
+        root..root + 1 + inside
+    }
     fn descendants(&self, parent: usize, name: &str) -> Vec<usize> {
-        let range = &self.nodes[parent].range;
-        self.nodes
-            .iter()
-            .enumerate()
-            .filter_map(|(i, n)| {
-                (i != parent
-                    && n.name == name
-                    && n.range.start >= range.start
-                    && n.range.end <= range.end)
-                    .then_some(i)
-            })
+        self.subtree(parent)
+            .skip(1)
+            .filter(|&i| self.nodes[i].name == name)
             .collect()
     }
     fn text_node(&self, index: usize) -> Result<String, ReportError> {
