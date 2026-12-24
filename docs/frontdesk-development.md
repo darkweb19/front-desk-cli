@@ -73,7 +73,7 @@ A successful import of a nonempty directory snapshot is recorded against its can
 
 ## Set guard profiles for a shift
 
-Use sample names and a temporary, absolute `FRONTDESK_DATA_DIR`. A profile owns reusable presets. Each saved shift keeps its own copy of the three names and export folder. `ReportSnapshot` resolves those values once. The desktop and CLI both call `preview_text`, and the document renderer shares the opening, closing and handoff wording with the text preview. Fixed duty rows leave room for all 24 logged activities.
+Use sample names and a temporary, absolute `FRONTDESK_DATA_DIR`. A profile owns reusable presets. Each saved shift keeps its own copy of the three names and export folder. `ReportSnapshot` resolves those values once. The desktop and CLI both call `preview_text`, and the document renderer shares the opening, closing and handoff wording with the text preview. The closing handoff follows the last logged activity.
 
 1. In **Guard profiles**, create a profile, save a preset and cancel the shift review. The preset should remain available and the header should be unchanged. Create another profile without a preset and verify **Add preset** is available beside its name.
 2. Search by parts of the profile and preset names in either order. Try a missing name, choose **Clear search**, then press **Escape**. Focus should return to **Guard profiles**.
@@ -101,7 +101,20 @@ cargo run --locked -p frontdesk-cli -- --generate /path/to/exports
 cargo run --locked -p frontdesk-cli -- --generate-pdf /path/to/exports
 ```
 
-Word export uses the tracked template and allows at most 24 activities. Generation retains the saved shift. The preview includes saved activities, handover notes and the current Toronto observation when available. FrontDesk renders the populated template in-process for PDF preview and export. Publication uses LibreOffice. Set `FRONTDESK_SOFFICE` to the executable path to override discovery for publication.
+Word export uses the tracked template, which has 24 blank activity rows. For each activity past the 24th, FrontDesk adds a row in memory and the report continues onto more pages. See [ADR-0001](adr/0001-reports-with-more-than-24-activities.md). Generation retains the saved shift. The preview includes saved activities, handover notes and the current Toronto observation when available. FrontDesk renders the populated template in-process for PDF preview and export. Publication uses LibreOffice. Set `FRONTDESK_SOFFICE` to the executable path to override discovery for publication.
+
+To check a long report, add 60 sample activities to a temporary profile and export the PDF.
+
+```sh
+export FRONTDESK_DATA_DIR="$(mktemp -d)"
+cargo run --locked -p frontdesk-cli -- --shift 2026-08-15 2
+for minute in $(seq -w 0 59); do
+  cargo run --locked -p frontdesk-cli -- --add-at "14:$minute" "Sample activity $minute"
+done
+cargo run --locked -p frontdesk-cli -- --generate-pdf "$FRONTDESK_DATA_DIR"
+```
+
+Open the PDF. All 60 activities should appear, followed by one closing handoff and signature, with no blank last page. Then remove the temporary directory and unset `FRONTDESK_DATA_DIR`.
 
 Use an existing daily reports root and an archive path. The publisher creates the year and month folders under the reports root. It publishes validated PDFs and archives Word copies without replacing existing files.
 
