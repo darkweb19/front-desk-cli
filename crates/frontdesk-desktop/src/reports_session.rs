@@ -2,7 +2,6 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use frontdesk_core::publication::{JobStatus, PublicationQueue};
-use frontdesk_core::report::MAX_ACTIVITIES;
 use frontdesk_core::reporting::ReportSnapshot;
 use frontdesk_core::{Shift, ShiftLog};
 
@@ -100,11 +99,7 @@ impl ReportsSession {
         self.invalidate_snapshot();
         let snapshot = load(&mut log, self.shift)
             .map_err(|error| format!("Could not refresh the report preview: {error}"))?;
-        if snapshot.activities.len() > MAX_ACTIVITIES {
-            self.preview_pdf_error = Some(format!(
-                "This report has more than {MAX_ACTIVITIES} activities. Remove activities and refresh the preview to render its PDF."
-            ));
-        } else if render_pdf {
+        if render_pdf {
             match snapshot.render_pdf() {
                 Ok(pdf) => self.preview_pdf = Some(pdf),
                 Err(error) => {
@@ -121,10 +116,9 @@ impl ReportsSession {
     }
 
     fn preview_view(&self, snapshot: &ReportSnapshot, preview_id: u64) -> ReportPreview {
-        let can_generate = snapshot.activities.len() <= MAX_ACTIVITIES;
         ReportPreview {
-            text: render_preview(snapshot, can_generate),
-            can_generate,
+            text: snapshot.preview_text(),
+            can_generate: true,
             preview_id,
             pdf_available: self.preview_pdf.is_some(),
             pdf_error: self.preview_pdf_error.clone(),
@@ -229,8 +223,6 @@ impl ReportsSession {
             .snapshot
             .as_ref()
             .ok_or_else(|| "Refresh the report preview before generating a report.".to_owned())?;
-        validate_activity_count(snapshot)?;
-
         // The database is shared with the CLI and other desktop instances. Do
         // not silently export a different snapshot from the one just reviewed,
         // or export an old one after saved data has changed.
@@ -288,28 +280,6 @@ fn format_published(id: i64, pdf: &Path, archive: &Path) -> String {
         pdf.display(),
         archive.display()
     )
-}
-
-fn validate_activity_count(snapshot: &ReportSnapshot) -> Result<(), String> {
-    let count = snapshot.activities.len();
-    if count > MAX_ACTIVITIES {
-        Err(format!(
-            "This report contains {count} activities. A maximum of {MAX_ACTIVITIES} activities is allowed. Remove activities and refresh the preview before generating it."
-        ))
-    } else {
-        Ok(())
-    }
-}
-
-fn render_preview(snapshot: &ReportSnapshot, can_generate: bool) -> String {
-    let mut text = snapshot.preview_text();
-    if !can_generate {
-        text.push_str(&format!(
-            "\nValidation: this report has {} activities. The maximum is {MAX_ACTIVITIES}. Remove activities before generating the report.\n",
-            snapshot.activities.len()
-        ));
-    }
-    text
 }
 
 #[cfg(test)]
@@ -574,36 +544,6 @@ mod tests {
             session.preview_pdf(preview.preview_id).unwrap_err(),
             "Refresh the report preview before loading its PDF."
         );
-    }
-
-    #[test]
-    fn activity_limit_is_reported_in_preview_and_blocks_generation() {
-        let directory = tempfile::tempdir().unwrap();
-        let database_path = directory.path().join("frontdesk.sqlite3");
-        let shift = Shift::parse("2026-08-15", 2).unwrap();
-        let log = ShiftLog::open(&database_path).unwrap();
-        let time = shift.parse_activity_time("10:30").unwrap();
-        for index in 0..MAX_ACTIVITIES {
-            log.record_at(shift, time, &format!("Activity {index}"))
-                .unwrap();
-        }
-        drop(log);
-
-        let mut session = ReportsSession::new(database_path.clone(), shift);
-        assert!(refresh(&mut session).unwrap().can_generate);
-
-        let log = ShiftLog::open(&database_path).unwrap();
-        log.record_at(shift, time, "One activity too many").unwrap();
-        drop(log);
-
-        let preview = refresh(&mut session).unwrap();
-        assert!(!preview.can_generate);
-        assert!(preview.text.contains("25 activities"));
-        assert!(preview.text.contains("maximum is 24"));
-        let error = session
-            .perform(ReportAction::ExportWord(directory.path().to_path_buf()))
-            .unwrap_err();
-        assert!(error.contains("maximum of 24 activities is allowed"));
     }
 
     #[test]
