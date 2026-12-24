@@ -38,11 +38,9 @@ export function ReportPreviewPane({
               {showText ? "Show PDF" : "Read text"}
             </button>
           )}
-          {preview.canGenerate && (
-            <button className="button primary small" type="button" onClick={onExport}>
-              Export options
-            </button>
-          )}
+          <button className="button primary small" type="button" onClick={onExport}>
+            Export options
+          </button>
         </div>
       </div>
       {!canShowPdf && (
@@ -51,7 +49,7 @@ export function ReportPreviewPane({
           <p>
             <strong>PDF preview unavailable.</strong>{" "}
             {viewerError || preview.pdfError || "Check the saved activities and refresh the preview."}
-            {!preview.pdfAvailable && preview.canGenerate && " Word export is available."}
+            {!preview.pdfAvailable && " Word export is available."}
           </p>
         </div>
       )}

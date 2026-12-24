@@ -18,7 +18,6 @@ pub(crate) struct ReportsSession {
 
 pub(crate) struct ReportPreview {
     pub(crate) text: String,
-    pub(crate) can_generate: bool,
     pub(crate) preview_id: u64,
     pub(crate) pdf_available: bool,
     pub(crate) pdf_error: Option<String>,
@@ -118,7 +117,6 @@ impl ReportsSession {
     fn preview_view(&self, snapshot: &ReportSnapshot, preview_id: u64) -> ReportPreview {
         ReportPreview {
             text: snapshot.preview_text(),
-            can_generate: true,
             preview_id,
             pdf_available: self.preview_pdf.is_some(),
             pdf_error: self.preview_pdf_error.clone(),
@@ -443,7 +441,6 @@ mod tests {
 
         let mut session = ReportsSession::new(database_path.clone(), shift);
         let preview = refresh(&mut session).unwrap();
-        assert!(preview.can_generate);
         assert!(preview.text.contains("Shift: 2026-08-15 / Shift 2"));
         assert!(preview.text.contains(&format!(
             "Weather: {}",
@@ -471,7 +468,6 @@ mod tests {
         assert!(session.snapshot.is_none());
 
         let refreshed = refresh(&mut session).unwrap();
-        assert!(refreshed.can_generate);
         assert!(refreshed.text.contains("Updated lobby check"));
         assert!(refreshed.text.contains("Third handover"));
 

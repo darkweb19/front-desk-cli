@@ -68,7 +68,6 @@ pub(crate) async fn refresh_report(
         Ok(ReportPreviewView {
             shift: shift.into(),
             text: preview.text,
-            can_generate: preview.can_generate,
             preview_id: preview.preview_id,
             pdf_available: preview.pdf_available,
             pdf_error: preview.pdf_error,

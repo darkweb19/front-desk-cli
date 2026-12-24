@@ -363,9 +363,7 @@ export function Reports({
     }
   }
 
-  const snapshotReady = Boolean(
-    preview && sameShift(preview.shift, shift) && preview.canGenerate,
-  );
+  const snapshotReady = Boolean(preview && sameShift(preview.shift, shift));
   const destinationsReady = Boolean(reportsFolder.trim() && archiveFolder.trim());
   function showDestinations() {
     setPublishStep("folders");
@@ -455,7 +453,6 @@ export function Reports({
                 <FileDown size={16} /> Export PDF
               </button>
             </div>
-            {preview && !preview.canGenerate && <p className="form-error">Correct the report before exporting.</p>}
           </section>
         )}
         {tab === "publish" && (

@@ -77,7 +77,6 @@ pub(crate) struct AppInfo {
 pub(crate) struct ReportPreviewView {
     pub(crate) shift: ShiftKey,
     pub(crate) text: String,
-    pub(crate) can_generate: bool,
     pub(crate) preview_id: u64,
     pub(crate) pdf_available: bool,
     pub(crate) pdf_error: Option<String>,

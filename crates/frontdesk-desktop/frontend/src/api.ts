@@ -51,7 +51,6 @@ export interface MutationResult {
 export interface ReportPreview {
   shift: Shift;
   text: string;
-  canGenerate: boolean;
   previewId: number;
   pdfAvailable: boolean;
   pdfError: string | null;
