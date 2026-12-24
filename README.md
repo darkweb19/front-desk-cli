@@ -106,7 +106,7 @@ Choose **Preview report** in the Activity log or open **Reports** to see the PDF
 
 Copy a table from a webpage or paste a Markdown table with its `| --- | --- |` separator row into an activity or handover note, then save it. **Export Word** creates a bordered, editable table within the report, including bold text and line breaks inside cells.
 
-Save drafts before previewing. Reopening **Reports** reuses the prepared PDF when the saved activities, handover notes, and guard details are unchanged. Use **Refresh preview** to rebuild it while Reports is open. Each report supports up to 24 activities. If the weather service is unavailable, the report uses “Weather unavailable.”
+Save drafts before previewing. Reopening **Reports** reuses the prepared PDF when the saved activities, handover notes, and guard details are unchanged. Use **Refresh preview** to rebuild it while Reports is open. Reports with more than 24 activities continue onto more pages. If the weather service is unavailable, the report uses “Weather unavailable.”
 
 ### Guard profiles and presets
 
@@ -183,7 +183,7 @@ The Unix installer puts `tm` in `~/.local/bin`. Add that directory to `PATH` if 
 
 During a shift, `tm "Completed lobby patrol"` records an activity, `tm --list` shows entries, `tm --note "Leave the spare keys at the desk"` adds a separate handover note, and `tm --edit 14:30 "Corrected activity"` edits or adds an entry at a Toronto clock time. Use `tm --delete 14:30` to remove the last matching activity, `tm --undo` to remove the latest one, and `tm --clear` to clear activities while leaving notes in place.
 
-Run `tm --generate` from the folder where you want the Word report. It uses the embedded template, writes `YYYYMMDD2.docx` for the current Toronto date, and clears saved activities and notes only after successful generation. The template supports up to 24 activities. The report requests Toronto observations from Environment and Climate Change Canada. If the lookup fails, times out, or is too old, it uses “Weather unavailable.” The data is covered by the [ECCC Data Services End-use Licence](https://eccc-msc.github.io/open-data/licence/readme_en/).
+Run `tm --generate` from the folder where you want the Word report. It uses the embedded template, writes `YYYYMMDD2.docx` for the current Toronto date, and clears saved activities and notes only after successful generation. A `tm` report supports up to 24 activities. The report requests Toronto observations from Environment and Climate Change Canada. If the lookup fails, times out, or is too old, it uses “Weather unavailable.” The data is covered by the [ECCC Data Services End-use Licence](https://eccc-msc.github.io/open-data/licence/readme_en/).
 
 Legacy `tm` data remains in its OS configuration directory: `%APPDATA%\tm` on Windows, `~/Library/Application Support/tm` on macOS, and `~/.config/tm` or `$XDG_CONFIG_HOME/tm` on Linux. The Go CLI stores activities and handover notes in its own `tasks.json` and `notes.json` files. FrontDesk stores records in SQLite.
 
