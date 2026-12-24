@@ -23,6 +23,13 @@ mod table;
 
 const TEMPLATE: &[u8] = include_bytes!("../../../legacy/tm/internal/template/Templates.docx");
 const DOCUMENT: &str = "word/document.xml";
+/// The paragraph Word requires after a table, kept to a tenth of a point so that
+/// it has next to no chance of spilling onto a page of its own.
+const CLOSING_PARAGRAPH: &str = concat!(
+    "<w:p><w:pPr>",
+    "<w:spacing w:before=\"0\" w:after=\"0\" w:line=\"2\" w:lineRule=\"exact\"/>",
+    "</w:pPr></w:p>"
+);
 /// Blank activity rows in the template's table. A report with more activities
 /// gets a copy of the last one for each of the others.
 pub(crate) const TEMPLATE_ACTIVITY_ROWS: usize = 24;
@@ -296,7 +303,53 @@ fn fit_activity_rows(template: &str, rows: usize) -> Result<Cow<'_, str>, Report
     let end = tree.nodes[last_blank].range.end;
     let mut edits = Vec::new();
     replace(&mut edits, end..end, copies);
+    trim_closing_space(&tree, &mut edits)?;
     Ok(Cow::Owned(apply_edits(template, edits)?))
+}
+
+/// Take the spare space out of the end of the report.
+///
+/// The template finishes with an empty row under the signature and two empty
+/// paragraphs. In a longer report the signature can end at the foot of a page,
+/// where that space spills onto a blank page of its own. Only blocks that print
+/// nothing are touched, and Word still gets the paragraph it needs after a table.
+fn trim_closing_space(tree: &XmlTree<'_>, edits: &mut Vec<Edit>) -> Result<(), ReportError> {
+    let body = tree
+        .child(0, "w:body")
+        .ok_or_else(|| template_error("document body not found"))?;
+    let mut blocks = &tree.nodes[body].children[..];
+    if let [before @ .., last] = blocks
+        && tree.nodes[*last].name == "w:sectPr"
+    {
+        blocks = before;
+    }
+    let Some(last_table) = blocks.iter().rposition(|&i| tree.nodes[i].name == "w:tbl") else {
+        return Ok(());
+    };
+
+    let empty_cell = |cell: usize| {
+        tree.nodes[cell]
+            .children
+            .iter()
+            .all(|&i| tree.nodes[i].name == "w:tcPr" || tree.is_spacer_paragraph(i))
+    };
+    let table_rows = tree.children(blocks[last_table], "w:tr");
+    if let [_, .., row] = table_rows[..]
+        && tree.nodes[row].children.iter().all(|&i| {
+            tree.nodes[i].name == "w:trPr" || (tree.nodes[i].name == "w:tc" && empty_cell(i))
+        })
+    {
+        replace(edits, tree.nodes[row].range.clone(), "");
+    }
+
+    let spare = &blocks[last_table + 1..];
+    if let (Some(&first), Some(&last)) = (spare.first(), spare.last())
+        && spare.iter().all(|&i| tree.is_spacer_paragraph(i))
+    {
+        let range = tree.nodes[first].range.start..tree.nodes[last].range.end;
+        replace(edits, range, CLOSING_PARAGRAPH);
+    }
+    Ok(())
 }
 
 /// An element's XML without its Word paragraph IDs, which must be unique in a
@@ -500,6 +553,18 @@ impl<'a> XmlTree<'a> {
             .skip(1)
             .filter(|&i| self.nodes[i].name == name)
             .collect()
+    }
+    /// A paragraph with nothing but spacing and run formatting, so it cannot
+    /// print anything, break the page or end a section.
+    fn is_spacer_paragraph(&self, index: usize) -> bool {
+        self.nodes[index].name == "w:p"
+            && self.nodes[index].children.iter().all(|&properties| {
+                self.nodes[properties].name == "w:pPr"
+                    && self.nodes[properties]
+                        .children
+                        .iter()
+                        .all(|&i| matches!(self.nodes[i].name.as_str(), "w:rPr" | "w:spacing"))
+            })
     }
     fn text_node(&self, index: usize) -> Result<String, ReportError> {
         let node = &self.nodes[index];
@@ -1608,6 +1673,59 @@ mod tests {
         let closing_entry = FIRST_ACTIVITY_ROW + activities.len();
         let cells = tree.children(s.activity_rows[closing_entry], "w:tc");
         assert_eq!(tree.text(cells[0]).unwrap(), "14:30");
+    }
+
+    /// The last body table's row count, and the XML between it and the section
+    /// properties.
+    fn report_ending(data: &[u8]) -> (usize, String) {
+        let xml = document(data);
+        let tree = XmlTree::parse(&xml).unwrap();
+        let body = tree.child(0, "w:body").unwrap();
+        let table = *tree.children(body, "w:tbl").last().unwrap();
+        let section = tree.child(body, "w:sectPr").unwrap();
+        let after = &xml[tree.nodes[table].range.end..tree.nodes[section].range.start];
+        (tree.children(table, "w:tr").len(), after.to_owned())
+    }
+
+    #[test]
+    fn only_a_longer_report_gives_up_the_space_after_the_signature() {
+        let activities: Vec<_> = (0..=TEMPLATE_ACTIVITY_ROWS)
+            .map(|i| activity(i as i64, "Item"))
+            .collect();
+        let render = |template: &[u8], activities: &[Activity]| {
+            render_from_template(template, shift(), activities, &[], "", None).unwrap()
+        };
+        let (rows, after) = report_ending(&render(TEMPLATE, &activities[1..]));
+        assert_eq!(rows, 2);
+        assert_eq!(after.matches("<w:p ").count(), 2);
+        assert_eq!(
+            report_ending(&render(TEMPLATE, &activities)),
+            (1, CLOSING_PARAGRAPH.to_owned())
+        );
+
+        // A template that prints something in that space keeps it.
+        const PRINTED: &str = "<w:p><w:r><w:t>Site copy</w:t></w:r></w:p>";
+        let original = document(TEMPLATE);
+        let tree = XmlTree::parse(&original).unwrap();
+        let body = tree.child(0, "w:body").unwrap();
+        let table = *tree.children(body, "w:tbl").last().unwrap();
+        let last_row = *tree.children(table, "w:tr").last().unwrap();
+        let cell_paragraph = tree.descendants(last_row, "w:p")[0];
+        let end = tree.nodes[tree.child(body, "w:sectPr").unwrap()]
+            .range
+            .start;
+        let mut edits = Vec::new();
+        replace(
+            &mut edits,
+            tree.nodes[cell_paragraph].range.clone(),
+            PRINTED,
+        );
+        replace(&mut edits, end..end, PRINTED);
+        let template = template_with_document(&apply_edits(&original, edits).unwrap());
+        let (rows, after) = report_ending(&render(&template, &activities));
+        assert_eq!(rows, 2);
+        assert!(after.ends_with(PRINTED));
+        assert!(!after.contains(CLOSING_PARAGRAPH));
     }
 
     #[test]
