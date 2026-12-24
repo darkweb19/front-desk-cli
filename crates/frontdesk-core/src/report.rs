@@ -1655,23 +1655,132 @@ mod tests {
             assert_eq!(output.into_inner(), b"existing");
         }
     }
+    fn paragraph_ids(xml: &str) -> Vec<&str> {
+        xml.split("w14:paraId=\"")
+            .skip(1)
+            .map(|rest| &rest[..rest.find('"').unwrap()])
+            .collect()
+    }
+
     #[test]
-    fn the_activity_after_the_last_blank_row_gets_its_own_row() {
-        let activities: Vec<_> = (0..=TEMPLATE_ACTIVITY_ROWS)
-            .map(|i| activity(i as i64, &format!("Item {i}")))
-            .collect();
-        let mut output = Cursor::new(Vec::new());
-        render_docx(shift(), &activities, &[], "", &mut output).unwrap();
-        let xml = document(&output.into_inner());
-        let tree = XmlTree::parse(&xml).unwrap();
-        let s = Structure::validate(&tree, activities.len()).unwrap();
-        for (index, activity) in activities.iter().enumerate() {
-            let cells = tree.children(s.activity_rows[FIRST_ACTIVITY_ROW + index], "w:tc");
-            assert_eq!(tree.text(cells[1]).unwrap(), activity.message);
+    fn longer_reports_keep_every_activity_in_order_before_the_closing_entries() {
+        let guards = GuardDetails {
+            on_duty: "Sample Duty Guard".into(),
+            relieved: "Sample Relieved Guard".into(),
+            relieving: "Sample Relieving Guard".into(),
+        };
+        let notes = [note(1, "Parcel held at the desk")];
+        for count in [25, 60] {
+            let mut activities: Vec<_> = (0..count)
+                .map(|i| activity(i as i64, &format!("Item {i}")))
+                .collect();
+            // The first copied row and the last one also handle special content.
+            activities[24].message = "Gate <B> & \"C\" reopened at the caf\u{e9}".into();
+            if count > 25 {
+                activities[count - 1].message =
+                    "| Floor 4 | Clear & locked |\n| --- | --- |".into();
+            }
+            let mut output = Cursor::new(Vec::new());
+            render_docx_with_guards(shift(), &activities, &notes, "Clear", &guards, &mut output)
+                .unwrap();
+            let bytes = output.into_inner();
+            let xml = document(&bytes);
+            let tree = XmlTree::parse(&xml).unwrap();
+            let s = Structure::validate(&tree, count).unwrap();
+
+            // Three rows above the activities and three below them.
+            assert_eq!(s.activity_rows.len(), count + 6);
+            for (index, activity) in activities.iter().enumerate() {
+                let cells = tree.children(s.activity_rows[FIRST_ACTIVITY_ROW + index], "w:tc");
+                assert_eq!(tree.text(cells[0]).unwrap(), "22:05");
+                if let Some(table) = tree.child(cells[1], "w:tbl") {
+                    let inner = tree.descendants(table, "w:tc");
+                    assert_eq!(index, count - 1);
+                    assert_eq!(tree.text(inner[0]).unwrap(), "Floor 4");
+                    assert_eq!(tree.text(inner[1]).unwrap(), "Clear & locked");
+                    continue;
+                }
+                assert_eq!(tree.text(cells[1]).unwrap(), activity.message);
+                for cell in cells {
+                    for run in tree.descendants(cell, "w:r") {
+                        let properties = tree.child(run, "w:rPr").unwrap();
+                        let size = tree.child(properties, "w:sz").unwrap();
+                        assert!(xml[tree.nodes[size].range.clone()].contains("w:val=\"26\""));
+                    }
+                }
+            }
+            let closing_entry = s.activity_rows[FIRST_ACTIVITY_ROW + count];
+            let cells = tree.children(closing_entry, "w:tc");
+            assert_eq!(tree.text(cells[0]).unwrap(), "14:30");
+            let handoff = tree.nodes[s.end_handover_cell].parent.unwrap();
+            assert_eq!(handoff, s.activity_rows[FIRST_ACTIVITY_ROW + count + 1]);
+            assert_eq!(
+                tree.text(s.end_handover_cell).unwrap().trim(),
+                guards.closing_description()
+            );
+            assert_eq!(
+                tree.text(s.start_handover_cell).unwrap().trim(),
+                guards.opening_description()
+            );
+            assert_eq!(s.header_guards(&tree).unwrap(), guards);
+            assert_eq!(
+                value_after_label(&tree, s.signature_paragraph, "Signature:").unwrap(),
+                guards.on_duty
+            );
+            assert_eq!(
+                tree.text(s.signature_date).unwrap().trim(),
+                "Date:            2025-12-31"
+            );
+            assert_eq!(
+                tree.text(s.note_cell).unwrap(),
+                format!("{} {}", guards.handoff_heading(), notes[0].message)
+            );
+
+            let ids = paragraph_ids(&xml);
+            assert_eq!(
+                ids.len(),
+                ids.iter().collect::<HashSet<_>>().len(),
+                "paragraph IDs must stay unique"
+            );
+            let before = archive_contents(TEMPLATE, true);
+            let after = archive_contents(&bytes, true);
+            assert_eq!(before.len(), after.len());
+            for (name, data) in before {
+                if name != DOCUMENT {
+                    assert_eq!(after.get(&name), Some(&data), "member {name}");
+                }
+            }
         }
-        let closing_entry = FIRST_ACTIVITY_ROW + activities.len();
-        let cells = tree.children(s.activity_rows[closing_entry], "w:tc");
-        assert_eq!(tree.text(cells[0]).unwrap(), "14:30");
+    }
+
+    #[test]
+    fn reports_that_fit_the_template_keep_its_rows() {
+        let original = document(TEMPLATE);
+        let tree = XmlTree::parse(&original).unwrap();
+        let template = Structure::validate(&tree, TEMPLATE_ACTIVITY_ROWS).unwrap();
+        for count in [0, 2, TEMPLATE_ACTIVITY_ROWS] {
+            let activities: Vec<_> = (0..count).map(|i| activity(i as i64, "Item")).collect();
+            let mut output = Cursor::new(Vec::new());
+            render_docx(shift(), &activities, &[], "", &mut output).unwrap();
+            let xml = document(output.get_ref());
+            let rendered_tree = XmlTree::parse(&xml).unwrap();
+            let rendered = Structure::validate(&rendered_tree, TEMPLATE_ACTIVITY_ROWS).unwrap();
+
+            assert_eq!(rendered.activity_rows.len(), template.activity_rows.len());
+            assert_eq!(paragraph_ids(&xml), paragraph_ids(&original));
+            // Unused blank rows and the spare row after the handoff are untouched.
+            for index in (FIRST_ACTIVITY_ROW + count..FIRST_ACTIVITY_ROW + TEMPLATE_ACTIVITY_ROWS)
+                .chain([template.activity_rows.len() - 1])
+            {
+                assert_eq!(
+                    xml[rendered_tree.nodes[rendered.activity_rows[index]]
+                        .range
+                        .clone()],
+                    original[tree.nodes[template.activity_rows[index]].range.clone()],
+                    "row {index} with {count} activities"
+                );
+            }
+        }
     }
 
     /// The last body table's row count, and the XML between it and the section
