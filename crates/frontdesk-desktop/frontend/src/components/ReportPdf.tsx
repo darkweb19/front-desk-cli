@@ -18,6 +18,7 @@ type PageCanvasProps = {
   pageNumber: number;
   isNearViewport: boolean;
   size: { width: number; height: number };
+  pageSize: { width: number; height: number };
   fitPage: boolean;
   onRendered: (pageNumber: number) => void;
   onError: (message: string) => void;
@@ -28,6 +29,7 @@ function PageCanvas({
   pageNumber,
   isNearViewport,
   size,
+  pageSize,
   fitPage,
   onRendered,
   onError,
@@ -61,13 +63,18 @@ function PageCanvas({
     };
   }, [pdf, pageNumber, page, isNearViewport, onError]);
 
-  const viewport = useMemo(() => {
-    if (!page || size.width <= 0 || size.height <= 0) return null;
-    const original = page.getViewport({ scale: 1 });
+  // A page that has not loaded yet is sized from page 1, so it takes the same space
+  // as a loaded one and scroll positions hold when it arrives.
+  const scale = useMemo(() => {
+    if (size.width <= 0 || size.height <= 0) return 0;
+    const original = page?.getViewport({ scale: 1 }) ?? pageSize;
     const fitWidth = Math.min(size.width, 860) / original.width;
-    const scale = fitPage ? Math.min(fitWidth, size.height / original.height) : fitWidth;
-    return scale > 0 ? page.getViewport({ scale }) : null;
-  }, [page, size.width, size.height, fitPage]);
+    return fitPage ? Math.min(fitWidth, size.height / original.height) : fitWidth;
+  }, [page, pageSize, size.width, size.height, fitPage]);
+  const viewport = useMemo(
+    () => (page && scale > 0 ? page.getViewport({ scale }) : null),
+    [page, scale],
+  );
 
   useEffect(() => {
     const output = canvasHost.current;
@@ -115,7 +122,10 @@ function PageCanvas({
     <div
       className="pdf-page"
       data-page-number={pageNumber}
-      style={viewport ? { width: viewport.width, minHeight: viewport.height } : undefined}
+      style={scale > 0 ? {
+        width: viewport?.width ?? pageSize.width * scale,
+        minHeight: viewport?.height ?? pageSize.height * scale,
+      } : undefined}
       role="group"
       aria-label={`PDF page ${pageNumber}`}
     >
@@ -137,6 +147,7 @@ export default function ReportPdf({
   const [nearPages, setNearPages] = useState<Set<number>>(() => new Set([1]));
   const [fitPage, setFitPage] = useState(false);
   const [size, setSize] = useState({ width: 0, height: 0 });
+  const [pageSize, setPageSize] = useState({ width: 612, height: 792 });
   const [renderedPages, setRenderedPages] = useState<Set<number>>(() => new Set());
   const stage = useRef<HTMLDivElement>(null);
   const paper = useRef<HTMLDivElement>(null);
@@ -164,7 +175,10 @@ export default function ReportPdf({
       try {
         task = getDocument({ data: new Uint8Array(bytes), useWasm: false });
         const document = await task.promise;
-        if (!cancelled) setPdf(document);
+        const first = (await document.getPage(1)).getViewport({ scale: 1 });
+        if (cancelled) return;
+        setPageSize({ width: first.width, height: first.height });
+        setPdf(document);
       } catch {
         if (!cancelled) onError("Export the PDF to open it in your device’s PDF viewer.");
       }
@@ -308,6 +322,7 @@ export default function ReportPdf({
                 pageNumber={pageNumber}
                 isNearViewport={nearPages.has(pageNumber)}
                 size={size}
+                pageSize={pageSize}
                 fitPage={fitPage}
                 onRendered={handleRendered}
                 onError={onError}
