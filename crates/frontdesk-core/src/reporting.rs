@@ -263,7 +263,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let mut log = ShiftLog::open(directory.path().join("frontdesk.sqlite3")).unwrap();
         let shift = Shift::parse("2026-08-15", 2).unwrap();
-        for index in 1..=crate::report::MAX_ACTIVITIES {
+        for index in 1..=crate::report::TEMPLATE_ACTIVITY_ROWS {
             let message = format!("Checked zone {index:02}");
             log.record_at(shift, shift.parse_activity_time("10:30").unwrap(), &message)
                 .unwrap();

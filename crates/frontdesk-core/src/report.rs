@@ -19,11 +19,12 @@ mod table;
 
 const TEMPLATE: &[u8] = include_bytes!("../../../legacy/tm/internal/template/Templates.docx");
 const DOCUMENT: &str = "word/document.xml";
-pub const MAX_ACTIVITIES: usize = 24;
+/// Blank activity rows in the template's table.
+pub(crate) const TEMPLATE_ACTIVITY_ROWS: usize = 24;
+pub const MAX_ACTIVITIES: usize = TEMPLATE_ACTIVITY_ROWS;
 const FIRST_ACTIVITY_ROW: usize = 3;
 const START_HANDOVER_ROW: usize = 1;
 const FIXED_ACTIVITY_ROW: usize = 2;
-const HANDOVER_ACTIVITY_ROW: usize = FIRST_ACTIVITY_ROW + MAX_ACTIVITIES + 1;
 
 impl GuardDetails {
     /// First fixed duty entry in the report, before the logged activities.
@@ -50,7 +51,7 @@ impl GuardDetails {
 
 #[derive(Debug, Error)]
 pub enum ReportError {
-    #[error("too many activities: maximum is {MAX_ACTIVITIES}, got {0}")]
+    #[error("too many activities: maximum is {TEMPLATE_ACTIVITY_ROWS}, got {0}")]
     TooManyActivities(usize),
     #[error("handover note cannot be empty")]
     EmptyNote,
@@ -116,7 +117,7 @@ pub(crate) fn template_guard_details() -> Result<GuardDetails, ReportError> {
     let xml = std::str::from_utf8(&document)
         .map_err(|error| template_error(format!("word/document.xml is not UTF-8: {error}")))?;
     let tree = XmlTree::parse(xml)?;
-    let structure = Structure::validate(&tree)?;
+    let structure = Structure::validate(&tree, TEMPLATE_ACTIVITY_ROWS)?;
     structure.header_guards(&tree)
 }
 
@@ -136,7 +137,7 @@ fn render_from_template(
     weather: &str,
     guards: Option<&GuardDetails>,
 ) -> Result<Vec<u8>, ReportError> {
-    if activities.len() > MAX_ACTIVITIES {
+    if activities.len() > TEMPLATE_ACTIVITY_ROWS {
         return Err(ReportError::TooManyActivities(activities.len()));
     }
     for activity in activities {
@@ -182,7 +183,7 @@ fn render_from_template(
     let xml = std::str::from_utf8(&document)
         .map_err(|e| template_error(format!("word/document.xml is not UTF-8: {e}")))?;
     let tree = XmlTree::parse(xml)?;
-    let structure = Structure::validate(&tree)?;
+    let structure = Structure::validate(&tree, TEMPLATE_ACTIVITY_ROWS)?;
     let mut edits = Vec::new();
 
     set_cell_text(
@@ -256,7 +257,7 @@ fn render_from_template(
     let modified = apply_edits(xml, edits)?;
     // Reparse and recheck the contract after the edits before creating the ZIP.
     let modified_tree = XmlTree::parse(&modified)?;
-    Structure::validate(&modified_tree)?;
+    Structure::validate(&modified_tree, TEMPLATE_ACTIVITY_ROWS)?;
 
     let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
     writer.set_raw_comment(archive.comment().into());
@@ -293,7 +294,7 @@ fn validate_output(bytes: &[u8]) -> Result<(), ReportError> {
             found = true;
             let xml = std::str::from_utf8(&data).map_err(|e| template_error(e.to_string()))?;
             let tree = XmlTree::parse(xml)?;
-            Structure::validate(&tree)?;
+            Structure::validate(&tree, TEMPLATE_ACTIVITY_ROWS)?;
         }
     }
     if !found {
@@ -514,7 +515,8 @@ impl Structure {
         })
     }
 
-    fn validate(tree: &XmlTree<'_>) -> Result<Self, ReportError> {
+    /// Check the template contract for a table with `rows` activity rows.
+    fn validate(tree: &XmlTree<'_>, rows: usize) -> Result<Self, ReportError> {
         let body = tree
             .child(0, "w:body")
             .ok_or_else(|| template_error("document body not found"))?;
@@ -547,11 +549,11 @@ impl Structure {
             return Err(template_error("expected weather label and value not found"));
         }
         let activity_rows = tree.children(tables[1], "w:tr");
-        if activity_rows.len() < FIRST_ACTIVITY_ROW + MAX_ACTIVITIES {
+        let rows_end = FIRST_ACTIVITY_ROW + rows;
+        if activity_rows.len() < rows_end {
             return Err(template_error(format!(
-                "activity table has {} rows and needs at least {}",
-                activity_rows.len(),
-                FIRST_ACTIVITY_ROW + MAX_ACTIVITIES
+                "activity table has {} rows and needs at least {rows_end}",
+                activity_rows.len()
             )));
         }
         let start_handover_cells = tree.children(activity_rows[START_HANDOVER_ROW], "w:tc");
@@ -570,10 +572,12 @@ impl Structure {
                 "expected guard handover details at shift start not found",
             ));
         }
-        if activity_rows.len() <= HANDOVER_ACTIVITY_ROW {
+        // A fixed duty entry sits between the activity rows and the handoff.
+        let closing_row = rows_end + 1;
+        if activity_rows.len() <= closing_row {
             return Err(template_error("guard handover row at shift end not found"));
         }
-        let end_handover_cells = tree.children(activity_rows[HANDOVER_ACTIVITY_ROW], "w:tc");
+        let end_handover_cells = tree.children(activity_rows[closing_row], "w:tc");
         if end_handover_cells.len() < 2 {
             return Err(template_error("guard handover row at shift end not found"));
         }
@@ -598,7 +602,7 @@ impl Structure {
         for (index, row) in activity_rows
             .iter()
             .enumerate()
-            .take(FIRST_ACTIVITY_ROW + MAX_ACTIVITIES)
+            .take(rows_end)
             .skip(FIXED_ACTIVITY_ROW)
         {
             if tree.children(*row, "w:tc").len() < 2 {
@@ -1103,7 +1107,7 @@ mod tests {
         render_docx(shift(), &[activity(1, pasted)], &[], "", &mut output).unwrap();
         let xml = document(output.get_ref());
         let tree = XmlTree::parse(&xml).unwrap();
-        let structure = Structure::validate(&tree).unwrap();
+        let structure = Structure::validate(&tree, TEMPLATE_ACTIVITY_ROWS).unwrap();
         let cells = tree.children(structure.activity_rows[FIRST_ACTIVITY_ROW], "w:tc");
         assert_eq!(tree.text(cells[0]).unwrap(), "22:05");
         let table = tree.child(cells[1], "w:tbl").unwrap();
@@ -1135,7 +1139,7 @@ mod tests {
         render_docx(shift(), &[activity(1, flattened)], &[], "", &mut output).unwrap();
         let xml = document(output.get_ref());
         let tree = XmlTree::parse(&xml).unwrap();
-        let structure = Structure::validate(&tree).unwrap();
+        let structure = Structure::validate(&tree, TEMPLATE_ACTIVITY_ROWS).unwrap();
         let description = tree.children(structure.activity_rows[FIRST_ACTIVITY_ROW], "w:tc")[1];
         let table = tree.child(description, "w:tbl").unwrap();
         let cells = tree.descendants(table, "w:tc");
@@ -1166,7 +1170,7 @@ mod tests {
         .unwrap();
         let xml = document(output.get_ref());
         let tree = XmlTree::parse(&xml).unwrap();
-        let structure = Structure::validate(&tree).unwrap();
+        let structure = Structure::validate(&tree, TEMPLATE_ACTIVITY_ROWS).unwrap();
         let cells = tree.children(structure.activity_rows[FIRST_ACTIVITY_ROW], "w:tc");
         assert!(tree.child(cells[1], "w:tbl").is_none());
         assert_eq!(tree.text(cells[1]).unwrap(), plain);
@@ -1208,7 +1212,7 @@ mod tests {
         let bytes = output.into_inner();
         let xml = document(&bytes);
         let tree = XmlTree::parse(&xml).unwrap();
-        let s = Structure::validate(&tree).unwrap();
+        let s = Structure::validate(&tree, TEMPLATE_ACTIVITY_ROWS).unwrap();
         assert_eq!(tree.text(s.date_cell).unwrap(), "Date: 31 December, 2025.");
         assert_eq!(
             tree.text(s.signature_date).unwrap().trim(),
@@ -1285,7 +1289,8 @@ mod tests {
         }
         let original = document(TEMPLATE);
         let original_tree = XmlTree::parse(&original).unwrap();
-        let original_structure = Structure::validate(&original_tree).unwrap();
+        let original_structure =
+            Structure::validate(&original_tree, TEMPLATE_ACTIVITY_ROWS).unwrap();
         let original_heading = original_structure.note_heading;
         assert_eq!(
             &original[original_tree.nodes[original_heading].range.clone()],
@@ -1328,10 +1333,12 @@ mod tests {
         .unwrap();
         let expected_signature_xml = apply_edits(&original, signature_edits).unwrap();
         let expected_tree = XmlTree::parse(&expected_signature_xml).unwrap();
-        let expected_structure = Structure::validate(&expected_tree).unwrap();
+        let expected_structure =
+            Structure::validate(&expected_tree, TEMPLATE_ACTIVITY_ROWS).unwrap();
         let restored = apply_edits(&xml, restored).unwrap();
         let restored_tree = XmlTree::parse(&restored).unwrap();
-        let restored_structure = Structure::validate(&restored_tree).unwrap();
+        let restored_structure =
+            Structure::validate(&restored_tree, TEMPLATE_ACTIVITY_ROWS).unwrap();
         let ancestor_cell = |tree: &XmlTree<'_>, cell: usize| {
             let row = tree.nodes[cell].parent.unwrap();
             let table = tree.nodes[row].parent.unwrap();
@@ -1368,7 +1375,7 @@ mod tests {
 
         let xml = document(&output.into_inner());
         let tree = XmlTree::parse(&xml).unwrap();
-        let structure = Structure::validate(&tree).unwrap();
+        let structure = Structure::validate(&tree, TEMPLATE_ACTIVITY_ROWS).unwrap();
         assert_eq!(
             tree.text(structure.on_duty_cell).unwrap(),
             "Security Guard:  Sample Duty Guard"
@@ -1410,7 +1417,8 @@ mod tests {
         let defaults = template_guard_details().unwrap();
         let template_xml = document(TEMPLATE);
         let template_tree = XmlTree::parse(&template_xml).unwrap();
-        let template_structure = Structure::validate(&template_tree).unwrap();
+        let template_structure =
+            Structure::validate(&template_tree, TEMPLATE_ACTIVITY_ROWS).unwrap();
         assert_eq!(
             defaults.on_duty,
             value_after_label(
@@ -1455,7 +1463,7 @@ mod tests {
         // Word may save either description as one text run spanning both names.
         let original = document(TEMPLATE);
         let tree = XmlTree::parse(&original).unwrap();
-        let structure = Structure::validate(&tree).unwrap();
+        let structure = Structure::validate(&tree, TEMPLATE_ACTIVITY_ROWS).unwrap();
         let mut edits = Vec::new();
         for cell in [structure.start_handover_cell, structure.end_handover_cell] {
             set_cell_text(&tree, cell, &tree.text(cell).unwrap(), false, &mut edits).unwrap();
@@ -1466,7 +1474,7 @@ mod tests {
             relieved: "Example <C>".into(),
             relieving: "D. Éxample".into(),
         };
-        let activities: Vec<_> = (0..MAX_ACTIVITIES)
+        let activities: Vec<_> = (0..TEMPLATE_ACTIVITY_ROWS)
             .map(|id| activity(id as i64, &format!("S/G example entry {id}")))
             .collect();
         let notes = [note(
@@ -1479,7 +1487,7 @@ mod tests {
 
         let xml = document(&output);
         let tree = XmlTree::parse(&xml).unwrap();
-        let s = Structure::validate(&tree).unwrap();
+        let s = Structure::validate(&tree, TEMPLATE_ACTIVITY_ROWS).unwrap();
         assert_eq!(s.header_guards(&tree).unwrap(), guards);
         assert_eq!(
             tree.text(s.start_handover_cell).unwrap().trim(),
@@ -1508,7 +1516,7 @@ mod tests {
         render_docx(shift(), &activities, &[], "", &mut output).unwrap();
         let xml = document(&output.into_inner());
         let tree = XmlTree::parse(&xml).unwrap();
-        let s = Structure::validate(&tree).unwrap();
+        let s = Structure::validate(&tree, TEMPLATE_ACTIVITY_ROWS).unwrap();
         assert_eq!(
             tree.text_node(s.weather_values[0]).unwrap(),
             "Weather unavailable"
@@ -1533,7 +1541,7 @@ mod tests {
         assert!(render_from_template(b"not a zip", shift(), &[], &[], "", None).is_err());
         let original = document(TEMPLATE);
         let tree = XmlTree::parse(&original).unwrap();
-        let s = Structure::validate(&tree).unwrap();
+        let s = Structure::validate(&tree, TEMPLATE_ACTIVITY_ROWS).unwrap();
         let mut cases = Vec::new();
         for replacement in ["", "<w:p><w:r><w:t>Note to S/O :</w:t></w:r></w:p>"] {
             cases.push(Edit {
