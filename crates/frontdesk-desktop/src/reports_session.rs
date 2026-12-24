@@ -291,6 +291,32 @@ mod tests {
         })
     }
 
+    /// Like [`refresh`], but through the PDF render path the app uses.
+    fn refresh_with_pdf(session: &mut ReportsSession) -> ReportPreview {
+        session
+            .refresh_with(
+                |log, shift| {
+                    ReportSnapshot::load_with_weather(log, shift, || "Test weather".to_owned())
+                },
+                true,
+                true,
+            )
+            .unwrap()
+    }
+
+    fn record_activities(
+        database_path: &Path,
+        shift: Shift,
+        numbers: std::ops::RangeInclusive<u32>,
+    ) {
+        let log = ShiftLog::open(database_path).unwrap();
+        let time = shift.parse_activity_time("10:30").unwrap();
+        for number in numbers {
+            log.record_at(shift, time, &format!("Activity {number}"))
+                .unwrap();
+        }
+    }
+
     #[test]
     fn reopening_reuses_the_preview_until_saved_report_data_changes() {
         let directory = tempfile::tempdir().unwrap();
@@ -540,6 +566,68 @@ mod tests {
             session.preview_pdf(preview.preview_id).unwrap_err(),
             "Refresh the report preview before loading its PDF."
         );
+    }
+
+    #[test]
+    fn shifts_of_any_length_preview_and_export_the_same_pdf() {
+        let directory = tempfile::tempdir().unwrap();
+        let database_path = directory.path().join("frontdesk.sqlite3");
+        let shift = Shift::parse("2026-08-15", 2).unwrap();
+        let mut session = ReportsSession::new(database_path.clone(), shift);
+        let mut recorded = 0;
+
+        for count in [24, 25, 60] {
+            record_activities(&database_path, shift, recorded + 1..=count);
+            recorded = count;
+
+            let preview = refresh_with_pdf(&mut session);
+            assert_eq!(preview.pdf_error, None, "{count} activities");
+            assert!(preview.pdf_available, "{count} activities");
+            assert!(preview.text.contains(&format!("Activity {count}")));
+            let previewed = session.preview_pdf(preview.preview_id).unwrap();
+            assert!(previewed.starts_with(b"%PDF-"));
+
+            let exports = directory.path().join(count.to_string());
+            std::fs::create_dir(&exports).unwrap();
+            session
+                .perform(ReportAction::ExportPdf(exports.clone()))
+                .unwrap();
+            session
+                .perform(ReportAction::ExportWord(exports.clone()))
+                .unwrap();
+            assert_eq!(
+                std::fs::read(exports.join("202608152.pdf")).unwrap(),
+                previewed
+            );
+            let file = std::fs::File::open(exports.join("202608152.docx")).unwrap();
+            let mut xml = String::new();
+            zip::ZipArchive::new(file)
+                .unwrap()
+                .by_name("word/document.xml")
+                .unwrap()
+                .read_to_string(&mut xml)
+                .unwrap();
+            assert!(xml.contains(&format!("Activity {count}")));
+        }
+    }
+
+    #[test]
+    fn a_new_activity_makes_a_long_report_preview_stale() {
+        let directory = tempfile::tempdir().unwrap();
+        let database_path = directory.path().join("frontdesk.sqlite3");
+        let shift = Shift::parse("2026-08-15", 2).unwrap();
+        record_activities(&database_path, shift, 1..=25);
+        let mut session = ReportsSession::new(database_path.clone(), shift);
+        let preview = refresh_with_pdf(&mut session);
+        record_activities(&database_path, shift, 26..=26);
+
+        let error = session
+            .perform(ReportAction::ExportPdf(directory.path().to_path_buf()))
+            .unwrap_err();
+
+        assert!(error.starts_with("The saved report details have changed since this preview."));
+        assert!(!directory.path().join("202608152.pdf").exists());
+        assert!(session.preview_pdf(preview.preview_id).is_err());
     }
 
     #[test]
