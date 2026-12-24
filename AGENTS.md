@@ -20,7 +20,7 @@
 - Legacy Go JSON import is opt-in. Preview before importing, leave source files intact, and preserve the canonical-source idempotency check.
 - Do not replace published files. Preserve publication job stages and retry behavior so recovery resumes from the recorded stage.
 - Keep shift dates and user-entered clock times in `America/Toronto`. Require an explicit-offset RFC 3339 timestamp for overnight dates or ambiguous daylight-saving times. Reject nonexistent local times.
-- Preserve the Word template contract and its 24-activity limit. Validate the template and generated documents before installation, retain existing files on errors, and clean temporary output after failures.
+- Preserve the Word template contract. `Templates.docx` keeps 24 blank activity rows, and the Rust renderer adds a row in memory for each activity past the 24th. Row expansion must not change a report with 24 or fewer activities. The closing handoff follows the last activity row. The Go `tm` CLI keeps its 24-activity limit. Validate the template and generated documents before installation, retain existing files on errors, and clean temporary output after failures.
 - Use current Toronto weather in generated reports. Keep preview and exported observations consistent and preserve offline export with the “Weather unavailable” fallback.
 - Keep Tauri permissions local and minimal. The desktop uses native dialogs and the log plugin. Do not add shell, broad filesystem, or remote-access permissions without an explicit requirement.
 - Keep production Windows builds on the GUI subsystem with no console window. Preserve captured `--help` and `--version` output for package checks.
