@@ -8,7 +8,7 @@ FrontDesk is a desktop app for keeping a shift log, writing handover notes, and 
 
 Get the installer for your computer from the [latest FrontDesk release](https://github.com/darkweb19/front-desk-cli/releases/latest). GitHub marks the newest build that passed all checks as **Latest**.
 
-Published builds have a `desktop-main-<commit>` tag on the [releases page](https://github.com/darkweb19/front-desk-cli/releases). To use FrontDesk without installing it, download and extract the portable archive from the matching [package build](https://github.com/darkweb19/front-desk-cli/actions/workflows/frontdesk-packages.yml).
+Published builds have a `desktop-main-<commit>` tag and a numbered title, such as `FrontDesk v0.2.16`, on the [releases page](https://github.com/darkweb19/front-desk-cli/releases). The number in the title goes up with each published build. Package filenames use the version set in the source. To use FrontDesk without installing it, download and extract the portable archive from the matching [package build](https://github.com/darkweb19/front-desk-cli/actions/workflows/frontdesk-packages.yml).
 
 | Operating system | Architecture | Actions artifact | Native installer | Portable archive |
 | --- | --- | --- | --- | --- |
@@ -61,15 +61,15 @@ PDF preview and export are built into FrontDesk. Install LibreOffice Writer to p
 
 ## Update an installed copy
 
-Open **About FrontDesk → Check for updates**. FrontDesk compares its installed build revision with the published build at GitHub Latest, so it can find updates that share a version number. Save your drafts, choose **Download and open installer**, and follow your operating system’s prompts. Reopen FrontDesk from the application menu after installation. Your shift records stay in the application-data folder.
+Open **About FrontDesk → Check for updates**. FrontDesk compares its installed build revision with the published build at GitHub Latest, so it can find updates that share a version number. Save or clear your drafts, choose **Download and open installer**, and follow your operating system’s prompts. Reopen FrontDesk from the application menu after installation. Your shift records stay in the application-data folder.
 
 If your installed updater checks the tip of `main`, download the current installer manually from GitHub Latest once to switch to the new update channel. Portable users can run the native installer to switch to an installed copy, or replace their portable package from the matching Actions run. [FrontDesk releases](https://github.com/darkweb19/front-desk-cli/releases)
 
 ## Back up your shift records
 
-Before uninstalling FrontDesk, open **Backup → Export backup** and save the file somewhere you can find again. It includes your saved activities, handover notes, templates, guard profiles and presets, shift details, and publication queue. Keep any Word and PDF reports you’ve already saved or published separately.
+Before uninstalling FrontDesk, open **Backup → Export backup** and save the file somewhere you can find again. It includes your activities, handover notes, unfinished drafts, templates, guard profiles and presets, shift details, imported report text, and publication queue. Keep any Word and PDF reports you’ve already saved or published separately.
 
-After reinstalling, open **Backup → Choose backup to restore**, select the file, and click **Restore backup**. Restore requires an empty FrontDesk installation, so it can’t overwrite work you’ve already saved. Save any drafts before exporting. Keep the backup somewhere private.
+After reinstalling, open **Backup → Choose backup to restore**, select the file, and click **Restore backup**. Restore requires an empty FrontDesk installation, so it can’t overwrite work you’ve already saved. A backup that contains publication jobs must be restored on the same kind of operating system, such as Windows to Windows. Keep the backup somewhere private.
 
 From the command line, use `frontdesk-cli --export-backup FrontDesk.frontdesk-backup` or `frontdesk-cli --restore-backup FrontDesk.frontdesk-backup`.
 
@@ -77,9 +77,11 @@ From the command line, use `frontdesk-cli --export-backup FrontDesk.frontdesk-ba
 
 The first full desktop launch opens the Activity Log for today's date in the America/Toronto timezone, with shift code `2`. Use **Change shift** to open another report date and a one-digit shift code from `0` to `9`. A manually selected shift persists across later restarts and midnight. Choose **Today** in the same dialog to resume following the current Toronto date. A saved or edited activity remains bound to the shift shown when you started the action.
 
+FrontDesk saves unfinished text as a draft for the shift you typed it in. The draft is there when you reopen the app or return to that shift. Drafts stay out of the timeline and reports until you save them.
+
 When the window is narrow, hover over a sidebar icon to see its name and keyboard shortcut. Press Tab and choose **Skip to workspace** to move past the navigation. In a short window, use **Add activity** and **Timeline** to switch between capture and saved records.
 
-In the Activity Log and quick capture, enter an optional time on the left and describe the activity on the right. Leave the time blank to record it now, or enter a Toronto time such as `15:25` and press **Tab** to move to the description. Press **Enter** to save.
+In the Activity Log and quick capture, enter an optional time on the left and describe the activity on the right. Leave the time blank to record it now, or enter a Toronto time such as `15:25` and press **Tab** to move to the description. For an activity after midnight, enter the date and time with an offset, such as `2026-08-16T00:15:00-04:00`. Press **Enter** to save.
 
 Use **Find an activity** to filter the selected shift by time or description. Scroll within the Activity timeline to see more entries while keeping its heading and search field in place. Tab to the timeline to scroll using the keyboard. Use these shortcuts to capture entries and switch views.
 
@@ -87,6 +89,9 @@ Use **Find an activity** to filter the selected shift by time or description. Sc
 - **Ctrl+Enter** or **Command+Enter** saves from the Activity Log or quick-capture window.
 - **Shift+Enter** adds a new line in the activity field.
 - **Alt+1–5** opens Activity Log, Handover, Templates, Reports, and History, in that order.
+- **Ctrl+Plus** and **Ctrl+Minus**, or **Command+Plus** and **Command+Minus**, change the text size.
+
+FrontDesk follows your system’s light or dark appearance. Use the button at the bottom of the sidebar to switch.
 
 Start quick capture from the portable package folder.
 
@@ -100,13 +105,15 @@ Start quick capture from the portable package folder.
 
 In PowerShell on Windows, run `.\frontdesk-desktop.exe --quick-capture` from the extracted folder. For an installed macOS app, use `open -a FrontDesk --args --quick-capture`. Choose **Open full log** in the capture window to expand to the complete workspace.
 
-The Handover page keeps separate notes for the selected shift. Templates store reusable activity text that you can fill into a new activity. History searches activity and note text by date range, shift code, and publication status. Selecting a result shows the shift's records and publication jobs.
+The Handover page keeps separate notes for the selected shift. Templates store reusable activity text that you can fill into a new activity. History searches activity and note text by date range, shift code, and publication status. Selecting a result shows the shift's records and publication jobs. Use the **…** button beside a result to export or publish that shift's report.
 
-Choose **Preview report** in the Activity log or open **Reports** to see the PDF for the selected shift. It includes saved activities, handover notes, and Toronto weather. Scroll through the pages or use the page arrows to jump between them. **Fit page** and **Fit width** adjust the view. **Export PDF** saves the same file shown in the preview. **Read text** opens the report summary.
+To add an older Word or PDF report to History, choose **Find local report** and enter its filename, such as `202608152.docx`. FrontDesk searches Desktop, Documents, and Downloads, or a folder you choose. It imports the text and leaves the original file in place. A PDF needs selectable text, so run OCR on scanned files first. Imported text is searchable but can't be used to generate a report.
 
-Copy a table from a webpage or paste a Markdown table with its `| --- | --- |` separator row into an activity or handover note, then save it. **Export Word** creates a bordered, editable table within the report, including bold text and line breaks inside cells.
+Choose **Preview report** in the Activity log or open **Reports** to see the PDF for the selected shift. It includes saved activities, handover notes, and Toronto weather. Scroll through the pages or use the page arrows to jump between them. **Fit page** and **Fit width** adjust the view. **Read text** opens the report summary. Choose **Export options** to open the **Export** tab, pick an existing folder, and save the report. **Export PDF** saves the same file shown in the preview.
 
-Save drafts before previewing. Reopening **Reports** reuses the prepared PDF when the saved activities, handover notes, and guard details are unchanged. Use **Refresh preview** to rebuild it while Reports is open. Reports with more than 24 activities continue onto more pages. If the weather service is unavailable, the report uses “Weather unavailable.”
+Copy a table from a webpage or paste a Markdown table with its `| --- | --- |` separator row into an activity or handover note, then save it. The report shows a bordered table, including bold text and line breaks inside cells. The table stays editable in Word.
+
+Save drafts before previewing so they appear in the report. Reopening **Reports** reuses the prepared PDF when the saved activities, handover notes, and guard details are unchanged. Use **Refresh preview** to rebuild it while Reports is open. Reports with more than 24 activities continue onto more pages. If the weather service is unavailable, the report uses “Weather unavailable.”
 
 ### Guard profiles and presets
 
@@ -130,7 +137,9 @@ For a one-time correction, select **On duty** in the header or **Reports → Gua
 
 ### Publish reports
 
-Publishing looks for the synced Dropbox folder `Family Room/Security Reports/Daily Reports`. For a December 2026 report it creates or reuses `2026 Shift Reports/SHIFT REPORT - DECEMBER 2026`. If discovery cannot find it, choose the Daily Reports folder in **Publish → Destinations**. To publish saved Word reports, choose files in **Bulk Word**. Each PDF is routed by its report filename, and Word originals stay in place. **Publication results** shows each file’s status and lets you retry jobs individually. Publishing uses LibreOffice Writer.
+Publishing looks for the synced Dropbox folder `Family Room/Security Reports/Daily Reports`. If `Family Room` exists, FrontDesk creates the two folders inside it when they are missing. For a December 2026 report it creates or reuses `2026 Shift Reports/SHIFT REPORT - DECEMBER 2026`. If discovery cannot find it, choose the Daily Reports folder in **Publish → Destinations**. You can also change the Word archive folder there.
+
+To publish the selected shift, choose **Current report → Generate & publish**. To publish saved Word reports, choose files in **Bulk Word**. Each PDF is routed by its report filename, and Word originals stay in place. **Publication results** shows each file’s status and lets you retry jobs individually. The **Jobs** tab lists all publication jobs. Publishing uses LibreOffice Writer. If FrontDesk can't find it, set `FRONTDESK_SOFFICE` to the full path of the LibreOffice executable.
 
 Word files use `YYYYMMDD<code>.docx`. A report for August 15, 2026, shift 2 is `202608152.docx`. PDF files use the same basename with a `.pdf` extension. Exports keep the selected shift and saved activities and notes. Word and PDF exports refuse to replace existing files. Publication places PDFs in year and month folders and archives a Word copy under `YYYYMM`, preserving existing files.
 
@@ -145,9 +154,13 @@ cargo run --locked -p frontdesk-cli -- --note "Leave the spare keys at the desk"
 cargo run --locked -p frontdesk-cli -- --list
 cargo run --locked -p frontdesk-cli -- --report-preview
 cargo run --locked -p frontdesk-cli -- --generate /path/to/existing-reports
+cargo run --locked -p frontdesk-cli -- --generate-pdf /path/to/existing-reports
+cargo run --locked -p frontdesk-cli -- --history "service entrance" --code 2
 ```
 
-The desktop app and Rust CLI share the same local SQLite database and selected shift. Use `--follow-today` to follow the current Toronto date again. Activity times accept `HH:MM` on the report date or an RFC 3339 timestamp with an explicit offset for overnight entries and repeated daylight-saving times. Run `frontdesk-cli --help` for editing, templates, history, report, and publication commands.
+`--generate` creates a Word report and `--generate-pdf` creates a PDF. Both use the current folder if you leave out the path.
+
+The desktop app and Rust CLI share the same local SQLite database and selected shift. Use `--follow-today` to follow the current Toronto date again. Activity times accept `HH:MM` on the report date or an RFC 3339 timestamp with an explicit offset for overnight entries and repeated daylight-saving times. Run `frontdesk-cli --help` for editing, templates, history, report, publication, and backup commands. Guard profiles are set up in the desktop app, and CLI reports use the guard details saved for the shift.
 
 The Rust CLI can preview and import data from the legacy Go app's configuration directory. Replace the path with the folder containing `tasks.json`, `notes.json`, or both.
 
@@ -191,4 +204,13 @@ Legacy `tm` data remains in its OS configuration directory: `%APPDATA%\tm` on Wi
 
 Automatic FrontDesk builds watch the Rust and desktop app sources, dependency and toolchain files, the shared Word report template, and packaging or CI changes. README and other documentation changes, unrelated files, and Go-only changes skip FrontDesk packaging. A failed build leaves GitHub Latest on the last verified desktop build.
 
-The legacy `tm` CLI is a standalone Go module in `legacy/tm`; the FrontDesk app and Rust CLI use the Rust workspace. See the [FrontDesk development guide](docs/frontdesk-development.md) for toolchains, build and verification commands, data isolation, and migration workflow. The [distribution guide](docs/frontdesk-distribution.md) covers native and portable package details.
+| Folder | Contents |
+| --- | --- |
+| `crates/frontdesk-core` | Shift records, storage, reports, publishing, history, and backups |
+| `crates/frontdesk-cli` | Rust command-line tool |
+| `crates/frontdesk-desktop` | Tauri desktop app, with the React interface in `frontend/` |
+| `legacy/tm` | Older `tm` Go command-line tool, a standalone module |
+| `scripts` | Packaging, release, and report-check scripts |
+| `docs` | Development and distribution guides, and design decisions |
+
+See the [FrontDesk development guide](docs/frontdesk-development.md) for toolchains, build and verification commands, data isolation, and migration workflow. The [distribution guide](docs/frontdesk-distribution.md) covers native and portable package details.
