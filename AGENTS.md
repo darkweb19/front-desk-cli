@@ -64,7 +64,7 @@
 
 - To check the Word template in LibreOffice, run `python3 scripts/check-report-render.py`. It also needs Poppler.
 - Tauri development and native package builds run the configured frontend hooks from `crates/frontdesk-desktop/frontend`.
-- `frontdesk-rust.yml` verifies Rust and frontend builds on Linux, Windows, and the same Apple silicon runner image used for packaging. Check the run attempt and failed step before changing the workflow. A runner cancellation before job setup has no test result. `frontdesk-runner-retry.yml` retries a failed `main` push up to three times when GitHub never assigned the Apple silicon runner.
+- `frontdesk-rust.yml` verifies Rust and frontend builds on Linux, Windows, and the same Apple silicon runner image used for packaging. Check the run attempt and failed step before changing the workflow. A runner cancellation before job setup has no test result. `frontdesk-runner-retry.yml` retries a failed `main` push up to three times when the only failed jobs are Mac jobs that GitHub never assigned a runner.
 - For a local package check, use a supported native target and `python3 scripts/package-frontdesk.py --check-pdf` from the repository root. The package script expects the target to match the host. PDF and publication checks require LibreOffice. Linux and Windows also use Poppler `pdftotext`, while macOS uses Swift/PDFKit. Linux packaging needs Tauri's GTK/WebKitGTK 4.1 and related development libraries. Windows packaging needs MSVC tools. macOS packaging needs Xcode command-line tools.
 
 ## FrontDesk releases

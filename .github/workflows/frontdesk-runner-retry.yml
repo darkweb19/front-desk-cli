@@ -1,4 +1,4 @@
-name: Retry unavailable Apple silicon runner
+name: Retry unavailable Mac runner
 
 on:
   workflow_run:
@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Retry a job that GitHub could not assign
+      - name: Retry jobs that GitHub could not assign
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -28,23 +28,26 @@ jobs:
           RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
         run: |
           run="repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
-          job_id=$(
+          # Print the unfinished jobs only if every one is a Mac job that never started.
+          job_ids=$(
             gh api "$run/attempts/$RUN_ATTEMPT/jobs" --paginate |
               jq -sr '
                 [.[].jobs[] | select(.conclusion != "success" and .conclusion != "skipped")]
-                | if length == 1 then .[0] else empty end
-                | select(any(.labels[]?; . == "macos-15" or . == "macos-26"))
-                | select(.conclusion == "cancelled" and (.runner_name // "") == "" and (.steps | length) == 0)
-                | .id
+                | select(all(.[];
+                    any(.labels[]?; startswith("macos-"))
+                    and .conclusion == "cancelled" and (.runner_name // "") == "" and (.steps | length) == 0))
+                | .[].id
               '
           )
-          if [[ -z "$job_id" ]]; then
+          if [[ -z "$job_ids" ]]; then
             exit 0
           fi
-          annotations=$(gh api "repos/$GITHUB_REPOSITORY/check-runs/$job_id/annotations" --paginate --jq '.[].message')
-          if [[ "$annotations" != *"The job was not acquired by Runner of type hosted"* ]]; then
-            exit 0
-          fi
+          for job_id in $job_ids; do
+            annotations=$(gh api "repos/$GITHUB_REPOSITORY/check-runs/$job_id/annotations" --paginate --jq '.[].message')
+            if [[ "$annotations" != *"The job was not acquired by Runner of type hosted"* ]]; then
+              exit 0
+            fi
+          done
           if [[ "$(gh api "$run" --jq '.run_attempt')" == "$RUN_ATTEMPT" ]]; then
             gh api --method POST "$run/rerun-failed-jobs"
           fi
