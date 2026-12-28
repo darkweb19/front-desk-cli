@@ -7,17 +7,32 @@ use tempfile::NamedTempFile;
 
 use super::{channel, transport};
 
-fn verify(path: &Path, size: u64, digest: &str) -> Result<(), String> {
-    let mut file = File::open(path).map_err(|e| format!("Could not read the installer: {e}"))?;
-    if file.metadata().map_err(|e| e.to_string())?.len() != size {
-        return Err("The installer download was incomplete. Try again.".into());
+pub(crate) enum Mismatch {
+    Io(io::Error),
+    Size,
+    Checksum,
+}
+
+/// Compare a downloaded file with its expected size and SHA-256.
+pub(crate) fn check_file(path: &Path, size: u64, digest: &str) -> Result<(), Mismatch> {
+    let mut file = File::open(path).map_err(Mismatch::Io)?;
+    if file.metadata().map_err(Mismatch::Io)?.len() != size {
+        return Err(Mismatch::Size);
     }
     let mut hash = Sha256::new();
-    io::copy(&mut file, &mut hash).map_err(|e| format!("Could not verify the installer: {e}"))?;
+    io::copy(&mut file, &mut hash).map_err(Mismatch::Io)?;
     if format!("{:x}", hash.finalize()) != digest {
-        return Err("Installer verification failed. Check for an update again.".into());
+        return Err(Mismatch::Checksum);
     }
     Ok(())
+}
+
+fn verify(path: &Path, size: u64, digest: &str) -> Result<(), String> {
+    check_file(path, size, digest).map_err(|mismatch| match mismatch {
+        Mismatch::Io(error) => format!("Could not verify the installer: {error}"),
+        Mismatch::Size => "The installer download was incomplete. Try again.".into(),
+        Mismatch::Checksum => "Installer verification failed. Check for an update again.".into(),
+    })
 }
 
 pub(super) fn stage(

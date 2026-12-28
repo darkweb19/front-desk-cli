@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import re
 from pathlib import Path
 import sys
 import tempfile
@@ -24,6 +25,18 @@ class NativePackageTests(unittest.TestCase):
         hooks = desktop / bundle["windows"]["nsis"]["installerHooks"]
         self.assertIn("!macro NSIS_HOOK_POSTINSTALL", hooks.read_text())
         self.assertIn("libreoffice-writer", bundle["linux"]["deb"]["recommends"])
+
+    def test_macos_libreoffice_pin_matches_in_app_setup(self):
+        root = Path(__file__).parents[1]
+        workflow = (root / ".github" / "workflows" / "frontdesk-packages.yml").read_text()
+        office = (root / "crates" / "frontdesk-desktop" / "src" / "office_setup.rs").read_text()
+        version = re.search(r"^\s*version=(\d[\d.]*)\s*$", workflow, re.MULTILINE)
+        checksums = re.findall(r"checksum=([0-9a-f]{64})\b", workflow)
+        self.assertIsNotNone(version)
+        self.assertEqual(len(checksums), 2)
+        self.assertIn(version.group(1), office)
+        for checksum in checksums:
+            self.assertIn(checksum, office)
 
     def test_native_build_compiles_both_binaries_in_the_same_tauri_invocation(self):
         target = "x86_64-pc-windows-msvc"

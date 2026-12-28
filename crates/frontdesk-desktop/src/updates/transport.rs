@@ -1,4 +1,5 @@
 // Use the OS curl so HTTPS follows the machine's proxy and trust settings.
+use std::ffi::OsStr;
 use std::fs::File;
 use std::process::{Command, Stdio};
 
@@ -13,6 +14,13 @@ fn curl(timeout: &str) -> Result<Command, String> {
     };
     #[cfg(not(windows))]
     let binary = "/usr/bin/curl";
+    let mut command = https_curl(binary);
+    command.args(["--max-time", timeout]);
+    Ok(command)
+}
+
+/// The HTTPS-only curl flags every download shares. Callers add time limits.
+pub(crate) fn https_curl(binary: impl AsRef<OsStr>) -> Command {
     let mut command = Command::new(binary);
     #[cfg(windows)]
     {
@@ -34,13 +42,11 @@ fn curl(timeout: &str) -> Result<Command, String> {
             "5",
             "--connect-timeout",
             "10",
-            "--max-time",
-            timeout,
             "--user-agent",
             concat!("FrontDesk/", env!("CARGO_PKG_VERSION")),
         ])
         .stdin(Stdio::null());
-    Ok(command)
+    command
 }
 
 fn transfer_error() -> String {

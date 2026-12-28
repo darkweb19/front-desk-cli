@@ -35,6 +35,8 @@ pub(crate) fn run(quick_capture: bool) -> Result<(), Box<dyn Error>> {
             crate::updates::check_desktop_update,
             crate::updates::install_desktop_update,
             crate::updates::get_installed_release,
+            crate::office_setup::get_office_setup,
+            crate::office_setup::install_office,
             crate::commands::app::get_app_info,
             crate::commands::app::open_full_log,
             crate::commands::backup::export_backup,
