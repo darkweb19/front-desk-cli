@@ -64,14 +64,14 @@
 
 - To check the Word template in LibreOffice, run `python3 scripts/check-report-render.py`. It also needs Poppler.
 - Tauri development and native package builds run the configured frontend hooks from `crates/frontdesk-desktop/frontend`.
-- `frontdesk-rust.yml` verifies Rust and frontend builds on Linux, Windows, and the same Apple silicon runner image used for packaging. Check the run attempt and failed step before changing the workflow. A runner cancellation before job setup has no test result. `frontdesk-runner-retry.yml` retries a failed `main` push once when GitHub never assigned the Apple silicon runner.
+- `frontdesk-rust.yml` verifies Rust and frontend builds on Linux, Windows, and the same Apple silicon runner image used for packaging. Check the run attempt and failed step before changing the workflow. A runner cancellation before job setup has no test result. `frontdesk-runner-retry.yml` retries a failed `main` push up to three times when GitHub never assigned the Apple silicon runner.
 - For a local package check, use a supported native target and `python3 scripts/package-frontdesk.py --check-pdf` from the repository root. The package script expects the target to match the host. PDF and publication checks require LibreOffice. Linux and Windows also use Poppler `pdftotext`, while macOS uses Swift/PDFKit. Linux packaging needs Tauri's GTK/WebKitGTK 4.1 and related development libraries. Windows packaging needs MSVC tools. macOS packaging needs Xcode command-line tools.
 
 ## FrontDesk releases
 
 - Keep the Rust workspace, desktop crate, Tauri, and frontend versions and lockfiles in sync.
 - Run `frontdesk-packages.yml` on the release commit from `main`. It builds on native runners for Linux x86-64 and ARM64, macOS Intel and Apple silicon, and Windows x86-64.
-- Package-affecting pushes to `main` publish `desktop-main-<sha>` after Rust and package verification. Each release title gets the next `FrontDesk v<number>`, separate from the package version in the source. The newest verified main commit build is GitHub Latest and is the release the desktop updater checks. Keep the package push paths covered by the Rust push paths.
+- Package-affecting pushes to `main` publish `desktop-main-<sha>` from `frontdesk-publish.yml` after Rust and package verification both pass, in either order. Each release title gets the next `FrontDesk v<number>`, separate from the package version in the source. The newest verified main commit build is GitHub Latest and is the release the desktop updater checks. Keep the package push paths covered by the Rust push paths.
 - Enable `publish_release` on the workflow dispatch to publish a stable version. The job verifies the SHA-256 files from all five builds and attaches the installers and portable archives to a `frontdesk-v<version>` GitHub release for the built commit.
 - Keep the original, checksum-verified `tm` files on each published commit release for legacy clients using the Latest endpoint. Configure their source with `FRONTDESK_LEGACY_TM_TAG` or the manual `legacy_tm_tag` override. Preserve separately versioned FrontDesk and Go tags.
 
