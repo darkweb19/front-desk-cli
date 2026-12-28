@@ -26,7 +26,11 @@ VERSION = "1.2.3"
 
 
 class FakeGitHub:
+    repository = "owner/repository"
+
     def __init__(self):
+        self.releases = []
+        self.comparisons = {}
         self.ref = None
         self.release = None
         self.latest = {"tag_name": "v1.0.4"}
@@ -47,7 +51,9 @@ class FakeGitHub:
         if path == "releases/latest":
             return self.latest
         if path == "releases?per_page=100&page=1":
-            return []
+            return self.releases
+        if path in self.comparisons:
+            return self.comparisons[path]
         if path.startswith("compare/"):
             return {"status": self.compare_status}
         if path == "releases/123/assets?per_page=100":
@@ -122,6 +128,55 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(get.call_count, 2)
         with patch.object(self.api, "get", return_value=second_page):
             self.assertEqual(publisher.next_release_title(self.api, "0.3.0"), "FrontDesk v0.3.0")
+
+    def add_previous_release(self, tag, status, subjects=(), total=None):
+        self.api.releases.append({"tag_name": tag, "name": "FrontDesk v0.2.9", "draft": False})
+        self.api.comparisons[f"compare/{tag}...{REVISION}"] = {
+            "status": status, "ahead_by": len(subjects), "total_commits": total or len(subjects),
+            "commits": [{"sha": f"{index:040x}", "parents": [{}] * (2 if subject.startswith("Merge") else 1),
+                         "commit": {"message": f"{subject}\n\nDetails."}}
+                        for index, subject in enumerate(subjects, 1)],
+        }
+
+    def test_notes_group_the_changes_since_the_previous_release(self):
+        self.add_previous_release("desktop-main-old", "ahead", [
+            "feat(ui): set shift times in presets", "fix(report)!: print `HH:MM` for @someone",
+            "docs: explain shift times", "Merge branch 'topic'", "Tidy <b>rules",
+        ])
+        notes = publisher.release_notes(self.api, REVISION)
+        self.assertIn("## New\n\n- Set shift times in presets (0000000)\n", notes)
+        self.assertIn("## Fixed\n\n- Breaking change: print `HH:MM` for @\u200bsomeone (0000000)\n", notes)
+        self.assertIn("- Explain shift times (0000000)\n- Tidy <\u200bb>rules (0000000)\n\n</details>", notes)
+        self.assertNotIn("Merge", notes)
+        self.assertNotIn("## Faster", notes)
+        self.assertIn(f"https://github.com/owner/repository/compare/desktop-main-old...{REVISION}", notes)
+        for name in publisher.INSTALLERS:
+            self.assertIn(f"`{name}`", notes)
+
+    def test_notes_start_from_the_nearest_earlier_release_of_the_same_kind(self):
+        self.add_previous_release("desktop-main-newer", "behind")
+        self.add_previous_release("desktop-main-far", "ahead", ["fix: far", "fix: near"])
+        self.add_previous_release("desktop-main-near", "ahead", ["fix: near"])
+        self.add_previous_release("frontdesk-v0.2.0", "ahead", ["feat: stable"] * 3)
+        notes = publisher.release_notes(self.api, REVISION)
+        self.assertIn("Near", notes)
+        self.assertNotIn("Far", notes)
+        self.assertIn("compare/frontdesk-v0.2.0...", publisher.release_notes(self.api, REVISION, "frontdesk-v"))
+
+    def test_notes_say_when_the_app_did_not_change_or_the_list_is_cut(self):
+        self.add_previous_release("desktop-main-old", "ahead", ["ci: retry runners"], total=251)
+        notes = publisher.release_notes(self.api, REVISION)
+        self.assertIn("no new features or fixes", notes)
+        self.assertIn("250 more commits", notes)
+
+    def test_first_release_describes_only_its_downloads(self):
+        self.assertTrue(publisher.release_notes(self.api, REVISION).startswith("## Downloads"))
+
+    def test_published_release_carries_its_notes(self):
+        self.add_previous_release("desktop-main-old", "ahead", ["fix: print shift times"])
+        publisher.publish(self.api, REVISION, self.assets, version=VERSION)
+        self.assertEqual(self.api.release["body"], publisher.release_notes(self.api, REVISION))
+        self.assertIn("Print shift times", self.api.release["body"])
 
     def test_publish_uses_a_draft_until_every_remote_digest_matches(self):
         publisher.publish(self.api, REVISION, self.assets, version=VERSION)

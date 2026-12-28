@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
       release_notes:
-        description: Markdown notes for the GitHub release
+        description: Markdown notes for the GitHub release (default is a list of the changes)
         type: string
         required: false
       legacy_tm_tag:
@@ -214,6 +214,10 @@ jobs:
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')
           tag="frontdesk-v$version"
           title=$(GITHUB_TOKEN="$GH_TOKEN" python3 scripts/publish-frontdesk-release.py --next-title)
+          if [[ -z "$RELEASE_NOTES" ]]; then
+            RELEASE_NOTES=$(GITHUB_TOKEN="$GH_TOKEN" FRONTDESK_BUILD_REVISION="$GITHUB_SHA" \
+              python3 scripts/publish-frontdesk-release.py --notes-since frontdesk-v)
+          fi
           cd target/release-assets
 
           packages=(
@@ -252,5 +256,5 @@ jobs:
           gh release create "$tag" "${assets[@]}" \
             --target "$GITHUB_SHA" \
             --title "$title" \
-            --notes "${RELEASE_NOTES:-Native installers and portable packages with SHA-256 checksums.}" \
+            --notes "$RELEASE_NOTES" \
             --latest=false

@@ -20,6 +20,16 @@ INSTALLERS = (
     "frontdesk-aarch64-apple-darwin.dmg",
     "frontdesk-x86_64-pc-windows-msvc-setup.exe",
 )
+DOWNLOADS = (
+    ("Windows (x86-64)", "frontdesk-x86_64-pc-windows-msvc-setup.exe"),
+    ("Mac with Apple silicon", "frontdesk-aarch64-apple-darwin.dmg"),
+    ("Mac with Intel", "frontdesk-x86_64-apple-darwin.dmg"),
+    ("Linux (x86-64)", "frontdesk-x86_64-unknown-linux-gnu.deb"),
+    ("Linux (ARM64)", "frontdesk-aarch64-unknown-linux-gnu.deb"),
+)
+# Conventional commit types that change the app for the people who use it.
+NOTE_SECTIONS = (("feat", "New"), ("fix", "Fixed"), ("perf", "Faster"))
+COMMIT_SUBJECT = re.compile(r"([a-z]+)(?:\([^)]*\))?(!)?: +(.+)")
 LEGACY_BINARIES = (
     "tm_darwin_amd64",
     "tm_darwin_arm64",
@@ -220,6 +230,66 @@ def next_release_title(api, version):
     return f"FrontDesk v{major}.{minor}.{patch}"
 
 
+def changes_since_previous_release(api, revision, prefix):
+    """Return the nearest earlier release's tag and the comparison from it."""
+    nearest = None
+    # Builds can publish out of order, so the newest release is not always the
+    # one before this commit. Ten recent releases cover that without paging.
+    releases = [release for release in api.get("releases?per_page=100&page=1")
+                if not release["draft"] and release["tag_name"].startswith(prefix)]
+    for release in releases[:10]:
+        comparison = api.get(f"compare/{release['tag_name']}...{revision}")
+        if comparison["status"] == "ahead" and (
+                nearest is None or comparison["ahead_by"] < nearest[1]["ahead_by"]):
+            nearest = release["tag_name"], comparison
+    return nearest
+
+
+def note_line(sha, text):
+    # A zero-width space stops commit text from mentioning GitHub users or
+    # starting an HTML tag.
+    text = re.sub(r"([@<])(?=[\w/!])", "\\1\u200b", text)
+    return f"- {text[:1].upper()}{text[1:]} ({sha[:7]})"
+
+
+def release_notes(api, revision, prefix="desktop-main-"):
+    """Describe the changes since the previous release from the commit subjects."""
+    sections = {kind: [] for kind, _ in NOTE_SECTIONS}
+    other = []
+    previous = changes_since_previous_release(api, revision, prefix)
+    lines = []
+    if previous:
+        tag, comparison = previous
+        for commit in comparison["commits"]:
+            if len(commit["parents"]) > 1:
+                continue
+            subject = commit["commit"]["message"].splitlines()[0]
+            match = COMMIT_SUBJECT.fullmatch(subject)
+            kind, breaking, text = match.groups() if match else (None, None, subject)
+            line = note_line(commit["sha"], f"Breaking change: {text}" if breaking else text)
+            sections.get(kind, other).append(line)
+        for kind, heading in NOTE_SECTIONS:
+            if sections[kind]:
+                lines += [f"## {heading}", "", *sections[kind], ""]
+        if not lines:
+            lines += ["This build has no new features or fixes in the app.", ""]
+        if other:
+            lines += ["<details>", "<summary>Other changes (docs, tests and build)</summary>", "",
+                      *other, "", "</details>", ""]
+        # GitHub lists at most 250 commits in one comparison.
+        missing = comparison["total_commits"] - len(comparison["commits"])
+        if missing > 0:
+            lines += [f"{missing} more commits are in the full list.", ""]
+        url = f"https://github.com/{api.repository}/compare/{tag}...{revision}"
+        lines += [f"[See every change since the previous release]({url})", ""]
+    lines += ["## Downloads", "", "| Computer | File |", "| --- | --- |",
+              *(f"| {computer} | `{name}` |" for computer, name in DOWNLOADS), "",
+              "Each installer has a matching `.sha256` file to check the download. "
+              "The `tm` files are for the older command-line app.", "",
+              f"Built from commit {revision} after all checks passed."]
+    return "\n".join(lines) + "\n"
+
+
 def publish(api, revision, assets, *, version, verify_push=True):
     tag = f"desktop-main-{revision}"
     title = f"FrontDesk v{version}"
@@ -232,7 +302,7 @@ def publish(api, revision, assets, *, version, verify_push=True):
             "tag_name": tag,
             "target_commitish": revision,
             "name": title,
-            "body": f"Verified FrontDesk installers for commit `{revision}`. Includes the legacy tm download files.",
+            "body": f"Unfinished FrontDesk release for commit `{revision}`.",
             "draft": True,
             "prerelease": False,
             "make_latest": "false",
@@ -253,6 +323,7 @@ def publish(api, revision, assets, *, version, verify_push=True):
         }
         if release["draft"]:
             changes["name"] = next_release_title(api, version)
+            changes["body"] = release_notes(api, revision)
         release = api.patch(f"releases/{release_id}", changes)
         verify_release(release, tag)
         if release["draft"]:
@@ -265,8 +336,10 @@ def main():
     parser.add_argument("--assets", type=Path, help="Directory containing all matrix artifacts")
     parser.add_argument("--legacy-assets", type=Path, help="Directory containing the original tm release files")
     parser.add_argument("--next-title", action="store_true", help="Print the next FrontDesk release title")
+    parser.add_argument("--notes-since", metavar="TAG_PREFIX",
+                        help="Print notes for the revision since the last release whose tag has this prefix")
     args = parser.parse_args()
-    if not args.next_title and (args.assets is None or args.legacy_assets is None):
+    if not args.next_title and not args.notes_since and (args.assets is None or args.legacy_assets is None):
         parser.error("--assets and --legacy-assets are required when publishing installers")
     revision = os.environ.get("FRONTDESK_BUILD_REVISION", "")
     repository = os.environ.get("GITHUB_REPOSITORY", "")
@@ -285,6 +358,10 @@ def main():
             return 0
         if not re.fullmatch(r"[0-9a-f]{40}", revision):
             raise RuntimeError("FRONTDESK_BUILD_REVISION must be a full lowercase Git commit SHA.")
+        if args.notes_since:
+            sys.stdout.reconfigure(encoding="utf-8")
+            print(release_notes(api, revision, args.notes_since), end="")
+            return 0
         assets = validate_assets(args.assets)
         assets.update(validate_legacy_assets(args.legacy_assets))
         # Manual publication has already passed the reusable Rust workflow
