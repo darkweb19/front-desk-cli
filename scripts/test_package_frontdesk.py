@@ -1,6 +1,7 @@
 """Contract tests for the native package names and source identity."""
 
 import importlib.util
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -17,6 +18,13 @@ spec.loader.exec_module(packager)
 
 
 class NativePackageTests(unittest.TestCase):
+    def test_installers_offer_libreoffice(self):
+        desktop = Path(__file__).parents[1] / "crates" / "frontdesk-desktop"
+        bundle = json.loads((desktop / "tauri.conf.json").read_text())["bundle"]
+        hooks = desktop / bundle["windows"]["nsis"]["installerHooks"]
+        self.assertIn("!macro NSIS_HOOK_POSTINSTALL", hooks.read_text())
+        self.assertIn("libreoffice-writer", bundle["linux"]["deb"]["recommends"])
+
     def test_native_build_compiles_both_binaries_in_the_same_tauri_invocation(self):
         target = "x86_64-pc-windows-msvc"
         with patch.object(packager.shutil, "which", return_value="npm"), patch.object(
