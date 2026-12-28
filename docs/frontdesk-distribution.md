@@ -14,7 +14,7 @@ About looks up the release title for the installed build's exact commit, rather 
 
 The Linux installer adds FrontDesk to the application menu. On macOS, drag `FrontDesk.app` from the disk image to Applications. On Windows, run the NSIS installer. Portable packages include the desktop app and `frontdesk-cli`; Linux and macOS use `./frontdesk-cli --help`, and Windows uses `frontdesk-cli.exe --help` in PowerShell. The macOS portable package contains the actual Tauri `.app` bundle.
 
-The desktop app needs a supported graphical session. Linux needs WebKitGTK 4.1, GTK, and the desktop libraries required by Tauri. The `.deb` declares its runtime dependencies. PDF preview and export use the built-in renderer. Publishing uses LibreOffice. Set `FRONTDESK_SOFFICE` to an executable path to override discovery for publication.
+The desktop app needs a supported graphical session. Linux needs WebKitGTK 4.1, GTK, and the desktop libraries required by Tauri. The `.deb` declares its runtime dependencies. PDF preview and export use the built-in renderer. Publishing uses LibreOffice Writer. The Windows setup offers to install it with winget, and the `.deb` recommends `libreoffice-writer`, so apt installs it unless `--no-install-recommends` is used. On macOS, the app offers to install it on first open, for both the disk image and portable packages. Windows and Linux portable packages need it installed separately. Declining or failing the Windows offer never fails the FrontDesk install. Set `FRONTDESK_SOFFICE` to an executable path to override discovery for publication.
 
 ## Verify and update a package
 

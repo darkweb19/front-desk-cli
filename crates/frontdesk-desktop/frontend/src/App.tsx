@@ -33,17 +33,28 @@ import { ShiftGuardStatus } from "./components/ShiftGuardStatus";
 import { GuardSwitcher } from "./components/GuardSwitcher";
 import { GuardDetailsDialog } from "./components/GuardDetails";
 import { useGuardProfiles, useShiftGuards } from "./guards/useGuards";
+import { OfficeSetupDialog, OfficeSetupNotice } from "./components/OfficeSetup";
+import { useOfficeSetup } from "./office/useOfficeSetup";
 
 type GuardEditor = { screen: "shift" | "presets" };
 
 const UI_SCALE_STORAGE_KEY = "frontdesk.fontScale";
 const UI_SCALE_STEPS = [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4];
 const DESKTOP_STARTED_KEY = "frontdesk.desktopStarted";
+const OFFICE_PROMPTED_KEY = "frontdesk.officeSetupPrompted";
 const isMac = /Macintosh/.test(navigator.userAgent);
 
 function isFirstDesktopLaunch() {
   try {
     return !window.localStorage.getItem(DESKTOP_STARTED_KEY);
+  } catch {
+    return false;
+  }
+}
+
+function wasOfficeSetupPrompted() {
+  try {
+    return Boolean(window.localStorage.getItem(OFFICE_PROMPTED_KEY));
   } catch {
     return false;
   }
@@ -138,6 +149,10 @@ export default function App() {
   const [backupOpen, setBackupOpen] = useState(false);
   const [shiftPickerOpen, setShiftPickerOpen] = useState(false);
   const [shiftPickerError, setShiftPickerError] = useState("");
+  // Owned here so an install continues while the dialog is closed.
+  const office = useOfficeSetup(Boolean(info && !info.quickCapture));
+  const [officeOpen, setOfficeOpen] = useState(false);
+  const officePrompted = useRef(false);
   const [reportsVisited, setReportsVisited] = useState(false);
   const [reportRevision, setReportRevision] = useState(0);
   const [historyVisited, setHistoryVisited] = useState(false);
@@ -622,6 +637,24 @@ export default function App() {
     }
   }, [ready, info?.quickCapture]);
 
+  // Offer setup once per device, after launch focus settles and never over
+  // another dialog.
+  useEffect(() => {
+    if (!ready || !info || info.quickCapture || !office.offered || officePrompted.current) return;
+    const timer = window.setTimeout(() => {
+      if (document.querySelector("dialog[open]")) return;
+      officePrompted.current = true;
+      if (wasOfficeSetupPrompted()) return;
+      try {
+        window.localStorage.setItem(OFFICE_PROMPTED_KEY, "1");
+      } catch {
+        // The offer is still limited to once for this launch.
+      }
+      setOfficeOpen(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [ready, info?.quickCapture, office.offered, shiftPickerOpen, editOpen, deleting, about, backupOpen, guardEditor]);
+
   const capture = (
     <Capture
       view={view}
@@ -873,6 +906,7 @@ export default function App() {
                 revision={reportRevision}
                 guardDetails={guards.assignment}
                 onEditGuards={() => openGuardEditor({ screen: "shift" })}
+                officeNotice={<OfficeSetupNotice office={office} />}
               />
             </div>
           )}
@@ -1018,6 +1052,7 @@ export default function App() {
           onClose={() => setGuardEditor(null)}
         />
       )}
+      {officeOpen && <OfficeSetupDialog office={office} onClose={() => setOfficeOpen(false)} />}
       {backupOpen && (
         <Backup
           hasUnsavedWork={busy || hasDraft || draftSaving || Boolean(draftError)}

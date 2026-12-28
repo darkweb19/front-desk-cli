@@ -1,6 +1,6 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { FileDown, FilePlus2, FileText, RefreshCw, RotateCw, Send, UsersRound, X } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   api,
   errorText,
@@ -61,12 +61,14 @@ export function Reports({
   revision = 0,
   guardDetails,
   onEditGuards,
+  officeNotice,
 }: {
   shift: Shift;
   active?: boolean;
   revision?: number;
   guardDetails: ShiftGuards | null;
   onEditGuards: () => void;
+  officeNotice?: ReactNode;
 }) {
   const [tab, setTab] = useState<ReportTab>("preview");
   const [publishStep, setPublishStep] = useState<PublishTab>("folders");
@@ -475,6 +477,7 @@ export function Reports({
               ))}
             </div>
             <div key={publishStep} className="publication-panel" id="publish-tab-panel" role="tabpanel" aria-labelledby={`publish-tab-${publishStep}`}>
+              {officeNotice}
               {publishStep === "folders" ? (
                 <div className="publish-fields publication-card">
                   <header className="publication-heading">

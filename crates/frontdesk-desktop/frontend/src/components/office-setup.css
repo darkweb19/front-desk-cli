@@ -1,0 +1,34 @@
+.office-setup p {
+  overflow-wrap: anywhere;
+}
+
+.office-setup .modal-actions {
+  flex-wrap: wrap;
+}
+
+.office-progress {
+  display: grid;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+}
+
+.office-progress-text {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.office-progress progress {
+  width: 100%;
+  accent-color: var(--mint-dark);
+}
+
+.dark .office-progress progress {
+  color-scheme: dark;
+}
+
+.publication-panel > .office-notice {
+  margin-bottom: 14px;
+}

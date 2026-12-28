@@ -582,9 +582,13 @@ fn default_candidates() -> Vec<PathBuf> {
     }
     #[cfg(target_os = "macos")]
     {
-        vec![PathBuf::from(
-            "/Applications/LibreOffice.app/Contents/MacOS/soffice",
-        )]
+        const SOFFICE: &str = "Applications/LibreOffice.app/Contents/MacOS/soffice";
+        let mut candidates = vec![Path::new("/").join(SOFFICE)];
+        // In-app setup installs here when /Applications is not writable.
+        if let Some(home) = std::env::var_os("HOME") {
+            candidates.push(Path::new(&home).join(SOFFICE));
+        }
+        candidates
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {

@@ -1,6 +1,6 @@
 mod channel;
-mod package;
-mod transport;
+pub(crate) mod package;
+pub(crate) mod transport;
 
 use std::path::Path;
 use std::sync::Mutex;

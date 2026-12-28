@@ -113,6 +113,8 @@ jobs:
           hdiutil attach "$image" -readonly -nobrowse -mountpoint "$mount"
           trap 'hdiutil detach "$mount" -quiet' EXIT
           ditto "$mount/LibreOffice.app" "$work/LibreOffice.app"
+          # The in-app macOS setup makes the same check.
+          codesign --verify --deep --strict "$work/LibreOffice.app"
           printf 'FRONTDESK_SOFFICE=%s\n' "$work/LibreOffice.app/Contents/MacOS/soffice" >> "$GITHUB_ENV"
       - name: Install Windows PDF tools
         if: runner.os == 'Windows'

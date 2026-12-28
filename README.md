@@ -57,7 +57,12 @@ See the [distribution guide](docs/frontdesk-distribution.md) for upgrades and in
 
 Portable packages contain the desktop app and the `frontdesk-cli` Rust command-line tool. Linux uses a `.tar.gz`. macOS and Windows use `.zip`. The macOS archive includes the actual `FrontDesk.app` bundle. Run `./frontdesk-cli --help` on Linux and macOS or `.\frontdesk-cli.exe --help` in PowerShell on Windows.
 
-PDF preview and export are built into FrontDesk. Install LibreOffice Writer to publish reports.
+PDF preview and export are built into FrontDesk. Publishing reports needs LibreOffice Writer. The Windows and Linux installers and the macOS app handle it as follows:
+
+- **Windows setup:** if LibreOffice is missing, setup asks whether to download and install it with winget. Windows may ask for administrator approval. If you say No, FrontDesk still installs and setup won’t ask again. If the install fails, setup offers to open the LibreOffice download page.
+- **Linux `.deb`:** `sudo apt install ./<file>.deb` installs LibreOffice Writer by default. Add `--no-install-recommends` to skip it.
+- **macOS:** the first time you open FrontDesk without LibreOffice, choose **Install LibreOffice**. It downloads about 300 MB, checks the download, and adds LibreOffice to Applications without replacing a copy you already have. You can keep logging, but leave FrontDesk open until it finishes. If you choose **Not now**, the same button is in **Reports → Publish**.
+- **Windows and Linux portable packages:** install [LibreOffice](https://www.libreoffice.org/download/) yourself.
 
 ## Update an installed copy
 

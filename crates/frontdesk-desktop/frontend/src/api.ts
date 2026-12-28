@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 export interface Shift {
   date: string;
@@ -148,7 +148,24 @@ export interface UpdateCheck {
   revision: string;
 }
 
+export interface OfficeSetup {
+  ready: boolean;
+  offered: boolean;
+  downloadSize: number | null;
+}
+
+export type OfficeProgress =
+  | { phase: "downloading"; done: number; total: number }
+  | { phase: "verifying" }
+  | { phase: "installing" };
+
 export const api = {
+  officeSetup: () => invoke<OfficeSetup>("get_office_setup"),
+  installOffice: (onProgress: (progress: OfficeProgress) => void) => {
+    const channel = new Channel<OfficeProgress>();
+    channel.onmessage = onProgress;
+    return invoke<void>("install_office", { onProgress: channel });
+  },
   guardProfiles: () => invoke<GuardProfile[]>("list_guard_profiles"),
   createGuardProfile: (name: string) => invoke<GuardProfile>("create_guard_profile", { name }),
   guardPresets: () => invoke<GuardPreset[]>("list_guard_presets"),

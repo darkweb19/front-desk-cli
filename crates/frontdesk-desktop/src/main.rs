@@ -8,6 +8,7 @@ mod cli;
 mod commands;
 mod desktop;
 mod dto;
+mod office_setup;
 mod reports_session;
 mod runtime;
 mod state;
