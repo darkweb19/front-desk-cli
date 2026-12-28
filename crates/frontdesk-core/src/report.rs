@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use std::io::{Cursor, Read, Seek, Write};
 use std::ops::Range;
 
-use chrono::{NaiveDate, NaiveTime};
+use chrono::{NaiveDate, NaiveTime, TimeDelta};
 use quick_xml::{
     Reader, escape,
     events::{BytesStart, Event},
@@ -17,6 +17,7 @@ use thiserror::Error;
 use zip::{ZipArchive, ZipWriter};
 
 use crate::guards::GuardDetails;
+use crate::shift::parse_clock_time;
 use crate::{Activity, Note, Shift};
 
 mod table;
@@ -69,6 +70,8 @@ pub enum ReportError {
     EmptyNote,
     #[error("{0} contains a character that cannot be written to a Word document")]
     InvalidText(&'static str),
+    #[error("the shift start and end times must use HH:MM")]
+    InvalidShiftTime,
     #[error("invalid Word template or report: {0}")]
     Template(String),
     #[error("Word archive error: {0}")]
@@ -93,9 +96,9 @@ pub fn render_docx(
     render_docx_inner(shift, activities, notes, weather, None, output)
 }
 
-/// Render a report with the selected on-duty, relieved, and relieving guards.
+/// Render a report with the selected guards and shift hours.
 ///
-/// The supplied names are placed into the existing template text runs so its
+/// The supplied names and times are placed into the existing template text runs so its
 /// labels, styles, and layout remain unchanged.
 pub fn render_docx_with_guards(
     shift: Shift,
@@ -121,7 +124,7 @@ fn render_docx_inner(
     Ok(())
 }
 
-/// Read the guard names in the tracked template for use as legacy defaults.
+/// Read the guard names and hours in the tracked template for use as legacy defaults.
 pub(crate) fn template_guard_details() -> Result<GuardDetails, ReportError> {
     let mut archive = ZipArchive::new(Cursor::new(TEMPLATE))?;
     let mut file = archive.by_name(DOCUMENT)?;
@@ -237,7 +240,6 @@ fn render_from_template(
         append_child(&tree, structure.note_cell, &note_content, &mut edits)?;
     }
     let fixed_cells = tree.children(structure.activity_rows[FIXED_ACTIVITY_ROW], "w:tc");
-    set_cell_text(&tree, fixed_cells[0], "07:15", false, &mut edits)?;
     // The template's fixed rows can abbreviate the on-duty name. Use the
     // full header names for all handoffs even before a shift has been saved.
     let defaults;
@@ -252,7 +254,10 @@ fn render_from_template(
         "Got updates from {} and checked emails/shift reports.",
         guards.relieved
     );
+    let times = FixedTimes::for_shift(guards)?;
+    set_cell_text(&tree, fixed_cells[0], &times.update, false, &mut edits)?;
     set_cell_text(&tree, fixed_cells[1], &relieved_update, false, &mut edits)?;
+    set_shift_times(&tree, &structure, &times, &mut edits)?;
     set_guard_details(&tree, &structure, guards, &mut edits)?;
     for (index, activity) in activities.iter().enumerate() {
         let cells = tree.children(structure.activity_rows[FIRST_ACTIVITY_ROW + index], "w:tc");
@@ -604,7 +609,10 @@ struct Structure {
     activity_rows: Vec<usize>,
     note_cell: usize,
     note_heading: usize,
+    start_handover_time: usize,
     start_handover_cell: usize,
+    closing_entry_time: usize,
+    end_handover_time: usize,
     end_handover_cell: usize,
     signature_paragraph: usize,
     signature_date: usize,
@@ -722,6 +730,10 @@ impl Structure {
         if activity_rows.len() <= closing_row {
             return Err(template_error("guard handover row at shift end not found"));
         }
+        let closing_entry_cells = tree.children(activity_rows[rows_end], "w:tc");
+        if closing_entry_cells.len() < 2 {
+            return Err(template_error("closing duty entry not found"));
+        }
         let end_handover_cells = tree.children(activity_rows[closing_row], "w:tc");
         if end_handover_cells.len() < 2 {
             return Err(template_error("guard handover row at shift end not found"));
@@ -831,7 +843,10 @@ impl Structure {
             activity_rows,
             note_cell,
             note_heading,
+            start_handover_time: start_handover_cells[0],
             start_handover_cell: start_handover_cells[1],
+            closing_entry_time: closing_entry_cells[0],
+            end_handover_time: end_handover_cells[0],
             end_handover_cell: end_handover_cells[1],
             signature_paragraph: signature_paragraph
                 .ok_or_else(|| template_error("signature missing beneath note section"))?,
@@ -839,6 +854,53 @@ impl Structure {
                 .ok_or_else(|| template_error("signature date missing"))?,
         })
     }
+}
+
+/// Times printed around the logged activities, worked out from the shift's hours.
+struct FixedTimes {
+    header_start: String,
+    header_end: String,
+    arrival: String,
+    update: String,
+    closing_entry: String,
+    handoff: String,
+}
+
+impl FixedTimes {
+    /// The gaps are the template's own: a 07:00 to 15:00 shift gets the 06:50,
+    /// 07:15, 14:30 and 15:00 entries it has always had. They wrap at midnight.
+    fn for_shift(guards: &GuardDetails) -> Result<Self, ReportError> {
+        let parse = |time| parse_clock_time(time).map_err(|_| ReportError::InvalidShiftTime);
+        let start = parse(&guards.start_time)?;
+        let end = parse(&guards.end_time)?;
+        let clock = |time: NaiveTime| time.format("%H:%M").to_string();
+        Ok(Self {
+            header_start: start.format(HEADER_TIME_FORMAT).to_string(),
+            header_end: end.format(HEADER_TIME_FORMAT).to_string(),
+            arrival: clock(start - TimeDelta::minutes(10)),
+            update: clock(start + TimeDelta::minutes(15)),
+            closing_entry: clock(end - TimeDelta::minutes(30)),
+            handoff: clock(end),
+        })
+    }
+}
+
+fn set_shift_times(
+    tree: &XmlTree<'_>,
+    structure: &Structure,
+    times: &FixedTimes,
+    edits: &mut Vec<Edit>,
+) -> Result<(), ReportError> {
+    for (target, label, value) in [
+        (structure.start_time, START_TIME_LABEL, &times.header_start),
+        (structure.end_time, END_TIME_LABEL, &times.header_end),
+        (structure.start_handover_time, "", &times.arrival),
+        (structure.closing_entry_time, "", &times.closing_entry),
+        (structure.end_handover_time, "", &times.handoff),
+    ] {
+        replace_labeled_text(tree, target, label, value, edits)?;
+    }
+    Ok(())
 }
 
 fn set_guard_details(
@@ -871,12 +933,12 @@ fn set_guard_details(
         ),
         (structure.note_heading, "", &guards.handoff_heading()),
     ] {
-        replace_guard_text(tree, target, label, value, edits)?;
+        replace_labeled_text(tree, target, label, value, edits)?;
     }
     Ok(())
 }
 
-fn replace_guard_text(
+fn replace_labeled_text(
     tree: &XmlTree<'_>,
     parent: usize,
     label: &str,
@@ -916,7 +978,7 @@ fn replace_guard_text(
         offset = node_end;
     }
     if !written {
-        return Err(template_error("guard text value not found"));
+        return Err(template_error("text to replace not found"));
     }
     Ok(())
 }
@@ -1463,7 +1525,7 @@ mod tests {
             replace(&mut restored, tree.nodes[*paragraph].range.clone(), "");
         }
         let mut signature_edits = Vec::new();
-        replace_guard_text(
+        replace_labeled_text(
             &original_tree,
             original_structure.signature_paragraph,
             "Signature:",
@@ -1683,6 +1745,86 @@ mod tests {
             assert!(render_docx(shift(), activities, notes, weather, &mut output).is_err());
             assert_eq!(output.into_inner(), b"existing");
         }
+    }
+
+    #[test]
+    fn shift_hours_set_the_header_and_the_entries_around_the_activities() {
+        let guards = |start: &str, end: &str| GuardDetails {
+            on_duty: "Sample Duty Guard".into(),
+            relieved: "Sample Relieved Guard".into(),
+            relieving: "Sample Relieving Guard".into(),
+            start_time: start.into(),
+            end_time: end.into(),
+        };
+        let activities: Vec<_> = (0..=TEMPLATE_ACTIVITY_ROWS)
+            .map(|i| activity(i as i64, "Item"))
+            .collect();
+        for (start, end, header, [arrival, update, closing, handoff]) in [
+            (
+                "07:00",
+                "15:00",
+                ["0700", "1500"],
+                ["06:50", "07:15", "14:30", "15:00"],
+            ),
+            (
+                "15:00",
+                "23:00",
+                ["1500", "2300"],
+                ["14:50", "15:15", "22:30", "23:00"],
+            ),
+            (
+                "23:00",
+                "07:00",
+                ["2300", "0700"],
+                ["22:50", "23:15", "06:30", "07:00"],
+            ),
+            // The entries themselves can cross midnight.
+            (
+                "00:05",
+                "00:10",
+                ["0005", "0010"],
+                ["23:55", "00:20", "23:40", "00:10"],
+            ),
+        ] {
+            let guards = guards(start, end);
+            // One report fits the template and the other adds a row.
+            for activities in [&activities[..1], &activities[..]] {
+                let rows = activities.len().max(TEMPLATE_ACTIVITY_ROWS);
+                let mut output = Cursor::new(Vec::new());
+                render_docx_with_guards(shift(), activities, &[], "", &guards, &mut output)
+                    .unwrap();
+                let xml = document(output.get_ref());
+                let tree = XmlTree::parse(&xml).unwrap();
+                let s = Structure::validate(&tree, rows).unwrap();
+                assert_eq!(s.header_guards(&tree).unwrap(), guards);
+                assert_eq!(
+                    tree.text(s.start_time).unwrap(),
+                    format!("Shift Start time:{}", header[0])
+                );
+                assert_eq!(
+                    tree.text(s.end_time).unwrap(),
+                    format!("Shift End time: {}", header[1])
+                );
+                let time = |row: usize| {
+                    let cells = tree.children(s.activity_rows[row], "w:tc");
+                    tree.text(cells[0]).unwrap()
+                };
+                assert_eq!(time(START_HANDOVER_ROW), arrival);
+                assert_eq!(time(FIXED_ACTIVITY_ROW), update);
+                assert_eq!(time(FIRST_ACTIVITY_ROW), "22:05");
+                assert_eq!(time(FIRST_ACTIVITY_ROW + rows), closing);
+                assert_eq!(time(FIRST_ACTIVITY_ROW + rows + 1), handoff);
+            }
+        }
+
+        let mut unchanged = Cursor::new(b"existing".to_vec());
+        for guards in [guards("7 AM", "15:00"), guards("07:00", "")] {
+            assert!(matches!(
+                render_docx_with_guards(shift(), &[], &[], "", &guards, &mut unchanged),
+                Err(ReportError::InvalidShiftTime)
+            ));
+        }
+        assert_eq!(unchanged.into_inner(), b"existing");
     }
 
     fn paragraph_ids(xml: &str) -> Vec<&str> {
@@ -1920,6 +2062,12 @@ mod tests {
             range: tree.nodes[signature].range.clone(),
             replacement: String::new(),
         });
+        for time in [s.start_time, s.end_time] {
+            cases.push(Edit {
+                range: tree.nodes[time].range.clone(),
+                replacement: String::new(),
+            });
+        }
         let heading_cell = tree.children(s.activity_rows[0], "w:tc")[0];
         cases.push(Edit {
             range: tree.nodes[heading_cell].range.clone(),

@@ -113,8 +113,10 @@ impl ReportSnapshot {
     pub fn preview_text(&self) -> String {
         let guards = &self.guards.details;
         let mut text = format!(
-            "Shift: {}\nOn duty: {}\nRelieved: {}\nRelieved by: {}\nWeather: {}\n\n{}\nActivities:\n",
+            "Shift: {}\nHours: {} to {}\nOn duty: {}\nRelieved: {}\nRelieved by: {}\nWeather: {}\n\n{}\nActivities:\n",
             self.shift,
+            guards.start_time,
+            guards.end_time,
             guards.on_duty,
             guards.relieved,
             guards.relieving,
@@ -180,7 +182,7 @@ impl ReportSnapshot {
 
     fn render_word(&self, writer: impl Write + Seek) -> Result<(), ReportError> {
         // The snapshot already resolved either a shift assignment or template defaults.
-        // Use those same names for every export, including the PDF conversion input.
+        // Use those same names and hours for every export, including the PDF conversion input.
         render_docx_with_guards(
             self.shift,
             &self.activities,
@@ -409,6 +411,14 @@ mod tests {
         log.save_shift_guards(shift, &details, None).unwrap();
         assert!(!snapshot.matches_saved_data(&mut log).unwrap());
         assert_eq!(snapshot.guards.details.relieving, "Taylor Example");
+
+        // New hours alone also need a new preview.
+        let snapshot =
+            ReportSnapshot::load_with_weather(&mut log, shift, || WEATHER_UNAVAILABLE.to_owned())
+                .unwrap();
+        details.end_time = "19:00".into();
+        log.save_shift_guards(shift, &details, None).unwrap();
+        assert!(!snapshot.matches_saved_data(&mut log).unwrap());
     }
 
     #[test]
