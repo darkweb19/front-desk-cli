@@ -73,16 +73,16 @@ A successful import of a nonempty directory snapshot is recorded against its can
 
 ## Set guard profiles for a shift
 
-Use sample names and a temporary, absolute `FRONTDESK_DATA_DIR`. A profile owns reusable presets. Each saved shift keeps its own copy of the three names and export folder. `ReportSnapshot` resolves those values once. The desktop and CLI both call `preview_text`, and the document renderer shares the opening, closing and handoff wording with the text preview. The closing handoff follows the last logged activity.
+Use sample names and a temporary, absolute `FRONTDESK_DATA_DIR`. A profile owns reusable presets. Each saved shift keeps its own copy of the three names, the shift start and end times, and the export folder. `ReportSnapshot` resolves those values once. The desktop and CLI both call `preview_text`, and the document renderer shares the opening, closing and handoff wording with the text preview. The closing handoff follows the last logged activity. `FixedTimes` in `report.rs` works out the times of the fixed entries from the shift hours. They keep the template’s gaps, so a 07:00 to 15:00 shift prints 06:50, 07:15, 14:30 and 15:00.
 
 1. In **Guard profiles**, create a profile, save a preset and cancel the shift review. The preset should remain available and the header should be unchanged. Create another profile without a preset and verify **Add preset** is available beside its name.
 2. Search by parts of the profile and preset names in either order. Try a missing name, choose **Clear search**, then press **Escape**. Focus should return to **Guard profiles**.
-3. Choose a preset and select **Save for this shift**. Check the date, shift code, on-duty name and **Preset applied** status. Confirm **Handover** names the next guard. Add a note and check the recipient in **Read text**, Word and PDF.
+3. Choose a preset and select **Save for this shift**. Check the date, shift code, on-duty name and **Preset applied** status. Confirm **Handover** names the next guard. Add a note and check the recipient and the shift hours in **Read text**, Word and PDF. Repeat with an overnight preset such as 23:00 to 07:00, and check that a time such as `3pm` is refused.
 4. Open **On duty** in the header, change the next guard and save. Check that the previous preview is replaced before exporting. The note text should remain unchanged and its heading should identify the new recipient.
 5. In **Manage presets**, edit the reusable handoff. Verify **Saved snapshot** in the directory and confirm the earlier shift still has its saved names and folder. Apply the revised preset to another shift and switch back to check isolation.
 6. Start removing a preset and choose **Keep preset**. Focus should return to the remove button. Repeat in dark mode and in a short window at a larger text size.
 
-The directory and shift review share the native dialog and theme tokens in `guard-details.css`. Controls use a 44 px minimum height. At a dialog width of 440 px the previous and next guard fields sit side by side. On smaller screens they stack. Keep the search field and shift actions reachable when testing long names and folders.
+The directory and shift review share the native dialog and theme tokens in `guard-details.css`. Controls use a 44 px minimum height. At a dialog width of 440 px the previous and next guard fields sit side by side, as do the start and end times. On smaller screens they stack. Keep the search field and shift actions reachable when testing long names and folders.
 
 Run `cargo test --locked -p frontdesk-core --test guard_reports` to verify the exported documents after a preset change and database reopen.
 

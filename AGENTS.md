@@ -19,7 +19,7 @@
 - Preserve user data on failures. Never retry a mutation that has already committed just because its follow-up view refresh failed. Return a committed result with a warning so the UI clears its saved draft and asks for a reload.
 - Report actions use the snapshot produced by the latest successful preview refresh. A refresh failure must make an older snapshot unavailable for export or publication. If saved activities, notes, or guard details changed since the preview, reject the action and require a refresh.
 - PDF export writes the same bytes that the preview shows. Preview and PDF export use the built-in renderer. Only publication uses LibreOffice, and `FRONTDESK_SOFFICE` overrides its location.
-- A saved shift keeps its own copy of the guard names and Word folder. Editing or removing a preset must not change saved shifts.
+- A saved shift keeps its own copy of the guard names, shift start and end times, and Word folder. Editing or removing a preset must not change saved shifts.
 - Keep SQLite and file I/O, LibreOffice conversion, report export, and publication on Rust blocking workers. Do not block the webview event loop with these operations.
 - Keep SQLite schema changes migratable. Raise `CURRENT_VERSION` in `schema.rs` and add a migration step from every earlier version. When you add a table, also add it to `TABLES` and to the empty-installation check in `backup.rs`.
 - Restore a backup only into an empty installation. Never overwrite existing records or modify the backup file.

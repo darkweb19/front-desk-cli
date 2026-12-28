@@ -121,19 +121,23 @@ Open **Guard profiles** in the sidebar. Search by guard or preset name, then sel
 
 | Find a preset | Review the selected shift |
 | --- | --- |
-| ![Guard profiles grouped by on-duty guard with a Weekend preset applied](docs/images/guard-directory.png) | ![Shift review showing the on-duty guard, previous guard and next guard](docs/images/guard-review.png) |
+| ![Guard profiles grouped by on-duty guard with a Weekend preset applied](docs/images/guard-directory.png) | ![Shift review showing the on-duty guard, previous guard, next guard, and shift start and end times](docs/images/guard-review.png) |
 
-To set up a guard for the first time, choose **New guard profile**, enter the on-duty name and select **Save profile and continue**. Enter the previous and next guards. You can also name the preset and choose a personal Word folder. **Save preset** opens the review. **Save for this shift** applies the names to the report. Use **Add preset** beside a profile to save another handoff.
+To set up a guard for the first time, choose **New guard profile**, enter the on-duty name and select **Save profile and continue**. Enter the previous and next guards and the shift start and end times. You can also name the preset and choose a personal Word folder. **Save preset** opens the review. **Save for this shift** applies the names and times to the report. Use **Add preset** beside a profile to save another handoff.
 
 | Shift field | Where it appears in the report |
 | --- | --- |
 | On-duty guard | Security Guard header, first and last duty descriptions, and signature |
-| Previous guard | Relieved, the opening meeting and the 07:15 update |
+| Previous guard | Relieved, the opening meeting and the first update |
 | Next guard | Relieved by, the closing handoff and the **Note to S/O** heading |
+| Shift start | Shift Start time, the opening meeting 10 minutes before it and the first update 15 minutes after it |
+| Shift end | Shift End time, the closing handoff and the closing entry 30 minutes before it |
 
-For a one-time correction, select **On duty** in the header or **Reports → Guard details**, edit the names and save the shift. **Handover** shows the recipient as you write. Until you save guard details for a shift, reports use the full names from the template header.
+Enter both times in 24-hour `HH:MM` format. An end time earlier than the start is the next morning, so a night shift is `23:00` to `07:00`. Presets and shifts saved before FrontDesk stored these times use 07:00 and 15:00. Edit each evening or night preset once to set its hours, then apply it again to any saved shift that needs them.
 
-**Applied** means the shift matches the preset. **Saved snapshot** means the shift has its own names or folder that differ from the preset. Editing or removing a preset leaves saved shifts intact. You can choose a different folder in **Export**.
+For a one-time correction, select **On duty** in the header or **Reports → Guard details**, edit the names or times and save the shift. **Handover** shows the recipient as you write. Until you save guard details for a shift, reports use the full names and the 07:00 to 15:00 hours from the template header.
+
+**Applied** means the shift matches the preset. **Saved snapshot** means the shift has its own names, times or folder that differ from the preset. Editing or removing a preset leaves saved shifts intact. You can choose a different folder in **Export**.
 
 ### Publish reports
 
