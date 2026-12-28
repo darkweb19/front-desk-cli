@@ -364,6 +364,8 @@ mod tests {
             on_duty: "Casey Example".into(),
             relieved: "Morgan".into(),
             relieving: "Taylor".into(),
+            start_time: "07:00".into(),
+            end_time: "15:00".into(),
         };
         log.save_shift_guards(shift, &guards, None).unwrap();
         let first = refresh(&mut session).unwrap();

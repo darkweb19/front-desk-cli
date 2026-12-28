@@ -4,6 +4,7 @@ use std::sync::OnceLock;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 
+use crate::shift::parse_clock_time;
 use crate::{Error, Shift, ShiftLog};
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -13,12 +14,16 @@ pub struct GuardProfile {
     pub name: String,
 }
 
+/// The guards and hours printed in a report. Times are Toronto clock times
+/// written as HH:MM. A shift that ends earlier than it starts runs overnight.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GuardDetails {
     pub on_duty: String,
     pub relieved: String,
     pub relieving: String,
+    pub start_time: String,
+    pub end_time: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -46,6 +51,8 @@ impl GuardDetails {
             on_duty: checked_name(&self.on_duty, "The on-duty guard's name")?,
             relieved: checked_name(&self.relieved, "The relieved guard's name")?,
             relieving: checked_name(&self.relieving, "The relieving guard's name")?,
+            start_time: checked_time(&self.start_time, "The shift start time")?,
+            end_time: checked_time(&self.end_time, "The shift end time")?,
         })
     }
 
@@ -54,6 +61,8 @@ impl GuardDetails {
             on_duty: row.get(start)?,
             relieved: row.get(start + 1)?,
             relieving: row.get(start + 2)?,
+            start_time: row.get(start + 3)?,
+            end_time: row.get(start + 4)?,
         })
     }
 }
@@ -64,6 +73,12 @@ fn checked_name(name: &str, role: &'static str) -> Result<String, Error> {
         return Err(Error::InvalidGuardName(role));
     }
     Ok(name.to_owned())
+}
+
+fn checked_time(time: &str, role: &'static str) -> Result<String, Error> {
+    let time = time.trim();
+    parse_clock_time(time).map_err(|_| Error::InvalidShiftTime(role))?;
+    Ok(time.to_owned())
 }
 
 pub(crate) fn checked_guard_profile_name(name: &str) -> Result<String, Error> {
@@ -164,7 +179,8 @@ fn write_guard_preset(
             }
             transaction.execute(
                 "UPDATE guard_preset SET profile_id = ?1, name = ?2, on_duty = ?3,
-                    relieved = ?4, relieving = ?5, word_folder = ?6 WHERE id = ?7",
+                    relieved = ?4, relieving = ?5, word_folder = ?6, start_time = ?7,
+                    end_time = ?8 WHERE id = ?9",
                 params![
                     profile_id,
                     name,
@@ -172,6 +188,8 @@ fn write_guard_preset(
                     details.relieved,
                     details.relieving,
                     word_folder,
+                    details.start_time,
+                    details.end_time,
                     id
                 ],
             )?;
@@ -179,15 +197,18 @@ fn write_guard_preset(
         }
         None => transaction.query_row(
             "INSERT INTO guard_preset
-                (profile_id, name, on_duty, relieved, relieving, word_folder)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6) RETURNING id",
+                (profile_id, name, on_duty, relieved, relieving, word_folder,
+                 start_time, end_time)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) RETURNING id",
             params![
                 profile_id,
                 name,
                 details.on_duty,
                 details.relieved,
                 details.relieving,
-                word_folder
+                word_folder,
+                details.start_time,
+                details.end_time
             ],
             |row| row.get(0),
         )?,
@@ -242,7 +263,8 @@ impl ShiftLog {
     pub fn guard_presets(&self) -> Result<Vec<GuardPreset>, Error> {
         let mut statement = self.connection.prepare(
             "SELECT preset.id, preset.profile_id, preset.name, preset.on_duty,
-                    preset.relieved, preset.relieving, preset.word_folder
+                    preset.relieved, preset.relieving, preset.start_time,
+                    preset.end_time, preset.word_folder
              FROM guard_preset AS preset
              JOIN guard_profile AS profile ON profile.id = preset.profile_id
              ORDER BY profile.name COLLATE NOCASE, preset.name COLLATE NOCASE, preset.id",
@@ -254,7 +276,7 @@ impl ShiftLog {
                     profile_id: row.get(1)?,
                     name: row.get(2)?,
                     details: GuardDetails::from_row(row, 3)?,
-                    word_folder: row.get(6)?,
+                    word_folder: row.get(8)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -274,6 +296,8 @@ impl ShiftLog {
         let name = checked_guard_preset_name(name)?;
         let relieved = checked_name(&details.relieved, "The relieved guard's name")?;
         let relieving = checked_name(&details.relieving, "The relieving guard's name")?;
+        let start_time = checked_time(&details.start_time, "The shift start time")?;
+        let end_time = checked_time(&details.end_time, "The shift end time")?;
         let word_folder = checked_word_folder(word_folder)?;
         let tx =
             rusqlite::Transaction::new_unchecked(&self.connection, TransactionBehavior::Immediate)?;
@@ -290,6 +314,8 @@ impl ShiftLog {
             on_duty: profile_name.clone(),
             relieved,
             relieving,
+            start_time,
+            end_time,
         };
         let preset = write_guard_preset(
             &tx,
@@ -364,8 +390,9 @@ impl ShiftLog {
         }
     }
 
-    /// Save the effective names for one shift. A preset's folder is copied when
-    /// the preset is applied, so editing a preset cannot revise a saved shift.
+    /// Save the effective names and hours for one shift. A preset's folder is
+    /// copied when the preset is applied, so editing a preset cannot revise a
+    /// saved shift.
     pub fn save_shift_guards(
         &mut self,
         shift: Shift,
@@ -392,13 +419,15 @@ impl ShiftLog {
             String::new()
         };
         tx.execute(
-            "INSERT INTO shift_guards (shift_date, shift_code, on_duty, relieved, relieving, preset_id, word_folder)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+            "INSERT INTO shift_guards (shift_date, shift_code, on_duty, relieved, relieving, preset_id, word_folder,
+                start_time, end_time)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
              ON CONFLICT (shift_date, shift_code) DO UPDATE SET
                on_duty = excluded.on_duty, relieved = excluded.relieved, relieving = excluded.relieving,
-               preset_id = excluded.preset_id, word_folder = excluded.word_folder",
+               preset_id = excluded.preset_id, word_folder = excluded.word_folder,
+               start_time = excluded.start_time, end_time = excluded.end_time",
             params![shift.date().to_string(), shift.code(), details.on_duty, details.relieved,
-                details.relieving, preset_id, word_folder],
+                details.relieving, preset_id, word_folder, details.start_time, details.end_time],
         )?;
         tx.commit()?;
         Ok(ShiftGuards {
@@ -416,14 +445,14 @@ fn read_shift_guards(
 ) -> rusqlite::Result<Option<ShiftGuards>> {
     connection
         .query_row(
-            "SELECT on_duty, relieved, relieving, preset_id, word_folder
+            "SELECT on_duty, relieved, relieving, start_time, end_time, preset_id, word_folder
          FROM shift_guards WHERE shift_date = ?1 AND shift_code = ?2",
             params![shift.date().to_string(), shift.code()],
             |row| {
                 Ok(ShiftGuards {
                     details: GuardDetails::from_row(row, 0)?,
-                    preset_id: row.get(3)?,
-                    word_folder: row.get(4)?,
+                    preset_id: row.get(5)?,
+                    word_folder: row.get(6)?,
                     saved: true,
                 })
             },
@@ -440,6 +469,8 @@ mod tests {
             on_duty: "Casey Example".to_owned(),
             relieved: "Jordan Example".to_owned(),
             relieving: "Taylor Example".to_owned(),
+            start_time: "07:00".into(),
+            end_time: "15:00".into(),
         }
     }
 
@@ -514,6 +545,89 @@ mod tests {
     }
 
     #[test]
+    fn shift_times_must_be_24_hour_clock_times() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut log = ShiftLog::open(directory.path().join("frontdesk.sqlite3")).unwrap();
+        let shift = Shift::parse("2026-08-15", 2).unwrap();
+        let profile = log.create_guard_profile("Casey Example").unwrap();
+        for time in ["", "7:00", "0700", "24:00", "07:60", "07:00:00", "7:00 PM"] {
+            for details in [
+                GuardDetails {
+                    start_time: time.into(),
+                    ..sample_details()
+                },
+                GuardDetails {
+                    end_time: time.into(),
+                    ..sample_details()
+                },
+            ] {
+                assert!(matches!(
+                    log.save_profile_guard_preset(None, profile.id, "", &details, ""),
+                    Err(Error::InvalidShiftTime(_))
+                ));
+                assert!(matches!(
+                    log.save_shift_guards(shift, &details, None),
+                    Err(Error::InvalidShiftTime(_))
+                ));
+            }
+        }
+        assert!(log.guard_presets().unwrap().is_empty());
+        assert!(!log.shift_guards(shift).unwrap().saved);
+
+        let overnight = GuardDetails {
+            start_time: " 23:00 ".into(),
+            end_time: "07:00".into(),
+            ..sample_details()
+        };
+        let preset = log
+            .save_profile_guard_preset(None, profile.id, "Night", &overnight, "")
+            .unwrap();
+        assert_eq!(preset.details.start_time, "23:00");
+        assert_eq!(log.guard_presets().unwrap(), std::slice::from_ref(&preset));
+        let saved = log
+            .save_shift_guards(shift, &preset.details, Some(preset.id))
+            .unwrap();
+        assert_eq!(saved.details, preset.details);
+        assert_eq!(log.shift_guards(shift).unwrap(), saved);
+    }
+
+    #[test]
+    fn version_eight_presets_and_shifts_keep_the_hours_their_reports_printed() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = directory.path().join("frontdesk.sqlite3");
+        let shift = Shift::parse("2026-08-15", 2).unwrap();
+        let details = GuardDetails {
+            start_time: "15:00".into(),
+            end_time: "23:00".into(),
+            ..sample_details()
+        };
+        {
+            let mut log = ShiftLog::open(&database).unwrap();
+            let preset = log.save_guard_preset(None, &details, "").unwrap();
+            log.save_shift_guards(shift, &details, Some(preset.id))
+                .unwrap();
+            log.connection
+                .execute_batch(
+                    "ALTER TABLE guard_preset DROP COLUMN start_time;
+                     ALTER TABLE guard_preset DROP COLUMN end_time;
+                     ALTER TABLE shift_guards DROP COLUMN start_time;
+                     ALTER TABLE shift_guards DROP COLUMN end_time;
+                     PRAGMA user_version = 8;",
+                )
+                .unwrap();
+        }
+
+        let log = ShiftLog::open(&database).unwrap();
+        assert_eq!(log.guard_presets().unwrap()[0].details, sample_details());
+        assert_eq!(log.shift_guards(shift).unwrap().details, sample_details());
+        let defaults = template_details().unwrap();
+        assert_eq!(
+            (defaults.start_time.as_str(), defaults.end_time.as_str()),
+            ("07:00", "15:00")
+        );
+    }
+
+    #[test]
     fn profiles_are_independent_and_can_own_multiple_presets() {
         let directory = tempfile::tempdir().unwrap();
         let log = ShiftLog::open(directory.path().join("frontdesk.sqlite3")).unwrap();
@@ -531,6 +645,8 @@ mod tests {
             on_duty: "Ignored On Duty Value".into(),
             relieved: "Jordan Example".into(),
             relieving: "Taylor Example".into(),
+            start_time: "07:00".into(),
+            end_time: "15:00".into(),
         };
         let first = log
             .save_profile_guard_preset(None, profile.id, "Night Shift", &first_details, "")
@@ -607,6 +723,8 @@ mod tests {
             on_duty: "casey example".into(),
             relieved: "Morgan Example".into(),
             relieving: "Riley Example".into(),
+            start_time: "07:00".into(),
+            end_time: "15:00".into(),
         };
         let (first, second, snapshot) = {
             let mut log = ShiftLog::open(&database).unwrap();
@@ -623,6 +741,10 @@ mod tests {
                      UPDATE guard_preset SET profile_id = NULL;
                      ALTER TABLE guard_preset DROP COLUMN profile_id;
                      ALTER TABLE guard_preset DROP COLUMN name;
+                     ALTER TABLE guard_preset DROP COLUMN start_time;
+                     ALTER TABLE guard_preset DROP COLUMN end_time;
+                     ALTER TABLE shift_guards DROP COLUMN start_time;
+                     ALTER TABLE shift_guards DROP COLUMN end_time;
                      DROP TABLE guard_profile;
                      PRAGMA user_version = 7;",
                 )

@@ -60,10 +60,7 @@ impl Shift {
             }
             return Ok(timestamp.to_utc());
         }
-        let time = NaiveTime::parse_from_str(input, "%H:%M").map_err(|_| ShiftError::Time)?;
-        if time.format("%H:%M").to_string() != input {
-            return Err(ShiftError::Time);
-        }
+        let time = parse_clock_time(input)?;
         match Toronto.from_local_datetime(&self.date.and_time(time)) {
             LocalResult::Single(timestamp) => Ok(timestamp.to_utc()),
             LocalResult::None => Err(ShiftError::MissingTime),
@@ -78,6 +75,15 @@ impl Shift {
     pub fn code(self) -> u8 {
         self.code
     }
+}
+
+/// Parse a 24-hour clock time written as exactly HH:MM.
+pub(crate) fn parse_clock_time(input: &str) -> Result<NaiveTime, ShiftError> {
+    let time = NaiveTime::parse_from_str(input, "%H:%M").map_err(|_| ShiftError::Time)?;
+    if time.format("%H:%M").to_string() != input {
+        return Err(ShiftError::Time);
+    }
+    Ok(time)
 }
 
 impl fmt::Display for Shift {

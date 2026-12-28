@@ -14,6 +14,8 @@ fn saved_shift_uses_its_own_handoff_in_preview_word_and_pdf() {
         on_duty: "Ignored input".into(),
         relieved: "Morgan".into(),
         relieving: "Taylor".into(),
+        start_time: "07:00".into(),
+        end_time: "15:00".into(),
     };
     let preset = log
         .save_profile_guard_preset(None, profile.id, "Day", &details, "")

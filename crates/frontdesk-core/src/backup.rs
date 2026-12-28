@@ -319,13 +319,15 @@ fn validate_backup(connection: &Connection) -> Result<String, BackupError> {
         .map_err(|_| BackupError::Invalid)?;
     }
     let mut guards = connection.prepare(
-        "SELECT on_duty, relieved, relieving, word_folder FROM backup.guard_preset
-         UNION ALL SELECT on_duty, relieved, relieving, word_folder FROM backup.shift_guards",
+        "SELECT on_duty, relieved, relieving, start_time, end_time, word_folder
+         FROM backup.guard_preset
+         UNION ALL SELECT on_duty, relieved, relieving, start_time, end_time, word_folder
+         FROM backup.shift_guards",
     )?;
     let mut guards = guards.query([])?;
     while let Some(row) = guards.next()? {
         let details = crate::GuardDetails::from_row(row, 0)?;
-        let folder: String = row.get(3)?;
+        let folder: String = row.get(5)?;
         if details.validated().map_err(|_| BackupError::Invalid)? != details
             || folder.chars().any(crate::guards::invalid_field_character)
         {
@@ -527,6 +529,8 @@ mod tests {
             on_duty: "Casey Example".into(),
             relieved: "Jordan Example".into(),
             relieving: "Taylor Example".into(),
+            start_time: "23:00".into(),
+            end_time: "07:00".into(),
         };
         let profile = log.create_guard_profile("Casey Example").unwrap();
         let preset = log
@@ -639,6 +643,8 @@ mod tests {
             on_duty: "Casey Example".into(),
             relieved: "Jordan Example".into(),
             relieving: "Taylor Example".into(),
+            start_time: "07:00".into(),
+            end_time: "15:00".into(),
         };
         let folder = directory.path().join("word").display().to_string();
         let mut log = ShiftLog::open(&source).unwrap();
@@ -655,6 +661,8 @@ mod tests {
             on_duty: "casey example".into(),
             relieved: "Morgan Example".into(),
             relieving: "Riley Example".into(),
+            start_time: "07:00".into(),
+            end_time: "15:00".into(),
         };
         let variant = log
             .save_guard_preset(None, &variant_details, &folder)
@@ -671,6 +679,10 @@ mod tests {
                  UPDATE guard_preset SET profile_id = NULL;
                  ALTER TABLE guard_preset DROP COLUMN profile_id;
                  ALTER TABLE guard_preset DROP COLUMN name;
+                 ALTER TABLE guard_preset DROP COLUMN start_time;
+                 ALTER TABLE guard_preset DROP COLUMN end_time;
+                 ALTER TABLE shift_guards DROP COLUMN start_time;
+                 ALTER TABLE shift_guards DROP COLUMN end_time;
                  DROP TABLE guard_profile;
                  PRAGMA user_version = 7;",
             )

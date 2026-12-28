@@ -396,6 +396,8 @@ mod tests {
             on_duty: "Casey Example".into(),
             relieved: "Jordan Example".into(),
             relieving: "Taylor Example".into(),
+            start_time: "07:00".into(),
+            end_time: "15:00".into(),
         };
         log.save_shift_guards(shift, &details, None).unwrap();
         let snapshot =

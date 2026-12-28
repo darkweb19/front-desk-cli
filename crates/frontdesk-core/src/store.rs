@@ -35,6 +35,8 @@ pub enum Error {
     TemplateHasDraft { date: String, code: u8 },
     #[error("{0} must be 1 to 80 characters on a single line")]
     InvalidGuardName(&'static str),
+    #[error("{0} must be a 24-hour time in HH:MM format, such as 07:00 or 23:00")]
+    InvalidShiftTime(&'static str),
     #[error("choose an absolute folder path for Word reports")]
     InvalidGuardFolder,
     #[error("the selected guard preset no longer exists")]

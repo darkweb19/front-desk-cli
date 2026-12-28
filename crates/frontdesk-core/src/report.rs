@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use std::io::{Cursor, Read, Seek, Write};
 use std::ops::Range;
 
-use chrono::NaiveDate;
+use chrono::{NaiveDate, NaiveTime};
 use quick_xml::{
     Reader, escape,
     events::{BytesStart, Event},
@@ -36,6 +36,9 @@ pub(crate) const TEMPLATE_ACTIVITY_ROWS: usize = 24;
 const FIRST_ACTIVITY_ROW: usize = 3;
 const START_HANDOVER_ROW: usize = 1;
 const FIXED_ACTIVITY_ROW: usize = 2;
+const START_TIME_LABEL: &str = "Shift Start time:";
+const END_TIME_LABEL: &str = "Shift End time:";
+const HEADER_TIME_FORMAT: &str = "%H%M";
 
 impl GuardDetails {
     /// First fixed duty entry in the report, before the logged activities.
@@ -594,6 +597,8 @@ struct Structure {
     on_duty_cell: usize,
     relieved_cell: usize,
     relieving_cell: usize,
+    start_time: usize,
+    end_time: usize,
     date_cell: usize,
     weather_values: Vec<usize>,
     activity_rows: Vec<usize>,
@@ -605,14 +610,20 @@ struct Structure {
     signature_date: usize,
 }
 
-fn cell_with_label(tree: &XmlTree<'_>, row: usize, label: &str) -> Result<usize, ReportError> {
+/// The one child element of this kind whose text starts with a header label.
+fn child_with_label(
+    tree: &XmlTree<'_>,
+    parent: usize,
+    name: &str,
+    label: &str,
+) -> Result<usize, ReportError> {
     let mut found = None;
-    for cell in tree.children(row, "w:tc") {
-        if tree.text(cell)?.trim_start().starts_with(label) && found.replace(cell).is_some() {
-            return Err(template_error(format!("multiple {label} header cells")));
+    for child in tree.children(parent, name) {
+        if tree.text(child)?.trim_start().starts_with(label) && found.replace(child).is_some() {
+            return Err(template_error(format!("multiple {label} header labels")));
         }
     }
-    found.ok_or_else(|| template_error(format!("{label} header cell not found")))
+    found.ok_or_else(|| template_error(format!("{label} header label not found")))
 }
 
 fn value_after_label(tree: &XmlTree<'_>, cell: usize, label: &str) -> Result<String, ReportError> {
@@ -623,9 +634,17 @@ fn value_after_label(tree: &XmlTree<'_>, cell: usize, label: &str) -> Result<Str
         .ok_or_else(|| template_error(format!("{label} header label not found")))?
         .trim();
     if value.is_empty() {
-        return Err(template_error(format!("{label} guard name not found")));
+        return Err(template_error(format!("{label} header value not found")));
     }
     Ok(value.to_owned())
+}
+
+/// A header time as HH:MM. The template writes these without a colon.
+fn header_time(tree: &XmlTree<'_>, paragraph: usize, label: &str) -> Result<String, ReportError> {
+    let value = value_after_label(tree, paragraph, label)?;
+    let time = NaiveTime::parse_from_str(&value, HEADER_TIME_FORMAT)
+        .map_err(|_| template_error(format!("invalid {label} header value")))?;
+    Ok(time.format("%H:%M").to_string())
 }
 
 impl Structure {
@@ -634,6 +653,8 @@ impl Structure {
             on_duty: value_after_label(tree, self.on_duty_cell, "Security Guard:")?,
             relieved: value_after_label(tree, self.relieved_cell, "Relieved:")?,
             relieving: value_after_label(tree, self.relieving_cell, "Relieved by:")?,
+            start_time: header_time(tree, self.start_time, START_TIME_LABEL)?,
+            end_time: header_time(tree, self.end_time, END_TIME_LABEL)?,
         })
     }
 
@@ -650,13 +671,15 @@ impl Structure {
         if header.len() < 3 {
             return Err(template_error("header date row not found"));
         }
-        let on_duty_cell = cell_with_label(tree, header[0], "Security Guard:")?;
-        let relieved_cell = cell_with_label(tree, header[1], "Relieved:")?;
-        let relieving_cell = cell_with_label(tree, header[1], "Relieved by:")?;
+        let on_duty_cell = child_with_label(tree, header[0], "w:tc", "Security Guard:")?;
+        let relieved_cell = child_with_label(tree, header[1], "w:tc", "Relieved:")?;
+        let relieving_cell = child_with_label(tree, header[1], "w:tc", "Relieved by:")?;
         let date_cells = tree.children(header[2], "w:tc");
         if date_cells.len() < 2 || !tree.text(date_cells[1])?.trim().starts_with("Date:") {
             return Err(template_error("expected date label not found"));
         }
+        let start_time = child_with_label(tree, date_cells[0], "w:p", START_TIME_LABEL)?;
+        let end_time = child_with_label(tree, date_cells[0], "w:p", END_TIME_LABEL)?;
         let weather_cells = tree.children(header[1], "w:tc");
         if weather_cells.len() < 3 {
             return Err(template_error("weather cell not found"));
@@ -801,6 +824,8 @@ impl Structure {
             on_duty_cell,
             relieved_cell,
             relieving_cell,
+            start_time,
+            end_time,
             date_cell: date_cells[1],
             weather_values: weather_nodes[1..].to_vec(),
             activity_rows,
@@ -1491,6 +1516,8 @@ mod tests {
             on_duty: "Sample Duty Guard".into(),
             relieved: "Sample Relieved Guard".into(),
             relieving: "Sample Relieving Guard".into(),
+            start_time: "07:00".into(),
+            end_time: "15:00".into(),
         };
         let mut output = Cursor::new(Vec::new());
         render_docx_with_guards(shift(), &[], &[], "", &guards, &mut output).unwrap();
@@ -1595,6 +1622,8 @@ mod tests {
             on_duty: "Example A & B".into(),
             relieved: "Example <C>".into(),
             relieving: "D. Éxample".into(),
+            start_time: "07:00".into(),
+            end_time: "15:00".into(),
         };
         let activities: Vec<_> = (0..TEMPLATE_ACTIVITY_ROWS)
             .map(|id| activity(id as i64, &format!("S/G example entry {id}")))
@@ -1669,6 +1698,8 @@ mod tests {
             on_duty: "Sample Duty Guard".into(),
             relieved: "Sample Relieved Guard".into(),
             relieving: "Sample Relieving Guard".into(),
+            start_time: "07:00".into(),
+            end_time: "15:00".into(),
         };
         let notes = [note(1, "Parcel held at the desk")];
         for count in [25, 60] {

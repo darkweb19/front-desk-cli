@@ -4,7 +4,7 @@ use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 
 use crate::Error;
 
-pub(crate) const CURRENT_VERSION: i64 = 8;
+pub(crate) const CURRENT_VERSION: i64 = 9;
 
 pub(super) fn migrate(connection: &mut Connection) -> Result<(), Error> {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -41,7 +41,7 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<(), Error> {
         4 => {
             transaction.execute_batch(DRAFT_SCHEMA)?;
         }
-        5 | 6 | 7 | CURRENT_VERSION => {}
+        5 | 6 | 7 | 8 | CURRENT_VERSION => {}
         _ => return Err(Error::SchemaVersion(version)),
     }
     if version < 6 {
@@ -52,6 +52,9 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<(), Error> {
     }
     if version < 8 {
         migrate_guard_profiles(&transaction)?;
+    }
+    if version < 9 {
+        transaction.execute_batch(SHIFT_TIMES_SCHEMA)?;
     }
     if version < CURRENT_VERSION {
         transaction.pragma_update(None, "user_version", CURRENT_VERSION)?;
@@ -157,6 +160,19 @@ CREATE TABLE imported_report (
     text TEXT NOT NULL CHECK (length(CAST(text AS BLOB)) BETWEEN 1 AND 524288)
 ) STRICT;
 CREATE INDEX imported_report_shift ON imported_report (shift_date, shift_code, id);";
+
+// Reports printed these fixed times before presets had their own, so the
+// defaults keep earlier shifts as they were.
+const SHIFT_TIMES_SCHEMA: &str = "
+ALTER TABLE guard_preset ADD COLUMN start_time TEXT NOT NULL DEFAULT '07:00'
+    CHECK (start_time GLOB '[0-2][0-9]:[0-5][0-9]');
+ALTER TABLE guard_preset ADD COLUMN end_time TEXT NOT NULL DEFAULT '15:00'
+    CHECK (end_time GLOB '[0-2][0-9]:[0-5][0-9]');
+ALTER TABLE shift_guards ADD COLUMN start_time TEXT NOT NULL DEFAULT '07:00'
+    CHECK (start_time GLOB '[0-2][0-9]:[0-5][0-9]');
+ALTER TABLE shift_guards ADD COLUMN end_time TEXT NOT NULL DEFAULT '15:00'
+    CHECK (end_time GLOB '[0-2][0-9]:[0-5][0-9]');
+";
 
 fn migrate_guard_profiles(transaction: &Transaction<'_>) -> Result<(), Error> {
     transaction.execute_batch(
