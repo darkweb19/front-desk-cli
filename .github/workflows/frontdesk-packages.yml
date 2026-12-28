@@ -19,7 +19,8 @@ on:
     branches:
       - main
       - 'frontdesk/**'
-    # Keep package push paths in sync with frontdesk-rust.yml.
+    # Each push here releases an update to users, so list only files that change
+    # the app or its installers. Keep every path in frontdesk-rust.yml too.
     paths:
       - 'crates/frontdesk-core/src/**'
       - 'crates/frontdesk-cli/src/**'
@@ -36,9 +37,6 @@ on:
       - 'rust-toolchain.toml'
       - 'legacy/tm/internal/template/Templates.docx'
       - 'scripts/package-frontdesk.py'
-      - 'scripts/publish-frontdesk-release.py'
-      - '.github/workflows/frontdesk-packages.yml'
-      - '.github/workflows/frontdesk-rust.yml'
 
 permissions:
   contents: read

@@ -23,11 +23,8 @@ on:
       - 'rust-toolchain.toml'
       - 'legacy/tm/internal/template/Templates.docx'
       - 'scripts/package-frontdesk.py'
-      - 'scripts/publish-frontdesk-release.py'
-      - '.github/workflows/frontdesk-packages.yml'
       - '.github/workflows/frontdesk-rust.yml'
       - 'crates/*/tests/**'
-      - 'scripts/test_*frontdesk*.py'
   pull_request:
     paths:
       - 'crates/frontdesk-core/src/**'
@@ -45,11 +42,8 @@ on:
       - 'rust-toolchain.toml'
       - 'legacy/tm/internal/template/Templates.docx'
       - 'scripts/package-frontdesk.py'
-      - 'scripts/publish-frontdesk-release.py'
-      - '.github/workflows/frontdesk-packages.yml'
       - '.github/workflows/frontdesk-rust.yml'
       - 'crates/*/tests/**'
-      - 'scripts/test_*frontdesk*.py'
 
 permissions:
   contents: read
