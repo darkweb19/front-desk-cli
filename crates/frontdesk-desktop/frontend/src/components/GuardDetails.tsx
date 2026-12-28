@@ -1,4 +1,4 @@
-import { CalendarDays, Folder, LogIn, LogOut, Plus, UserPlus, UserRound, UsersRound } from "lucide-react";
+import { CalendarDays, Clock3, Folder, LogIn, LogOut, Plus, UserPlus, UserRound, UsersRound } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   api,
@@ -16,7 +16,9 @@ import { PathField } from "./Fields";
 import { Modal } from "./Modal";
 import "./guard-details.css";
 
-const emptyDetails: GuardDetails = { onDuty: "", relieved: "", relieving: "" };
+// Matches the 24-hour HH:MM times that the core accepts.
+const clockTime = "([01][0-9]|2[0-3]):[0-5][0-9]";
+const emptyDetails: GuardDetails = { onDuty: "", relieved: "", relieving: "", startTime: "", endTime: "" };
 
 type PresetForm = {
   id: number | null;
@@ -28,7 +30,7 @@ type PresetForm = {
 type Screen = "shift" | "presets" | "preset-form" | "profile-form";
 type InitialScreen = "shift" | "presets";
 
-function NamesFields({
+function DetailsFields({
   value,
   onChange,
   disabled,
@@ -57,6 +59,18 @@ function NamesFields({
         <input aria-describedby="guard-next" value={value.relieving} onChange={(event) => onChange({ ...value, relieving: event.target.value })}
           required maxLength={80} disabled={disabled} autoComplete="off" />
         <small id="guard-next">Receives the handoff note</small>
+      </label>
+      <label className="field">
+        <span><Clock3 size={16} aria-hidden="true" /> Shift start</span>
+        <input aria-describedby="guard-start" value={value.startTime} onChange={(event) => onChange({ ...value, startTime: event.target.value })}
+          required pattern={clockTime} title="24-hour time, for example 07:00" placeholder="HH:MM" disabled={disabled} autoComplete="off" />
+        <small id="guard-start">24-hour time, such as 07:00</small>
+      </label>
+      <label className="field">
+        <span><Clock3 size={16} aria-hidden="true" /> Shift end</span>
+        <input aria-describedby="guard-end" value={value.endTime} onChange={(event) => onChange({ ...value, endTime: event.target.value })}
+          required pattern={clockTime} title="24-hour time, for example 15:00" placeholder="HH:MM" disabled={disabled} autoComplete="off" />
+        <small id="guard-end">Can be the next morning</small>
       </label>
     </div>
   );
@@ -225,7 +239,7 @@ export function GuardDetailsDialog({
       onPresetSaved(saved);
       if (form.id === null) {
         review(saved);
-        setMessage("Preset saved. Review the names before saving this shift.");
+        setMessage("Preset saved. Review the details before saving this shift.");
       } else {
         navigate("presets");
         setMessage("Preset updated. Saved shifts keep their details and folder.");
@@ -280,7 +294,7 @@ export function GuardDetailsDialog({
               <h3 ref={screenHeading} tabIndex={-1} className="guard-shift">
                 <CalendarDays size={17} aria-hidden="true" />{shiftName(shift)}
               </h3>
-              <p>Review the names for this report. Edits apply only to this shift.</p>
+              <p>Review the names and times for this report. Edits apply only to this shift.</p>
             </div>
             {loading ? <p role="status">Loading guard details…</p> : loadError || !assignment ? (
               <div className="guard-notice" role="alert">
@@ -313,8 +327,8 @@ export function GuardDetailsDialog({
                   </button>
                 </div>
                 {listStatus}
-                {!assignment.saved && !draft && <p className="guard-note">These names come from the report template. Check them before saving.</p>}
-                <NamesFields value={details} onChange={(details) => setDraft({ details, presetId })} disabled={working} />
+                {!assignment.saved && !draft && <p className="guard-note">These details come from the report template. Check them before saving.</p>}
+                <DetailsFields value={details} onChange={(details) => setDraft({ details, presetId })} disabled={working} />
                 {effectiveFolder && <p className="guard-folder">
                   <span><Folder size={16} aria-hidden="true" /> Personal Word folder</span><code>{effectiveFolder}</code>
                 </p>}
@@ -368,7 +382,7 @@ export function GuardDetailsDialog({
               {message ? <p className="guard-message" role="status">{message}</p> : (
                 <p>{form.id === null
                   ? "Save a reusable handoff, then review it before applying it to this shift."
-                  : "Changes apply to future handoffs. Saved shifts keep their names and folder."}</p>
+                  : "Changes apply to future handoffs. Saved shifts keep their details and folder."}</p>
               )}
             </div>
             {listStatus}
@@ -400,7 +414,7 @@ export function GuardDetailsDialog({
               <input value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
                 placeholder="For example, Weekday morning" maxLength={80} disabled={working} autoComplete="off" />
             </label>
-            <NamesFields value={form.details} onChange={(details) => setForm((current) => ({ ...current, details }))}
+            <DetailsFields value={form.details} onChange={(details) => setForm((current) => ({ ...current, details }))}
               disabled={working} includeOnDuty={false} />
             <PathField label="Personal Word folder (optional)" value={form.wordFolder}
               onChange={(wordFolder) => setForm((current) => ({ ...current, wordFolder }))} disabled={working}

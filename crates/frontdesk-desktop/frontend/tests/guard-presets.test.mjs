@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { filterGuardPresets, matchesPreset, presetLabel, presetStatus, profileInitials } from "../src/guards/presets.ts";
+import { filterGuardPresets, hoursLabel, matchesPreset, presetLabel, presetStatus, profileInitials } from "../src/guards/presets.ts";
 
 const profiles = [{ id: 1, name: "West" }, { id: 2, name: "East" }];
 const morning = {
   id: 1, profileId: 1, name: "Morning",
-  details: { onDuty: "West", relieved: "North", relieving: "South" },
+  details: { onDuty: "West", relieved: "North", relieving: "South", startTime: "07:00", endTime: "15:00" },
   wordFolder: "",
 };
 const evening = {
@@ -40,11 +40,14 @@ test("a partial name matches data without matching the static Relieved label", (
   ]);
 });
 
-test("an applied preset must still match the shift's saved names and folder", () => {
+test("an applied preset must still match the shift's saved names, times and folder", () => {
   const saved = { saved: true, presetId: morning.id, details: morning.details, wordFolder: "" };
   assert.ok(matchesPreset(saved, morning));
   assert.equal(matchesPreset(saved, { ...morning, wordFolder: "/reports" }), false);
   assert.equal(matchesPreset(saved, { ...morning, details: evening.details }), false);
+  for (const time of [{ startTime: "06:00" }, { endTime: "19:00" }]) {
+    assert.equal(matchesPreset(saved, { ...morning, details: { ...morning.details, ...time } }), false);
+  }
   assert.equal(matchesPreset({ ...saved, presetId: null }, morning), false);
 });
 
@@ -54,9 +57,10 @@ test("profile initials use the first and last names and keep whole Unicode chara
   assert.equal(profileInitials("𠮷 山"), "𠮷山");
 });
 
-test("preset labels distinguish the previous guard from the next guard", () => {
-  assert.equal(presetLabel(morning), "West · Morning · From North · To South");
-  assert.equal(presetLabel({ ...morning, name: "" }), "West · From North · To South");
+test("preset labels show the hours and distinguish the previous guard from the next guard", () => {
+  assert.equal(hoursLabel(morning), "07:00 to 15:00");
+  assert.equal(presetLabel(morning), "West · Morning · 07:00 to 15:00 · From North · To South");
+  assert.equal(presetLabel({ ...morning, name: "" }), "West · 07:00 to 15:00 · From North · To South");
 });
 
 test("preset status always describes the saved shift, including changed folders", () => {

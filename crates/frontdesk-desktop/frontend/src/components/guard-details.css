@@ -239,6 +239,7 @@ dialog.guard-dialog[open] {
   overflow-wrap: anywhere;
 }
 .guard-preset-title strong { color: var(--ink); font-size: var(--guard-body); }
+.guard-preset-hours,
 .guard-preset-folder { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .guard-preset-folder code { font: inherit; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .guard-applied, .guard-snapshot {

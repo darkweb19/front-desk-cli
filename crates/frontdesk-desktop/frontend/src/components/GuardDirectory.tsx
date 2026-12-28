@@ -1,7 +1,7 @@
-import { CalendarDays, Check, ChevronRight, Folder, Pencil, Plus, Search, Trash2, UserPlus, UsersRound } from "lucide-react";
+import { CalendarDays, Check, ChevronRight, Clock3, Folder, Pencil, Plus, Search, Trash2, UserPlus, UsersRound } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { shiftName, type GuardPreset, type GuardProfile, type Shift, type ShiftGuards } from "../api";
-import { filterGuardPresets, handoffLabel, presetLabel, presetStatus, profileInitials } from "../guards/presets";
+import { filterGuardPresets, handoffLabel, hoursLabel, presetLabel, presetStatus, profileInitials } from "../guards/presets";
 
 export function GuardDirectory({
   shift, assignment, profiles, presets, listStatus, working, message, error,
@@ -104,6 +104,9 @@ export function GuardDirectory({
                               </span>}
                             </span>
                             <span>{handoffLabel(preset)}</span>
+                            <span className="guard-preset-hours">
+                              <Clock3 size={14} aria-hidden="true" />{hoursLabel(preset)}
+                            </span>
                             {preset.wordFolder && <span className="guard-preset-folder">
                               <Folder size={14} aria-hidden="true" /><code title={preset.wordFolder}>{preset.wordFolder}</code>
                             </span>}

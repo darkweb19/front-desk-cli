@@ -59,6 +59,8 @@ export interface GuardDetails {
   onDuty: string;
   relieved: string;
   relieving: string;
+  startTime: string;
+  endTime: string;
 }
 export interface GuardProfile {
   id: number;

@@ -4,8 +4,12 @@ export function handoffLabel(preset: GuardPreset) {
   return `From ${preset.details.relieved} · To ${preset.details.relieving}`;
 }
 
+export function hoursLabel(preset: GuardPreset) {
+  return `${preset.details.startTime} to ${preset.details.endTime}`;
+}
+
 export function presetLabel(preset: GuardPreset) {
-  return [preset.details.onDuty, preset.name, handoffLabel(preset)].filter(Boolean).join(" · ");
+  return [preset.details.onDuty, preset.name, hoursLabel(preset), handoffLabel(preset)].filter(Boolean).join(" · ");
 }
 
 export function matchesPreset(assignment: ShiftGuards | null, preset: GuardPreset) {
@@ -13,6 +17,8 @@ export function matchesPreset(assignment: ShiftGuards | null, preset: GuardPrese
     && assignment.details.onDuty === preset.details.onDuty
     && assignment.details.relieved === preset.details.relieved
     && assignment.details.relieving === preset.details.relieving
+    && assignment.details.startTime === preset.details.startTime
+    && assignment.details.endTime === preset.details.endTime
     && assignment.wordFolder === preset.wordFolder;
 }
 
