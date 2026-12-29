@@ -153,7 +153,7 @@ export function BulkPublish({ bulk, active, busy, destinationsReady, destination
 
   // This screen is only mounted in the Bulk Word step, so being on the Reports page
   // is the one condition left for accepting drops.
-  useFileDrop(active, (paths) => {
+  const dragging = useFileDrop(active, (paths) => {
     // As with the picker, a drop that fills the empty list removes the focused button.
     awaitingFirstFiles.current = chooseRef.current !== null && document.activeElement === chooseRef.current;
     bulk.dropFiles(paths);
@@ -220,6 +220,14 @@ export function BulkPublish({ bulk, active, busy, destinationsReady, destination
             <FilePlus2 size={18} aria-hidden="true" /> Choose Word files
           </button>
           {notices}
+        </div>
+      )}
+      {dragging && (
+        <div className="bulk-drop-overlay" aria-hidden="true">
+          <span>
+            <FilePlus2 size={28} />
+            Drop Word files to add them
+          </span>
         </div>
       )}
     </div>

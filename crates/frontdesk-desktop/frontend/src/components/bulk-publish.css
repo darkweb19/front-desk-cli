@@ -17,9 +17,12 @@
   flex-direction: column;
   gap: 10px;
   padding: 0;
+  /* It never scrolls here, and must not stop the overlay text from sticking. */
+  overflow: visible;
 }
 
 .bulk-publish {
+  position: relative;
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
@@ -61,6 +64,36 @@
 
 .bulk-publish .form-error {
   font-size: 0.875rem;
+}
+
+.bulk-drop-overlay {
+  position: absolute;
+  z-index: 1;
+  inset: -1px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  border: 2px dashed var(--mint-dark);
+  border-radius: var(--radius-panel);
+  background: var(--mint-soft);
+  color: var(--mint-dark);
+  pointer-events: none;
+}
+
+/* Sticky keeps the words in view when a short window shows only part of the card. */
+.bulk-drop-overlay span {
+  position: sticky;
+  top: 8px;
+  bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: center;
 }
 
 .bulk-empty {
@@ -265,6 +298,24 @@
   .bulk-empty {
     gap: 8px;
     padding-block: 12px;
+  }
+}
+
+/* Only a sliver of the card may show here, so the words go on one tight line. */
+@media (max-height: 400px) {
+  .bulk-drop-overlay {
+    padding: 2px;
+  }
+
+  .bulk-drop-overlay span {
+    top: 2px;
+    bottom: 2px;
+    flex-direction: row;
+  }
+
+  .bulk-drop-overlay svg {
+    width: 20px;
+    height: 20px;
   }
 }
 
