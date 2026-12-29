@@ -76,6 +76,7 @@ export function useBulkPublish({
 
   /** Clear the published files first. With none of those, clear the whole list. */
   function clear() {
+    setAddError("");
     // The bar still shows why a batch failed. Leave any newer message from elsewhere.
     setError((current) => (current === batchError ? "" : current));
     setStatus((current) => (current === batchFailed ? "" : current));
@@ -90,6 +91,7 @@ export function useBulkPublish({
     const archive = archiveFolder.trim();
     if (pendingWork.current || !sources.length || !reports || !archive) return;
     beginWork();
+    setAddError("");
     report(`Publishing ${sources.length} Word report${sources.length === 1 ? "" : "s"}…`, "");
     setFiles(startPublishing);
     try {
