@@ -208,3 +208,19 @@
   width: 28px;
   height: 28px;
 }
+
+.bulk-row .icon-button[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.bulk-row-details {
+  flex-basis: 100%;
+  padding: 0 4px 4px 26px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.bulk-row-outcome {
+  white-space: pre-wrap;
+}

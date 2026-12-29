@@ -1,5 +1,5 @@
-import { CircleAlert, CircleCheck, Clock3, FilePlus2, FileText, LoaderCircle, Plus, RotateCw, Send, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { ChevronDown, CircleAlert, CircleCheck, Clock3, FilePlus2, FileText, LoaderCircle, Plus, RotateCw, Send, X } from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
 import { attentionFirst, canPublish, countFiles, type BulkFile } from "../publication/bulkFiles";
 import type { BulkPublishControl } from "../publication/useBulkPublish";
 import "./bulk-publish.css";
@@ -42,8 +42,11 @@ function BulkFileRow({ file, busy, onRemove, onRetry }: {
   onRemove: () => void;
   onRetry: () => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const detailsId = useId();
   const { label, icon: Icon } = rowStates[file.state];
   const failed = file.state === "failed";
+  const finished = failed || file.state === "published";
   // A retried file keeps its full row at the top until the retry finishes.
   const retrying = file.state === "publishing" && file.jobId !== null;
   return (
@@ -64,6 +67,25 @@ function BulkFileRow({ file, busy, onRemove, onRetry }: {
         <button type="button" className="icon-button" aria-label={`Remove ${file.fileName}`} onClick={onRemove} disabled={busy}>
           <X size={16} aria-hidden="true" />
         </button>
+      )}
+      {finished && (
+        <>
+          <button
+            type="button"
+            className="icon-button"
+            aria-expanded={open}
+            aria-controls={detailsId}
+            aria-label={`Details for ${file.fileName}`}
+            onClick={() => setOpen(!open)}
+          >
+            <ChevronDown size={16} aria-hidden="true" />
+          </button>
+          <div id={detailsId} className="bulk-row-details" hidden={!open}>
+            <p>{file.source}</p>
+            {file.jobId !== null && <p>Job #{file.jobId}</p>}
+            {file.state === "published" && <p className="bulk-row-outcome">{file.detail}</p>}
+          </div>
+        </>
       )}
     </li>
   );
