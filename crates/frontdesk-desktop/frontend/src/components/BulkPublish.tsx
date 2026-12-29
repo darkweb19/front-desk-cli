@@ -99,6 +99,7 @@ export function BulkPublish({ bulk, busy, destinationsReady, destinationHelp }: 
 }) {
   const { files, pickerError } = bulk;
   const publishable = files.filter(canPublish).length;
+  const hasPublished = files.some((file) => file.state === "published");
   const notices = (
     <>
       {pickerError && <p className="form-error" role="alert">{pickerError}</p>}
@@ -112,7 +113,9 @@ export function BulkPublish({ bulk, busy, destinationsReady, destinationHelp }: 
         <div className="bulk-summary" role="status">{files.length > 0 && <BulkSummary files={files} />}</div>
         {files.length > 0 && (
           <div className="bulk-actions">
-            <button type="button" className="button" onClick={bulk.clear} disabled={busy}>Clear</button>
+            <button type="button" className="button" onClick={bulk.clear} disabled={busy}>
+              {hasPublished ? "Clear published" : "Clear"}
+            </button>
             <button type="button" className="button" onClick={bulk.chooseFiles} disabled={busy}>
               <Plus size={16} aria-hidden="true" /> Add files
             </button>

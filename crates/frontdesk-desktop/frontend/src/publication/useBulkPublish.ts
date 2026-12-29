@@ -48,6 +48,13 @@ export function useBulkPublish({
     setFiles((current) => current.filter((file) => file.source !== source));
   }
 
+  /** Clear the published files first. With none of those, clear the whole list. */
+  function clear() {
+    setFiles((current) =>
+      current.some((file) => file.state === "published") ? current.filter((file) => file.state !== "published") : [],
+    );
+  }
+
   async function publish() {
     const sources = files.filter(canPublish).map((file) => file.source);
     const reports = reportsFolder.trim();
@@ -103,7 +110,7 @@ export function useBulkPublish({
     pickerError,
     chooseFiles: () => void chooseFiles(),
     removeFile,
-    clear: () => setFiles([]),
+    clear,
     publish: () => void publish(),
     retry: (source: string) => void retry(source),
   };
