@@ -177,13 +177,22 @@
   min-width: 0;
 }
 
-.bulk-row-name {
+.bulk-row-name,
+.bulk-row-folder {
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
-  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.bulk-row-name {
+  font-weight: 600;
+}
+
+.bulk-row-folder {
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 
 .bulk-row-reason {

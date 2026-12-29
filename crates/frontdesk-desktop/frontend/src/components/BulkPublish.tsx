@@ -1,6 +1,6 @@
 import { ChevronDown, CircleAlert, CircleCheck, Clock3, FilePlus2, FileText, LoaderCircle, Plus, RotateCw, Send, X } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
-import { attentionFirst, canPublish, countFiles, type BulkFile } from "../publication/bulkFiles";
+import { attentionFirst, canPublish, countFiles, folderLabels, type BulkFile } from "../publication/bulkFiles";
 import type { BulkPublishControl } from "../publication/useBulkPublish";
 import "./bulk-publish.css";
 
@@ -36,8 +36,9 @@ function BulkSummary({ files }: { files: BulkFile[] }) {
   );
 }
 
-function BulkFileRow({ file, busy, onRemove, onRetry }: {
+function BulkFileRow({ file, folder, busy, onRemove, onRetry }: {
   file: BulkFile;
+  folder: string | undefined;
   busy: boolean;
   onRemove: () => void;
   onRetry: () => void;
@@ -55,6 +56,7 @@ function BulkFileRow({ file, busy, onRemove, onRetry }: {
       {failed && <span className="sr-only">{label}</span>}
       <span className="bulk-row-text">
         <span className="bulk-row-name" title={file.source}>{file.fileName}</span>
+        {folder && <span className="bulk-row-folder">{folder}</span>}
         {failed && <span className="bulk-row-reason">{file.detail}</span>}
       </span>
       {!failed && <span className="bulk-row-state">{label}</span>}
@@ -100,6 +102,7 @@ export function BulkPublish({ bulk, busy, destinationsReady, destinationHelp }: 
   const { files, pickerError } = bulk;
   const publishable = files.filter(canPublish).length;
   const hasPublished = files.some((file) => file.state === "published");
+  const folders = folderLabels(files);
   const notices = (
     <>
       {pickerError && <p className="form-error" role="alert">{pickerError}</p>}
@@ -135,6 +138,7 @@ export function BulkPublish({ bulk, busy, destinationsReady, destinationHelp }: 
               <BulkFileRow
                 key={file.source}
                 file={file}
+                folder={folders.get(file.source)}
                 busy={busy}
                 onRemove={() => bulk.removeFile(file.source)}
                 onRetry={() => bulk.retry(file.source)}
