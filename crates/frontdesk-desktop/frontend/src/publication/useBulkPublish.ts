@@ -29,6 +29,15 @@ export function useBulkPublish({
 }: ReportWork) {
   const [files, setFiles] = useState<BulkFile[]>([]);
   const [pickerError, setPickerError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  // The status bar carries bulk messages to the other tabs. `notice` is what it
+  // shows for the latest one, so Reports can hide it where the list says the same.
+  function report(status: string, error?: string) {
+    setStatus(status);
+    if (error !== undefined) setError(error);
+    setNotice(error || status);
+  }
 
   async function chooseFiles() {
     setPickerError("");
@@ -61,22 +70,20 @@ export function useBulkPublish({
     const archive = archiveFolder.trim();
     if (pendingWork.current || !sources.length || !reports || !archive) return;
     beginWork();
-    setError("");
-    setStatus(`Publishing ${sources.length} Word report${sources.length === 1 ? "" : "s"}…`);
+    report(`Publishing ${sources.length} Word report${sources.length === 1 ? "" : "s"}…`, "");
     setFiles(startPublishing);
     try {
       const results = await api.publishWordBatch(sources, reports, archive);
       setFiles((current) => applyResults(current, results));
       const published = results.filter((result) => result.success).length;
-      setStatus(
+      report(
         `Finished publishing: ${published} of ${results.length} report${results.length === 1 ? "" : "s"} completed.`,
       );
       void refreshJobs(currentShift.current);
     } catch (err) {
       const message = errorText(err);
       setFiles((current) => failPublishing(current, message));
-      setError(message);
-      setStatus("Could not publish the selected reports.");
+      report("Could not publish the selected reports.", message);
       void refreshJobs(currentShift.current);
     } finally {
       endWork();
@@ -91,14 +98,12 @@ export function useBulkPublish({
     try {
       const detail = await api.retryJob(currentShift.current, file.jobId);
       setFiles((current) => updateFile(current, source, { state: "published", detail }));
-      setStatus(`${file.fileName} was published successfully.`);
-      setError("");
+      report(`${file.fileName} was published successfully.`, "");
       void refreshJobs(currentShift.current);
     } catch (err) {
       const message = errorText(err);
       setFiles((current) => updateFile(current, source, { state: "failed", detail: message }));
-      setError(message);
-      setStatus(`Retry failed for ${file.fileName}.`);
+      report(`Retry failed for ${file.fileName}.`, message);
       void refreshJobs(currentShift.current);
     } finally {
       endWork();
@@ -107,6 +112,7 @@ export function useBulkPublish({
 
   return {
     files,
+    notice,
     pickerError,
     chooseFiles: () => void chooseFiles(),
     removeFile,

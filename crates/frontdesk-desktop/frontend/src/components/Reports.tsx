@@ -280,6 +280,8 @@ export function Reports({
       <button type="button" className="button" onClick={showDestinations}>Set destinations</button>
     </div>
   );
+  // The bulk list already shows what its latest message says.
+  const repeatsBulkList = tab === "publish" && publishStep === "existing" && (error || status) === bulk.notice;
   const filteredJobs = jobs.filter(
     (job) =>
       jobFilter === "all" ||
@@ -477,7 +479,7 @@ export function Reports({
           </section>
         )}
       </div>
-      {(status || error) && (
+      {(status || error) && !repeatsBulkList && (
         <div
           className={`operation-status ${error ? "has-error" : ""}`}
           role={error ? "alert" : "status"}
