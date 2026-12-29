@@ -1,5 +1,5 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import { useState, type RefObject } from "react";
+import { useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { api, errorText, type Shift } from "../api";
 import { addFiles, applyResults, canPublish, failPublishing, startPublishing, updateFile, type BulkFile } from "./bulkFiles";
 
@@ -11,13 +11,14 @@ interface ReportWork {
   pendingWork: RefObject<number>;
   beginWork: () => void;
   endWork: () => void;
-  setStatus: (status: string) => void;
-  setError: (error: string) => void;
+  setStatus: Dispatch<SetStateAction<string>>;
+  setError: Dispatch<SetStateAction<string>>;
   refreshJobs: (shift: Shift) => Promise<void>;
 }
 
 // The one file type bulk publishing takes, whether picked or dropped.
 const wordExtension = "docx";
+const batchFailed = "Could not publish the selected reports.";
 
 export function useBulkPublish({
   reportsFolder,
@@ -33,6 +34,7 @@ export function useBulkPublish({
   const [files, setFiles] = useState<BulkFile[]>([]);
   const [addError, setAddError] = useState("");
   const [notice, setNotice] = useState("");
+  const [batchError, setBatchError] = useState("");
 
   // The status bar carries bulk messages to the other tabs. `notice` is what it
   // shows for the latest one, so Reports can hide it where the list says the same.
@@ -74,6 +76,9 @@ export function useBulkPublish({
 
   /** Clear the published files first. With none of those, clear the whole list. */
   function clear() {
+    // The bar still shows why a batch failed. Leave any newer message from elsewhere.
+    setError((current) => (current === batchError ? "" : current));
+    setStatus((current) => (current === batchFailed ? "" : current));
     setFiles((current) =>
       current.some((file) => file.state === "published") ? current.filter((file) => file.state !== "published") : [],
     );
@@ -101,8 +106,9 @@ export function useBulkPublish({
       // The whole batch failed. Leaving no notice keeps the bar up in Bulk Word as
       // well, where it announces the failure as an alert.
       setError(message);
-      setStatus("Could not publish the selected reports.");
+      setStatus(batchFailed);
       setNotice("");
+      setBatchError(message);
       void refreshJobs(currentShift.current);
     } finally {
       endWork();
