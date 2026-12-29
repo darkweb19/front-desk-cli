@@ -1,4 +1,3 @@
-import { open } from "@tauri-apps/plugin-dialog";
 import { FileDown, FilePlus2, FileText, RefreshCw, RotateCw, Send, UsersRound, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
@@ -11,9 +10,10 @@ import {
   type Shift,
   type ShiftGuards,
 } from "../api";
+import { fileName, useBulkPublish } from "../publication/useBulkPublish";
 import { PathField } from "./Fields";
 import { PaginatedList } from "./PaginatedList";
-import { PublicationResults, type BatchResult } from "./PublicationResults";
+import { PublicationResults } from "./PublicationResults";
 import { PreviewEmpty, PreviewLoading, ReportPreviewPane } from "./ReportPreviewPane";
 import "./report-workspace.css";
 import "./publication.css";
@@ -32,10 +32,6 @@ const publishTabs = [
 ] as const;
 type PublishTab = (typeof publishTabs)[number]["id"];
 type PreviewRequest = "reopen" | "retry" | "refresh";
-function fileName(path: string): string {
-  const parts = path.split(/[\\/]/).filter(Boolean);
-  return parts[parts.length - 1] ?? path;
-}
 
 function navigateTabs<T extends string>(
   event: KeyboardEvent<HTMLButtonElement>,
@@ -87,9 +83,6 @@ export function Reports({
   const [destinationMessage, setDestinationMessage] = useState("");
   const [destinationError, setDestinationError] = useState("");
   const [defaultsLoading, setDefaultsLoading] = useState(true);
-  const [selectedSources, setSelectedSources] = useState<string[]>([]);
-  const [batchResults, setBatchResults] = useState<BatchResult[]>([]);
-  const [pickerError, setPickerError] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -114,6 +107,18 @@ export function Reports({
     pendingWork.current = Math.max(0, pendingWork.current - 1);
     setBusy(pendingWork.current > 0);
   }
+
+  const bulk = useBulkPublish({
+    reportsFolder,
+    archiveFolder,
+    currentShift,
+    pendingWork,
+    beginWork,
+    endWork,
+    setStatus,
+    setError,
+    refreshJobs,
+  });
 
   function enqueueReportOperation<T>(operation: () => Promise<T>): Promise<T> {
     const queued = reportQueue.current.then(operation, operation);
@@ -257,109 +262,6 @@ export function Reports({
         setStatus("Report operation could not finish.");
         if (tab === "publish" || tab === "jobs") void refreshJobs(target);
       }
-    } finally {
-      endWork();
-    }
-  }
-
-  async function chooseSources() {
-    setPickerError("");
-    try {
-      const paths = await open({
-        multiple: true,
-        filters: [{ name: "Dated Word reports", extensions: ["docx"] }],
-      });
-      const chosen = typeof paths === "string" ? [paths] : paths ?? [];
-      if (chosen.length) {
-        setSelectedSources((current) => [...new Set([...current, ...chosen])]);
-      }
-    } catch (err) {
-      setPickerError(`Could not open the file picker: ${errorText(err)}`);
-    }
-  }
-
-  function removeSource(path: string) {
-    setSelectedSources((current) => current.filter((item) => item !== path));
-  }
-
-  async function publishSelected() {
-    if (pendingWork.current || !selectedSources.length || !destinationsReady) return;
-    const sources = [...selectedSources];
-    const reports = reportsFolder.trim();
-    const archive = archiveFolder.trim();
-    beginWork();
-    setError("");
-    setStatus(`Publishing ${sources.length} Word report${sources.length === 1 ? "" : "s"}…`);
-    setBatchResults(
-      sources.map((source) => ({
-        source,
-        fileName: fileName(source),
-        jobId: null,
-        success: false,
-        detail: "Waiting for the publication result…",
-        state: "pending",
-      })),
-    );
-    try {
-      const results = await api.publishWordBatch(sources, reports, archive);
-      setBatchResults(
-        results.map((result) => ({
-          ...result,
-          state: result.success ? "published" : "failed",
-        })),
-      );
-      const published = results.filter((result) => result.success).length;
-      const submitted = new Set(results.filter((result) => result.success || result.jobId !== null).map((result) => result.source));
-      setSelectedSources((current) => current.filter((source) => !submitted.has(source)));
-      setStatus(
-        `Finished publishing: ${published} of ${results.length} report${results.length === 1 ? "" : "s"} completed.`,
-      );
-      void refreshJobs(currentShift.current);
-    } catch (err) {
-      const message = errorText(err);
-      setBatchResults(
-        sources.map((source) => ({
-          source,
-          fileName: fileName(source),
-          jobId: null,
-          success: false,
-          detail: message,
-          state: "failed",
-        })),
-      );
-      setError(message);
-      setStatus("Could not publish the selected reports.");
-      void refreshJobs(currentShift.current);
-    } finally {
-      endWork();
-    }
-  }
-
-  function updateBatchResult(index: number, update: Partial<BatchResult>) {
-    setBatchResults((current) =>
-      current.map((result, resultIndex) =>
-        resultIndex === index ? { ...result, ...update } : result,
-      ),
-    );
-  }
-
-  async function retryBatchResult(index: number) {
-    const result = batchResults[index];
-    if (pendingWork.current || result?.jobId == null) return;
-    beginWork();
-    updateBatchResult(index, { state: "pending", detail: "Retrying publication…" });
-    try {
-      const detail = await api.retryJob(currentShift.current, result.jobId);
-      updateBatchResult(index, { state: "published", success: true, detail });
-      setStatus(`${result.fileName} was published successfully.`);
-      setError("");
-      void refreshJobs(currentShift.current);
-    } catch (err) {
-      const message = errorText(err);
-      updateBatchResult(index, { state: "failed", success: false, detail: message });
-      setError(message);
-      setStatus(`Retry failed for ${result.fileName}.`);
-      void refreshJobs(currentShift.current);
     } finally {
       endWork();
     }
@@ -540,24 +442,24 @@ export function Reports({
                         <h2>Publish Word reports in bulk</h2>
                         <p>Choose dated Word files named <code>YYYYMMDDn.docx</code>, where <code>n</code> is the shift number. The original files stay in place.</p>
                       </header>
-                      <button type="button" className="button" onClick={() => void chooseSources()} disabled={busy}>
+                      <button type="button" className="button" onClick={bulk.chooseFiles} disabled={busy}>
                         <FilePlus2 size={18} aria-hidden="true" />
-                        {selectedSources.length ? "Add files" : "Choose Word files"}
+                        {bulk.sources.length ? "Add files" : "Choose Word files"}
                       </button>
                     </div>
-                    {pickerError && <p className="form-error" role="alert">{pickerError}</p>}
-                    {selectedSources.length > 0 && (
+                    {bulk.pickerError && <p className="form-error" role="alert">{bulk.pickerError}</p>}
+                    {bulk.sources.length > 0 && (
                       <>
                         <div className="bulk-selection-heading">
-                          <h3>{selectedSources.length} selected</h3>
-                          <button type="button" className="text-button" onClick={() => setSelectedSources([])} disabled={busy}>Clear selection</button>
+                          <h3>{bulk.sources.length} selected</h3>
+                          <button type="button" className="text-button" onClick={bulk.clear} disabled={busy}>Clear selection</button>
                         </div>
                         <ul className="selected-reports" aria-label="Selected Word reports" tabIndex={0}>
-                          {selectedSources.map((source) => (
+                          {bulk.sources.map((source) => (
                             <li key={source}>
                               <FileText size={18} aria-hidden="true" />
                               <span title={source}>{fileName(source)}</span>
-                              <button type="button" className="icon-button" aria-label={`Remove ${fileName(source)}`} onClick={() => removeSource(source)} disabled={busy}>
+                              <button type="button" className="icon-button" aria-label={`Remove ${fileName(source)}`} onClick={() => bulk.removeFile(source)} disabled={busy}>
                                 <X size={17} aria-hidden="true" />
                               </button>
                             </li>
@@ -566,15 +468,15 @@ export function Reports({
                       </>
                     )}
                     <div className="bulk-submit-row">
-                      <button type="button" className="button primary" onClick={() => void publishSelected()} disabled={busy || !selectedSources.length || !destinationsReady}>
+                      <button type="button" className="button primary" onClick={bulk.publish} disabled={busy || !bulk.sources.length || !destinationsReady}>
                         <Send size={18} aria-hidden="true" />
-                        {selectedSources.length ? `Publish ${selectedSources.length} ${selectedSources.length === 1 ? "report" : "reports"}` : "Publish selected"}
+                        {bulk.sources.length ? `Publish ${bulk.sources.length} ${bulk.sources.length === 1 ? "report" : "reports"}` : "Publish selected"}
                       </button>
                     </div>
                     {destinationHelp}
                   </div>
-                  {batchResults.length > 0 && (
-                    <PublicationResults results={batchResults} busy={busy} onRetry={(index) => void retryBatchResult(index)} />
+                  {bulk.results.length > 0 && (
+                    <PublicationResults results={bulk.results} busy={busy} onRetry={(index) => bulk.retry(bulk.results[index].source)} />
                   )}
                 </div>
               )}
