@@ -1685,12 +1685,6 @@ dialog {
   .publish-action > div {
     display: none;
   }
-  .bulk-pick-row {
-    align-items: flex-start;
-  }
-  .bulk-pick-row > div {
-    min-width: 0;
-  }
 }
 
 /* History keeps search controls in a dialog, leaving the results and selected
