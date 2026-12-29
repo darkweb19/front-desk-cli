@@ -1,5 +1,6 @@
 import { ChevronDown, CircleAlert, CircleCheck, Clock3, FilePlus2, FileText, LoaderCircle, Plus, RotateCw, Send, X } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { attentionFirst, canPublish, countFiles, folderLabels, type BulkFile } from "../publication/bulkFiles";
 import type { BulkPublishControl } from "../publication/useBulkPublish";
 import "./bulk-publish.css";
@@ -40,7 +41,7 @@ function BulkFileRow({ file, folder, busy, onRemove, onRetry }: {
   file: BulkFile;
   folder: string | undefined;
   busy: boolean;
-  onRemove: () => void;
+  onRemove: (button: HTMLButtonElement) => void;
   onRetry: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -66,7 +67,14 @@ function BulkFileRow({ file, folder, busy, onRemove, onRetry }: {
         </button>
       )}
       {canPublish(file) && (
-        <button type="button" className="icon-button" aria-label={`Remove ${file.fileName}`} onClick={onRemove} disabled={busy}>
+        <button
+          type="button"
+          className="icon-button"
+          data-remove
+          aria-label={`Remove ${file.fileName}`}
+          onClick={(event) => onRemove(event.currentTarget)}
+          disabled={busy}
+        >
           <X size={16} aria-hidden="true" />
         </button>
       )}
@@ -103,6 +111,49 @@ export function BulkPublish({ bulk, busy, destinationsReady, destinationHelp }: 
   const publishable = files.filter(canPublish).length;
   const hasPublished = files.some((file) => file.state === "published");
   const folders = folderLabels(files);
+  const listRef = useRef<HTMLUListElement>(null);
+  const chooseRef = useRef<HTMLButtonElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const awaitingFirstFiles = useRef(false);
+
+  // These actions remove or disable the control that was used, so each one
+  // moves focus on rather than letting it fall back to the document body.
+  function publish() {
+    listRef.current?.focus();
+    bulk.publish();
+  }
+
+  function retry(source: string) {
+    listRef.current?.focus();
+    bulk.retry(source);
+  }
+
+  function remove(source: string, button: HTMLButtonElement) {
+    const removeButtons = () => [...(listRef.current?.querySelectorAll<HTMLButtonElement>("[data-remove]") ?? [])];
+    const index = removeButtons().indexOf(button);
+    flushSync(() => bulk.removeFile(source));
+    const left = removeButtons();
+    (left[index] ?? left[index - 1] ?? listRef.current ?? chooseRef.current)?.focus();
+  }
+
+  function clear() {
+    flushSync(bulk.clear);
+    (listRef.current ?? chooseRef.current)?.focus();
+  }
+
+  function chooseFirstFiles() {
+    awaitingFirstFiles.current = true;
+    bulk.chooseFiles();
+  }
+
+  // The picker returns later, and the button that opened it goes with the empty state.
+  useEffect(() => {
+    if (!files.length || !awaitingFirstFiles.current) return;
+    awaitingFirstFiles.current = false;
+    // Focus is still on the body only if the user has not moved it anywhere else.
+    if (document.activeElement === document.body) addRef.current?.focus();
+  }, [files.length]);
+
   const notices = (
     <>
       {pickerError && <p className="form-error" role="alert">{pickerError}</p>}
@@ -116,14 +167,14 @@ export function BulkPublish({ bulk, busy, destinationsReady, destinationHelp }: 
         <div className="bulk-summary" role="status">{files.length > 0 && <BulkSummary files={files} />}</div>
         {files.length > 0 && (
           <div className="bulk-actions">
-            <button type="button" className="button" onClick={bulk.clear} disabled={busy}>
+            <button type="button" className="button" onClick={clear} disabled={busy}>
               {hasPublished ? "Clear published" : "Clear"}
             </button>
-            <button type="button" className="button" onClick={bulk.chooseFiles} disabled={busy}>
+            <button ref={addRef} type="button" className="button" onClick={bulk.chooseFiles} disabled={busy}>
               <Plus size={16} aria-hidden="true" /> Add files
             </button>
             {publishable > 0 && (
-              <button type="button" className="button primary" onClick={bulk.publish} disabled={busy || !destinationsReady}>
+              <button type="button" className="button primary" onClick={publish} disabled={busy || !destinationsReady}>
                 <Send size={16} aria-hidden="true" /> Publish {reportCount(publishable)}
               </button>
             )}
@@ -133,15 +184,15 @@ export function BulkPublish({ bulk, busy, destinationsReady, destinationHelp }: 
       {files.length > 0 ? (
         <>
           {notices}
-          <ul className="bulk-list" aria-label="Word reports" tabIndex={0}>
+          <ul ref={listRef} className="bulk-list" aria-label="Word reports" tabIndex={0}>
             {attentionFirst(files).map((file) => (
               <BulkFileRow
                 key={file.source}
                 file={file}
                 folder={folders.get(file.source)}
                 busy={busy}
-                onRemove={() => bulk.removeFile(file.source)}
-                onRetry={() => bulk.retry(file.source)}
+                onRemove={(button) => remove(file.source, button)}
+                onRetry={() => retry(file.source)}
               />
             ))}
           </ul>
@@ -152,7 +203,7 @@ export function BulkPublish({ bulk, busy, destinationsReady, destinationHelp }: 
             <h2>Publish Word reports in bulk</h2>
             <p>Choose dated Word files named <code>YYYYMMDDn.docx</code>, where <code>n</code> is the shift number. The original files stay in place.</p>
           </header>
-          <button type="button" className="button primary" onClick={bulk.chooseFiles} disabled={busy}>
+          <button ref={chooseRef} type="button" className="button primary" onClick={chooseFirstFiles} disabled={busy}>
             <FilePlus2 size={18} aria-hidden="true" /> Choose Word files
           </button>
           {notices}
