@@ -70,3 +70,23 @@ export function attentionFirst(files: BulkFile[]): BulkFile[] {
     file.state === "failed" || (file.state === "publishing" && file.jobId !== null);
   return [...files.filter(needsAttention), ...files.filter((file) => !needsAttention(file))];
 }
+
+/** Label files that share a name with the shortest folder path that tells them apart. */
+export function folderLabels(files: BulkFile[]): Map<string, string> {
+  const labels = new Map<string, string>();
+  const byName = new Map<string, BulkFile[]>();
+  for (const file of files) {
+    const key = file.fileName.toLowerCase();
+    byName.set(key, [...(byName.get(key) ?? []), file]);
+  }
+  for (const group of byName.values()) {
+    if (group.length < 2) continue;
+    const folders = group.map((file) => pathParts(file.source).slice(0, -1));
+    const deepest = Math.max(...folders.map((folder) => folder.length));
+    let depth = 1;
+    const label = (folder: string[]) => folder.slice(-depth).join("/");
+    while (depth < deepest && new Set(folders.map(label)).size < group.length) depth += 1;
+    group.forEach((file, index) => labels.set(file.source, label(folders[index])));
+  }
+  return labels;
+}
