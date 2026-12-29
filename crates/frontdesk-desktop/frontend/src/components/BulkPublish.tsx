@@ -47,6 +47,8 @@ function BulkFileRow({ file, folder, busy, onRemove, onRetry }: {
 }) {
   const [open, setOpen] = useState(false);
   const detailsId = useId();
+  // Choosing a finished file again starts it over, so its details start closed too.
+  if (open && file.state === "ready") setOpen(false);
   const { label, icon: Icon } = rowStates[file.state];
   const failed = file.state === "failed";
   const finished = failed || file.state === "published";
