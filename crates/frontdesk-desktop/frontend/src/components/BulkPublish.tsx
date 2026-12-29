@@ -50,6 +50,8 @@ function BulkFileRow({ file, folder, busy, onRemove, onRetry }: {
   const { label, icon: Icon } = rowStates[file.state];
   const failed = file.state === "failed";
   const finished = failed || file.state === "published";
+  // Buttons on files that share a name must say which folder they mean.
+  const spoken = folder ? `${file.fileName} from ${folder}` : file.fileName;
   // A retried file keeps its full row at the top until the retry finishes.
   const retrying = file.state === "publishing" && file.jobId !== null;
   return (
@@ -66,7 +68,7 @@ function BulkFileRow({ file, folder, busy, onRemove, onRetry }: {
           : <span className="bulk-row-state">{label}</span>}
       </span>
       {failed && file.jobId !== null && (
-        <button type="button" className="button" aria-label={`Retry ${file.fileName}`} onClick={onRetry} disabled={busy}>
+        <button type="button" className="button" aria-label={`Retry ${spoken}`} onClick={onRetry} disabled={busy}>
           <RotateCw size={15} aria-hidden="true" /> <span>Retry</span>
         </button>
       )}
@@ -75,7 +77,7 @@ function BulkFileRow({ file, folder, busy, onRemove, onRetry }: {
           type="button"
           className="icon-button"
           data-remove
-          aria-label={`Remove ${file.fileName}`}
+          aria-label={`Remove ${spoken}`}
           onClick={(event) => onRemove(event.currentTarget)}
           disabled={busy}
         >
@@ -89,7 +91,7 @@ function BulkFileRow({ file, folder, busy, onRemove, onRetry }: {
             className="icon-button"
             aria-expanded={open}
             aria-controls={detailsId}
-            aria-label={`Details for ${file.fileName}`}
+            aria-label={`Details for ${spoken}`}
             onClick={() => setOpen(!open)}
           >
             <ChevronDown size={16} aria-hidden="true" />
