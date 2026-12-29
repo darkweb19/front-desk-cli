@@ -199,6 +199,11 @@
   background: var(--danger-bg);
 }
 
+/* No button follows the label, so give it the same room as the icon has. */
+.bulk-row.publishing {
+  padding-right: 10px;
+}
+
 .bulk-row-icon {
   flex: none;
   color: var(--muted);
@@ -301,8 +306,13 @@
   }
 }
 
-/* Only a sliver of the card may show here, so the words go on one tight line. */
 @media (max-height: 400px) {
+  /* The report section scrolls at this height, so the list must pass the wheel on. */
+  .bulk-list {
+    overscroll-behavior: auto;
+  }
+
+  /* Only a sliver of the card may show, so the overlay words go on one tight line. */
   .bulk-drop-overlay {
     padding: 2px;
   }
@@ -353,6 +363,10 @@
   .bulk-row {
     column-gap: 6px;
     padding-inline: 8px 4px;
+  }
+
+  .bulk-row.publishing {
+    padding-right: 8px;
   }
 
   .bulk-row .button {
