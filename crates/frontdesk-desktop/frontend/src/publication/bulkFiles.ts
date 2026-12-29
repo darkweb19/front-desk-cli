@@ -57,3 +57,16 @@ export function applyResults(files: BulkFile[], results: BatchPublicationResult[
 export function failPublishing(files: BulkFile[], detail: string): BulkFile[] {
   return files.map((file) => (file.state === "publishing" ? { ...file, state: "failed", detail } : file));
 }
+
+export function countFiles(files: BulkFile[]): Record<BulkFile["state"], number> {
+  const counts = { ready: 0, publishing: 0, published: 0, failed: 0 };
+  for (const file of files) counts[file.state] += 1;
+  return counts;
+}
+
+/** Files that need attention come first. One being retried has a job already, and stays there until it finishes. */
+export function attentionFirst(files: BulkFile[]): BulkFile[] {
+  const needsAttention = (file: BulkFile) =>
+    file.state === "failed" || (file.state === "publishing" && file.jobId !== null);
+  return [...files.filter(needsAttention), ...files.filter((file) => !needsAttention(file))];
+}
