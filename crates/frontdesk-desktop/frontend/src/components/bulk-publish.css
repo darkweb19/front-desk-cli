@@ -60,14 +60,22 @@
 
 .bulk-empty {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 16px;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px 16px;
+  text-align: center;
+}
+
+.bulk-empty .publication-heading {
+  max-width: 34rem;
+  overflow-wrap: anywhere;
 }
 
 .bulk-empty .publication-heading p {
-  margin-top: 4px;
+  margin-top: 6px;
 }
 
 .bulk-empty .publication-notice,

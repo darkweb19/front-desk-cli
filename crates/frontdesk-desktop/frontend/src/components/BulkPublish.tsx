@@ -152,7 +152,7 @@ export function BulkPublish({ bulk, busy, destinationsReady, destinationHelp }: 
             <h2>Publish Word reports in bulk</h2>
             <p>Choose dated Word files named <code>YYYYMMDDn.docx</code>, where <code>n</code> is the shift number. The original files stay in place.</p>
           </header>
-          <button type="button" className="button" onClick={bulk.chooseFiles} disabled={busy}>
+          <button type="button" className="button primary" onClick={bulk.chooseFiles} disabled={busy}>
             <FilePlus2 size={18} aria-hidden="true" /> Choose Word files
           </button>
           {notices}
