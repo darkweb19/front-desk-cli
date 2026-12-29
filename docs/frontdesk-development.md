@@ -92,6 +92,8 @@ In the desktop Shift Log, open the report date and shift code, then select **Rep
 
 In the **Publish** tab, enter the daily reports root and archive folder in **Destinations**. Use **Current report → Generate & publish** for the selected shift or **Bulk Word** to pick existing `.docx` files. Each bulk file has its own status row, and a file that needs attention shows its reason and a **Retry** button. Review saved jobs in the **Jobs** tab and use **Retry** after correcting a failed job's error. The desktop and CLI share the same job history.
 
+After changing the **Bulk Word** screen, publish enough files to fill the list. Confirm that the totals and buttons stay visible, only the list scrolls, and files that need attention come first.
+
 The Rust CLI provides the same operations. Select the shift, preview its saved data, then export to an existing directory.
 
 ```sh
