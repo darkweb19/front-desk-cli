@@ -1,7 +1,7 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { useState, type RefObject } from "react";
 import { api, errorText, type Shift } from "../api";
-import type { BatchResult } from "../components/PublicationResults";
+import { addFiles, applyResults, canPublish, failPublishing, startPublishing, updateFile, type BulkFile } from "./bulkFiles";
 
 /** What bulk publishing shares with the other report actions. */
 interface ReportWork {
@@ -16,11 +16,6 @@ interface ReportWork {
   refreshJobs: (shift: Shift) => Promise<void>;
 }
 
-export function fileName(path: string): string {
-  const parts = path.split(/[\\/]/).filter(Boolean);
-  return parts[parts.length - 1] ?? path;
-}
-
 export function useBulkPublish({
   reportsFolder,
   archiveFolder,
@@ -32,8 +27,7 @@ export function useBulkPublish({
   setError,
   refreshJobs,
 }: ReportWork) {
-  const [sources, setSources] = useState<string[]>([]);
-  const [results, setResults] = useState<BatchResult[]>([]);
+  const [files, setFiles] = useState<BulkFile[]>([]);
   const [pickerError, setPickerError] = useState("");
 
   async function chooseFiles() {
@@ -44,63 +38,36 @@ export function useBulkPublish({
         filters: [{ name: "Dated Word reports", extensions: ["docx"] }],
       });
       const chosen = typeof paths === "string" ? [paths] : paths ?? [];
-      if (chosen.length) {
-        setSources((current) => [...new Set([...current, ...chosen])]);
-      }
+      if (chosen.length) setFiles((current) => addFiles(current, chosen));
     } catch (err) {
       setPickerError(`Could not open the file picker: ${errorText(err)}`);
     }
   }
 
-  function removeFile(path: string) {
-    setSources((current) => current.filter((item) => item !== path));
+  function removeFile(source: string) {
+    setFiles((current) => current.filter((file) => file.source !== source));
   }
 
   async function publish() {
+    const sources = files.filter(canPublish).map((file) => file.source);
     const reports = reportsFolder.trim();
     const archive = archiveFolder.trim();
     if (pendingWork.current || !sources.length || !reports || !archive) return;
-    const submittedSources = [...sources];
     beginWork();
     setError("");
-    setStatus(`Publishing ${submittedSources.length} Word report${submittedSources.length === 1 ? "" : "s"}…`);
-    setResults(
-      submittedSources.map((source) => ({
-        source,
-        fileName: fileName(source),
-        jobId: null,
-        success: false,
-        detail: "Waiting for the publication result…",
-        state: "pending",
-      })),
-    );
+    setStatus(`Publishing ${sources.length} Word report${sources.length === 1 ? "" : "s"}…`);
+    setFiles(startPublishing);
     try {
-      const outcomes = await api.publishWordBatch(submittedSources, reports, archive);
-      setResults(
-        outcomes.map((result) => ({
-          ...result,
-          state: result.success ? "published" : "failed",
-        })),
-      );
-      const published = outcomes.filter((result) => result.success).length;
-      const submitted = new Set(outcomes.filter((result) => result.success || result.jobId !== null).map((result) => result.source));
-      setSources((current) => current.filter((source) => !submitted.has(source)));
+      const results = await api.publishWordBatch(sources, reports, archive);
+      setFiles((current) => applyResults(current, results));
+      const published = results.filter((result) => result.success).length;
       setStatus(
-        `Finished publishing: ${published} of ${outcomes.length} report${outcomes.length === 1 ? "" : "s"} completed.`,
+        `Finished publishing: ${published} of ${results.length} report${results.length === 1 ? "" : "s"} completed.`,
       );
       void refreshJobs(currentShift.current);
     } catch (err) {
       const message = errorText(err);
-      setResults(
-        submittedSources.map((source) => ({
-          source,
-          fileName: fileName(source),
-          jobId: null,
-          success: false,
-          detail: message,
-          state: "failed",
-        })),
-      );
+      setFiles((current) => failPublishing(current, message));
       setError(message);
       setStatus("Could not publish the selected reports.");
       void refreshJobs(currentShift.current);
@@ -109,28 +76,22 @@ export function useBulkPublish({
     }
   }
 
-  function updateResult(source: string, update: Partial<BatchResult>) {
-    setResults((current) =>
-      current.map((result) => (result.source === source ? { ...result, ...update } : result)),
-    );
-  }
-
   async function retry(source: string) {
-    const result = results.find((item) => item.source === source);
-    if (pendingWork.current || result?.jobId == null) return;
+    const file = files.find((item) => item.source === source);
+    if (pendingWork.current || file?.jobId == null) return;
     beginWork();
-    updateResult(source, { state: "pending", detail: "Retrying publication…" });
+    setFiles((current) => updateFile(current, source, { state: "publishing", detail: "" }));
     try {
-      const detail = await api.retryJob(currentShift.current, result.jobId);
-      updateResult(source, { state: "published", success: true, detail });
-      setStatus(`${result.fileName} was published successfully.`);
+      const detail = await api.retryJob(currentShift.current, file.jobId);
+      setFiles((current) => updateFile(current, source, { state: "published", detail }));
+      setStatus(`${file.fileName} was published successfully.`);
       setError("");
       void refreshJobs(currentShift.current);
     } catch (err) {
       const message = errorText(err);
-      updateResult(source, { state: "failed", success: false, detail: message });
+      setFiles((current) => updateFile(current, source, { state: "failed", detail: message }));
       setError(message);
-      setStatus(`Retry failed for ${result.fileName}.`);
+      setStatus(`Retry failed for ${file.fileName}.`);
       void refreshJobs(currentShift.current);
     } finally {
       endWork();
@@ -138,12 +99,11 @@ export function useBulkPublish({
   }
 
   return {
-    sources,
-    results,
+    files,
     pickerError,
     chooseFiles: () => void chooseFiles(),
     removeFile,
-    clear: () => setSources([]),
+    clear: () => setFiles([]),
     publish: () => void publish(),
     retry: (source: string) => void retry(source),
   };

@@ -1,0 +1,112 @@
+.bulk-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+.bulk-summary strong {
+  color: var(--ink);
+  font-size: 1rem;
+}
+
+.bulk-summary span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+}
+
+.bulk-summary .published {
+  color: var(--mint-dark);
+}
+
+.bulk-summary .failed {
+  color: var(--danger);
+}
+
+.bulk-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bulk-row {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 9px;
+  min-height: 36px;
+  padding: 3px 6px 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.bulk-row.failed {
+  border-color: transparent;
+  background: var(--danger-bg);
+}
+
+.bulk-row-icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.bulk-row.published .bulk-row-icon,
+.bulk-row.published .bulk-row-state {
+  color: var(--mint-dark);
+}
+
+.bulk-row.failed .bulk-row-icon {
+  color: var(--danger);
+}
+
+/* The reason moves under the name when both do not fit on one line. */
+.bulk-row-text {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  min-width: 0;
+}
+
+.bulk-row-name {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bulk-row-reason {
+  flex: 1 1 14rem;
+  min-width: 0;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.bulk-row-state {
+  color: var(--muted);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.bulk-row .button {
+  min-height: 28px;
+  padding: 0 10px;
+}
+
+.bulk-row .icon-button {
+  width: 28px;
+  height: 28px;
+}

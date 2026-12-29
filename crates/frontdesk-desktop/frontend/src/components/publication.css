@@ -98,45 +98,6 @@
   font-size: 0.9375rem;
 }
 
-.bulk-source-card .selected-reports {
-  max-height: 15rem;
-  overflow: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-}
-
-.bulk-source-card .selected-reports li {
-  justify-content: flex-start;
-  min-height: 46px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-inline: 12px 8px;
-  border-bottom: 1px solid var(--line);
-  font-size: 1rem;
-}
-
-.bulk-source-card .selected-reports li:last-child {
-  border-bottom: 0;
-}
-
-.bulk-source-card .selected-reports li span {
-  flex: 1;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.bulk-source-card .selected-reports li > svg {
-  flex-shrink: 0;
-  color: var(--muted);
-}
-
-.bulk-source-card .selected-reports .icon-button {
-  width: 38px;
-  height: 38px;
-  flex-shrink: 0;
-}
-
 .bulk-source-card .bulk-submit-row {
   justify-content: flex-end;
 }
@@ -146,7 +107,6 @@
   gap: 16px;
 }
 
-.selected-reports,
 .publication-results-list {
   margin: 0;
   padding: 0;
