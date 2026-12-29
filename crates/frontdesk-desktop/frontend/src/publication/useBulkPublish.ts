@@ -16,6 +16,9 @@ interface ReportWork {
   refreshJobs: (shift: Shift) => Promise<void>;
 }
 
+// The one file type bulk publishing takes, whether picked or dropped.
+const wordExtension = "docx";
+
 export function useBulkPublish({
   reportsFolder,
   archiveFolder,
@@ -28,7 +31,7 @@ export function useBulkPublish({
   refreshJobs,
 }: ReportWork) {
   const [files, setFiles] = useState<BulkFile[]>([]);
-  const [pickerError, setPickerError] = useState("");
+  const [addError, setAddError] = useState("");
   const [notice, setNotice] = useState("");
 
   // The status bar carries bulk messages to the other tabs. `notice` is what it
@@ -40,17 +43,29 @@ export function useBulkPublish({
   }
 
   async function chooseFiles() {
-    setPickerError("");
+    setAddError("");
     try {
       const paths = await open({
         multiple: true,
-        filters: [{ name: "Dated Word reports", extensions: ["docx"] }],
+        filters: [{ name: "Dated Word reports", extensions: [wordExtension] }],
       });
       const chosen = typeof paths === "string" ? [paths] : paths ?? [];
       if (chosen.length) setFiles((current) => addFiles(current, chosen));
     } catch (err) {
-      setPickerError(`Could not open the file picker: ${errorText(err)}`);
+      setAddError(`Could not open the file picker: ${errorText(err)}`);
     }
+  }
+
+  /** Unlike the picker, a drop can hold anything, so only its Word files are added. */
+  function dropFiles(paths: string[]) {
+    const words = paths.filter((path) => path.toLowerCase().endsWith(`.${wordExtension}`));
+    const skipped = paths.length - words.length;
+    setAddError(
+      skipped
+        ? `Skipped ${skipped} ${skipped === 1 ? "item" : "items"}. Only .${wordExtension} Word files can be added.`
+        : "",
+    );
+    if (words.length) setFiles((current) => addFiles(current, words));
   }
 
   function removeFile(source: string) {
@@ -113,8 +128,9 @@ export function useBulkPublish({
   return {
     files,
     notice,
-    pickerError,
+    addError,
     chooseFiles: () => void chooseFiles(),
+    dropFiles,
     removeFile,
     clear,
     publish: () => void publish(),

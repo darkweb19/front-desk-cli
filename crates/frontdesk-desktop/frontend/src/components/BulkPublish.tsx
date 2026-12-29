@@ -110,7 +110,7 @@ export function BulkPublish({ bulk, busy, destinationsReady, destinationHelp }: 
   destinationsReady: boolean;
   destinationHelp: ReactNode;
 }) {
-  const { files, pickerError } = bulk;
+  const { files, addError } = bulk;
   const publishable = files.filter(canPublish).length;
   const hasPublished = files.some((file) => file.state === "published");
   const folders = folderLabels(files);
@@ -159,7 +159,7 @@ export function BulkPublish({ bulk, busy, destinationsReady, destinationHelp }: 
 
   const notices = (
     <>
-      {pickerError && <p className="form-error" role="alert">{pickerError}</p>}
+      {addError && <p className="form-error" role="alert">{addError}</p>}
       {destinationHelp}
     </>
   );
