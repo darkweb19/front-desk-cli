@@ -158,12 +158,14 @@ export function BulkPublish({ bulk, active, busy, destinationsReady, destination
   // This screen is only mounted in the Bulk Word step, so being on the Reports page
   // is the one condition left for accepting drops.
   const dragging = useFileDrop(active, (paths) => {
-    // As with the picker, a drop that fills the empty list removes the focused button.
-    awaitingFirstFiles.current = chooseRef.current !== null && document.activeElement === chooseRef.current;
-    bulk.dropFiles(paths);
+    const focused = document.activeElement;
+    flushSync(() => bulk.dropFiles(paths));
+    // The first files replace the empty state, and a finished file loses its buttons
+    // when it starts over. Move focus on only if that took away the control in use.
+    if (focused && !focused.isConnected) (files.length ? listRef : addRef).current?.focus();
   });
 
-  // Files arrive later, and the button that was in use goes with the empty state.
+  // The picker returns later, and the button that opened it goes with the empty state.
   useEffect(() => {
     if (!files.length || !awaitingFirstFiles.current) return;
     awaitingFirstFiles.current = false;
