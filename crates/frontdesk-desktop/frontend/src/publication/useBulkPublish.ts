@@ -98,7 +98,11 @@ export function useBulkPublish({
     } catch (err) {
       const message = errorText(err);
       setFiles((current) => failPublishing(current, message));
-      report("Could not publish the selected reports.", message);
+      // The whole batch failed. Leaving no notice keeps the bar up in Bulk Word as
+      // well, where it announces the failure as an alert.
+      setError(message);
+      setStatus("Could not publish the selected reports.");
+      setNotice("");
       void refreshJobs(currentShift.current);
     } finally {
       endWork();
