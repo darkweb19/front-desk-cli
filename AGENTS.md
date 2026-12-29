@@ -13,6 +13,7 @@
 
 - Keep business rules and persistence in `frontdesk-core`. Treat the React UI as presentation and command transport. Do not access SQLite or duplicate report, import, publication, or history rules in TypeScript.
 - Keep scrolling within the Activity timeline list. Leave its heading and capture controls outside the scroll area, and preserve keyboard access to the list and row actions.
+- Keep each bulk Word report's status on its own row. Leave the totals and actions outside the scroll area, and never show results in a separate list.
 - Every desktop activity, note, and template mutation carries the `ShiftKey` from the displayed view. Do not resolve the active shift again after an async UI boundary. A CLI selection change or date rollover must not move a pending edit or save to another shift.
 - Unfinished desktop text is stored as a draft for its shift. Commit a saved entry and clear its draft in one transaction with `with_shift_draft`. Flush pending draft writes before changing shifts or closing the window. Drafts never appear in reports.
 - A selected shift persists across restarts. `follow_today` clears that selection and uses the current America/Toronto date with default shift code 2. Keep date and code validation in the core.
@@ -47,7 +48,7 @@
   npm run build
   ```
 
-- `npm test` covers guard and preset matching. CI does not run it, so run it locally after frontend changes.
+- `npm test` covers guard and preset matching and the bulk Word report list. CI does not run it, so run it locally after frontend changes.
 - Do not commit `node_modules`, frontend build output, generated Tauri schemas, binaries, reports, or package archives. `target/dist` is the ignored destination for package artifacts created by `scripts/package-frontdesk.py`.
 - From the repository root, format, lint, test, and build the Rust workspace after the frontend build.
 
