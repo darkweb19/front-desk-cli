@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addFiles, applyResults, canPublish, countFiles, failPublishing, startPublishing } from "../src/publication/bulkFiles.ts";
+import { addFiles, applyResults, attentionFirst, canPublish, countFiles, failPublishing, folderLabels, startPublishing } from "../src/publication/bulkFiles.ts";
 
 const first = "/reports/a/202612102.docx";
 const second = "/reports/a/202612103.docx";
@@ -123,4 +123,84 @@ test("counts files in each state, with zero for states that are empty", () => {
   ];
   assert.deepEqual(countFiles(files), { ready: 1, publishing: 1, published: 2, failed: 1 });
   assert.deepEqual(countFiles([]), { ready: 0, publishing: 0, published: 0, failed: 0 });
+});
+
+test("files that need attention come first, and the rest keep their order", () => {
+  const files = [
+    bulkFile(first, "ready"),
+    bulkFile(second, "failed", { jobId: 3, detail: "Could not convert" }),
+    bulkFile(third, "published", { jobId: 4, detail: "Archived" }),
+    bulkFile(fourth, "failed", { detail: "LibreOffice did not start" }),
+  ];
+  assert.deepEqual(attentionFirst(files).map((file) => file.source), [second, fourth, first, third]);
+});
+
+test("a file being retried stays at the top, but a first-time publishing file does not", () => {
+  const files = [
+    bulkFile(first, "ready"),
+    bulkFile(second, "publishing"),
+    bulkFile(third, "publishing", { jobId: 9 }),
+    bulkFile(fourth, "ready"),
+  ];
+  assert.deepEqual(attentionFirst(files).map((file) => file.source), [third, first, second, fourth]);
+});
+
+test("ordering files does not change the list it is given", () => {
+  const files = [
+    bulkFile(first, "ready"),
+    bulkFile(second, "failed", { jobId: 3, detail: "Could not convert" }),
+    bulkFile(third, "publishing", { jobId: 9 }),
+  ];
+  const before = structuredClone(files);
+  const ordered = attentionFirst(files);
+  assert.notEqual(ordered, files);
+  assert.deepEqual(files, before);
+});
+
+test("files with different names get no folder labels", () => {
+  const labels = folderLabels([bulkFile(first, "ready"), bulkFile(third, "ready")]);
+  assert.equal(labels.size, 0);
+});
+
+test("the last folder labels same-named files when that tells them apart", () => {
+  const labels = folderLabels([
+    bulkFile("/reports/a/202612102.docx", "ready"),
+    bulkFile("/reports/b/202612102.docx", "ready"),
+    bulkFile("/reports/c/202612103.docx", "ready"),
+  ]);
+  assert.equal(labels.get("/reports/a/202612102.docx"), "a");
+  assert.equal(labels.get("/reports/b/202612102.docx"), "b");
+  assert.equal(labels.has("/reports/c/202612103.docx"), false);
+});
+
+test("the label goes deeper when the last folders match", () => {
+  const labels = folderLabels([
+    bulkFile("/a/reports/202612102.docx", "ready"),
+    bulkFile("/b/reports/202612102.docx", "ready"),
+  ]);
+  assert.equal(labels.get("/a/reports/202612102.docx"), "a/reports");
+  assert.equal(labels.get("/b/reports/202612102.docx"), "b/reports");
+});
+
+test("file names are compared without regard to case", () => {
+  const labels = folderLabels([
+    bulkFile("/reports/a/202612102.DOCX", "ready"),
+    bulkFile("/reports/b/202612102.docx", "ready"),
+  ]);
+  assert.equal(labels.get("/reports/a/202612102.DOCX"), "a");
+  assert.equal(labels.get("/reports/b/202612102.docx"), "b");
+});
+
+test("a much shorter path still gets a label that tells it apart", () => {
+  const labels = folderLabels([
+    bulkFile("/202612102.docx", "ready"),
+    bulkFile("/reports/archive/2026/202612102.docx", "ready"),
+    bulkFile("/a/202612103.docx", "ready"),
+    bulkFile("/reports/archive/2026/a/202612103.docx", "ready"),
+  ]);
+  // A file at the top of the folders has an empty label.
+  assert.equal(labels.get("/202612102.docx"), "");
+  assert.equal(labels.get("/reports/archive/2026/202612102.docx"), "2026");
+  assert.equal(labels.get("/a/202612103.docx"), "a");
+  assert.equal(labels.get("/reports/archive/2026/a/202612103.docx"), "2026/a");
 });
