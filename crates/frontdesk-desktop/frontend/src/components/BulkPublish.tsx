@@ -1,6 +1,6 @@
 import { CircleAlert, CircleCheck, Clock3, FilePlus2, FileText, LoaderCircle, Plus, RotateCw, Send, X } from "lucide-react";
 import type { ReactNode } from "react";
-import { canPublish, countFiles, type BulkFile } from "../publication/bulkFiles";
+import { attentionFirst, canPublish, countFiles, type BulkFile } from "../publication/bulkFiles";
 import type { BulkPublishControl } from "../publication/useBulkPublish";
 import "./bulk-publish.css";
 
@@ -44,8 +44,10 @@ function BulkFileRow({ file, busy, onRemove, onRetry }: {
 }) {
   const { label, icon: Icon } = rowStates[file.state];
   const failed = file.state === "failed";
+  // A retried file keeps its full row at the top until the retry finishes.
+  const retrying = file.state === "publishing" && file.jobId !== null;
   return (
-    <li className={`bulk-row ${file.state}`}>
+    <li className={`bulk-row ${file.state}${retrying ? " retrying" : ""}`}>
       <Icon className="bulk-row-icon" size={17} aria-hidden="true" />
       {failed && <span className="sr-only">{label}</span>}
       <span className="bulk-row-text">
@@ -104,7 +106,7 @@ export function BulkPublish({ bulk, busy, destinationsReady, destinationHelp }: 
         <>
           {notices}
           <ul className="bulk-list" aria-label="Word reports" tabIndex={0}>
-            {files.map((file) => (
+            {attentionFirst(files).map((file) => (
               <BulkFileRow
                 key={file.source}
                 file={file}

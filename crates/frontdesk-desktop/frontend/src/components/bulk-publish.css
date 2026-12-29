@@ -143,8 +143,12 @@
   line-height: 1.4;
 }
 
-.bulk-row.failed {
+.bulk-row.failed,
+.bulk-row.retrying {
   grid-column: 1 / -1;
+}
+
+.bulk-row.failed {
   border-color: transparent;
   background: var(--danger-bg);
 }
