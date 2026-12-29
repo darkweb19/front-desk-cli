@@ -56,14 +56,17 @@ function BulkFileRow({ file, folder, busy, onRemove, onRetry }: {
       <Icon className="bulk-row-icon" size={17} aria-hidden="true" />
       {failed && <span className="sr-only">{label}</span>}
       <span className="bulk-row-text">
-        <span className="bulk-row-name" title={file.source}>{file.fileName}</span>
-        {folder && <span className="bulk-row-folder">{folder}</span>}
-        {failed && <span className="bulk-row-reason">{file.detail}</span>}
+        <span className="bulk-row-title">
+          <span className="bulk-row-name" title={file.source}>{file.fileName}</span>
+          {folder && <span className="bulk-row-folder">{folder}</span>}
+        </span>
+        {failed
+          ? <span className="bulk-row-reason">{file.detail}</span>
+          : <span className="bulk-row-state">{label}</span>}
       </span>
-      {!failed && <span className="bulk-row-state">{label}</span>}
       {failed && file.jobId !== null && (
         <button type="button" className="button" aria-label={`Retry ${file.fileName}`} onClick={onRetry} disabled={busy}>
-          <RotateCw size={15} aria-hidden="true" /> Retry
+          <RotateCw size={15} aria-hidden="true" /> <span>Retry</span>
         </button>
       )}
       {canPublish(file) && (

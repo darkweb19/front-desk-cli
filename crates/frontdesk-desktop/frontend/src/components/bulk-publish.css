@@ -1,5 +1,9 @@
 /* The bulk step fills the panel so that only the file list has to scroll. */
+/* A very short window cannot hold the panel, so the step grows past it and the
+   report section scrolls instead of squeezing the card away. */
 .publish-form.bulk-step {
+  height: auto;
+  min-height: 100%;
   max-width: none;
 }
 
@@ -9,6 +13,7 @@
 
 .publish-form.bulk-step .publication-panel {
   display: flex;
+  flex: 1 0 auto;
   flex-direction: column;
   gap: 10px;
   padding: 0;
@@ -175,14 +180,23 @@
   color: var(--danger);
 }
 
-/* The reason moves under the name when both do not fit on one line. */
-.bulk-row-text {
+/* The state or reason moves under the name when both do not fit on one line. */
+.bulk-row-text,
+.bulk-row-title {
   display: flex;
-  flex: 1 1 0;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0 8px;
   min-width: 0;
+}
+
+.bulk-row-text {
+  flex: 1 1 0;
+  gap: 0 8px;
+}
+
+.bulk-row-title {
+  gap: 0 6px;
+  max-width: 100%;
 }
 
 .bulk-row-name,
@@ -204,13 +218,14 @@
 }
 
 .bulk-row-reason {
-  flex: 1 1 14rem;
+  flex: 1 1 20rem;
   min-width: 0;
   font-size: 0.875rem;
   overflow-wrap: anywhere;
 }
 
 .bulk-row-state {
+  margin-left: auto;
   color: var(--muted);
   font-size: 0.9375rem;
   font-weight: 600;
@@ -240,4 +255,65 @@
 
 .bulk-row-outcome {
   white-space: pre-wrap;
+}
+
+@media (max-height: 620px) {
+  .publish-form.bulk-step .publish-steps {
+    margin-bottom: 8px;
+  }
+
+  .bulk-toolbar {
+    padding-block: 6px;
+  }
+
+  .bulk-empty {
+    gap: 8px;
+    padding-block: 12px;
+  }
+}
+
+@media (max-width: 540px) {
+  /* A reason needs the whole row, so it goes below the name and the buttons. */
+  .bulk-row.failed .bulk-row-text {
+    display: contents;
+  }
+
+  .bulk-row.failed .bulk-row-title {
+    flex: 1 1 0;
+  }
+
+  .bulk-row.failed .bulk-row-reason {
+    order: 1;
+    flex-basis: 100%;
+    padding: 0 4px 2px 26px;
+  }
+
+  .bulk-row-details {
+    order: 2;
+  }
+}
+
+/* The narrowest windows keep file names whole by tightening everything around them. */
+@media (max-width: 400px) {
+  .bulk-toolbar {
+    padding-inline: 8px;
+  }
+
+  .bulk-list {
+    padding: 4px;
+  }
+
+  .bulk-row {
+    column-gap: 6px;
+    padding-inline: 8px 4px;
+  }
+
+  .bulk-row .button {
+    width: 28px;
+    padding: 0;
+  }
+
+  .bulk-row .button span {
+    display: none;
+  }
 }
