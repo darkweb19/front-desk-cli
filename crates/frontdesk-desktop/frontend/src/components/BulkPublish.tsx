@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { attentionFirst, canPublish, countFiles, folderLabels, type BulkFile } from "../publication/bulkFiles";
 import type { BulkPublishControl } from "../publication/useBulkPublish";
+import { useFileDrop } from "../publication/useFileDrop";
 import "./bulk-publish.css";
 
 const rowStates = {
@@ -104,8 +105,9 @@ function BulkFileRow({ file, folder, busy, onRemove, onRetry }: {
   );
 }
 
-export function BulkPublish({ bulk, busy, destinationsReady, destinationHelp }: {
+export function BulkPublish({ bulk, active, busy, destinationsReady, destinationHelp }: {
   bulk: BulkPublishControl;
+  active: boolean;
   busy: boolean;
   destinationsReady: boolean;
   destinationHelp: ReactNode;
@@ -149,7 +151,15 @@ export function BulkPublish({ bulk, busy, destinationsReady, destinationHelp }: 
     bulk.chooseFiles();
   }
 
-  // The picker returns later, and the button that opened it goes with the empty state.
+  // This screen is only mounted in the Bulk Word step, so being on the Reports page
+  // is the one condition left for accepting drops.
+  useFileDrop(active, (paths) => {
+    // As with the picker, a drop that fills the empty list removes the focused button.
+    awaitingFirstFiles.current = chooseRef.current !== null && document.activeElement === chooseRef.current;
+    bulk.dropFiles(paths);
+  });
+
+  // Files arrive later, and the button that was in use goes with the empty state.
   useEffect(() => {
     if (!files.length || !awaitingFirstFiles.current) return;
     awaitingFirstFiles.current = false;
@@ -204,7 +214,7 @@ export function BulkPublish({ bulk, busy, destinationsReady, destinationHelp }: 
         <div className="bulk-empty">
           <header className="publication-heading">
             <h2>Publish Word reports in bulk</h2>
-            <p>Choose dated Word files named <code>YYYYMMDDn.docx</code>, where <code>n</code> is the shift number. The original files stay in place.</p>
+            <p>Choose dated Word files named <code>YYYYMMDDn.docx</code>, where <code>n</code> is the shift number. The original files stay in place. Choose the files or drop them here.</p>
           </header>
           <button ref={chooseRef} type="button" className="button primary" onClick={chooseFirstFiles} disabled={busy}>
             <FilePlus2 size={18} aria-hidden="true" /> Choose Word files

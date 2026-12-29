@@ -437,7 +437,7 @@ export function Reports({
                   )}
                 </div>
               ) : (
-                <BulkPublish bulk={bulk} busy={busy} destinationsReady={destinationsReady} destinationHelp={destinationHelp} />
+                <BulkPublish bulk={bulk} active={active} busy={busy} destinationsReady={destinationsReady} destinationHelp={destinationHelp} />
               )}
             </div>
           </section>
