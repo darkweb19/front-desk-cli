@@ -360,7 +360,7 @@ export function Reports({
           </section>
         )}
         {tab === "publish" && (
-          <section className="publish-form">
+          <section className={publishStep === "existing" ? "publish-form bulk-step" : "publish-form"}>
             <div className="publish-steps" role="tablist" aria-label="Publish sections">
               {publishTabs.map(({ id, label }, index) => (
                 <button

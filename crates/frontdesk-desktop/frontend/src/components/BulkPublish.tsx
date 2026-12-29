@@ -1,4 +1,4 @@
-import { CircleAlert, CircleCheck, Clock3, FilePlus2, FileText, LoaderCircle, RotateCw, Send, X } from "lucide-react";
+import { CircleAlert, CircleCheck, Clock3, FilePlus2, FileText, LoaderCircle, Plus, RotateCw, Send, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { canPublish, countFiles, type BulkFile } from "../publication/bulkFiles";
 import type { BulkPublishControl } from "../publication/useBulkPublish";
@@ -75,47 +75,58 @@ export function BulkPublish({ bulk, busy, destinationsReady, destinationHelp }: 
 }) {
   const { files, pickerError } = bulk;
   const publishable = files.filter(canPublish).length;
+  const notices = (
+    <>
+      {pickerError && <p className="form-error" role="alert">{pickerError}</p>}
+      {destinationHelp}
+    </>
+  );
   return (
-    <div className="publish-fields bulk-publish">
-      <div className="publication-card bulk-source-card">
-        <div className="bulk-pick-row">
+    <div className="bulk-publish">
+      {/* The status element stays mounted so that screen readers hear it change. */}
+      <div className={files.length ? "bulk-toolbar" : "bulk-toolbar empty"}>
+        <div className="bulk-summary" role="status">{files.length > 0 && <BulkSummary files={files} />}</div>
+        {files.length > 0 && (
+          <div className="bulk-actions">
+            <button type="button" className="button" onClick={bulk.clear} disabled={busy}>Clear</button>
+            <button type="button" className="button" onClick={bulk.chooseFiles} disabled={busy}>
+              <Plus size={16} aria-hidden="true" /> Add files
+            </button>
+            {publishable > 0 && (
+              <button type="button" className="button primary" onClick={bulk.publish} disabled={busy || !destinationsReady}>
+                <Send size={16} aria-hidden="true" /> Publish {reportCount(publishable)}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      {files.length > 0 ? (
+        <>
+          {notices}
+          <ul className="bulk-list" aria-label="Word reports" tabIndex={0}>
+            {files.map((file) => (
+              <BulkFileRow
+                key={file.source}
+                file={file}
+                busy={busy}
+                onRemove={() => bulk.removeFile(file.source)}
+                onRetry={() => bulk.retry(file.source)}
+              />
+            ))}
+          </ul>
+        </>
+      ) : (
+        <div className="bulk-empty">
           <header className="publication-heading">
             <h2>Publish Word reports in bulk</h2>
             <p>Choose dated Word files named <code>YYYYMMDDn.docx</code>, where <code>n</code> is the shift number. The original files stay in place.</p>
           </header>
           <button type="button" className="button" onClick={bulk.chooseFiles} disabled={busy}>
-            <FilePlus2 size={18} aria-hidden="true" />
-            {files.length ? "Add files" : "Choose Word files"}
+            <FilePlus2 size={18} aria-hidden="true" /> Choose Word files
           </button>
+          {notices}
         </div>
-        {pickerError && <p className="form-error" role="alert">{pickerError}</p>}
-        {files.length > 0 && (
-          <>
-            <div className="bulk-selection-heading">
-              <div className="bulk-summary" role="status"><BulkSummary files={files} /></div>
-              <button type="button" className="text-button" onClick={bulk.clear} disabled={busy}>Clear</button>
-            </div>
-            <ul className="bulk-list" aria-label="Word reports" tabIndex={0}>
-              {files.map((file) => (
-                <BulkFileRow
-                  key={file.source}
-                  file={file}
-                  busy={busy}
-                  onRemove={() => bulk.removeFile(file.source)}
-                  onRetry={() => bulk.retry(file.source)}
-                />
-              ))}
-            </ul>
-          </>
-        )}
-        <div className="bulk-submit-row">
-          <button type="button" className="button primary" onClick={bulk.publish} disabled={busy || !publishable || !destinationsReady}>
-            <Send size={18} aria-hidden="true" />
-            {publishable ? `Publish ${reportCount(publishable)}` : "Publish selected"}
-          </button>
-        </div>
-        {destinationHelp}
-      </div>
+      )}
     </div>
   );
 }
