@@ -4,6 +4,7 @@ import importlib.util
 import json
 import re
 from pathlib import Path
+from string import Template
 import sys
 import tempfile
 import unittest
@@ -37,6 +38,17 @@ class NativePackageTests(unittest.TestCase):
         self.assertIn(version.group(1), office)
         for checksum in checksums:
             self.assertIn(checksum, office)
+        sources = re.findall(r'"(https://[\w.]+\.documentfoundation\.org/[^"]+)"', workflow)
+        self.assertEqual(len(sources), 2)
+        for architecture, suffix in (("x86_64", "x86-64"), ("aarch64", "aarch64")):
+            for source in sources:
+                url = Template(source).substitute(
+                    version=version.group(1),
+                    release=version.group(1).rpartition(".")[0],
+                    architecture=architecture,
+                    image_suffix=suffix,
+                )
+                self.assertIn(f'"{url}"', office)
 
     def test_native_build_compiles_both_binaries_in_the_same_tauri_invocation(self):
         target = "x86_64-pc-windows-msvc"

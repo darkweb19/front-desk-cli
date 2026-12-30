@@ -106,9 +106,22 @@ jobs:
           work=$(mktemp -d "$RUNNER_TEMP/frontdesk-libreoffice.XXXXXX")
           image="$work/LibreOffice.dmg"
           mount="$work/mount"
-          source="https://downloadarchive.documentfoundation.org/libreoffice/old/$version/mac/$architecture/LibreOffice_${version}_MacOS_$image_suffix.dmg"
-          curl --fail --location --retry 3 --silent --show-error --output "$image" "$source"
-          printf '%s  %s\n' "$checksum" "$image" | shasum -a 256 -c -
+          # The main site drops a release once newer ones are out. The archive then has it.
+          release=${version%.*}
+          sources=(
+            "https://download.documentfoundation.org/libreoffice/stable/$release/mac/$architecture/LibreOffice_${release}_MacOS_$image_suffix.dmg"
+            "https://downloadarchive.documentfoundation.org/libreoffice/old/$version/mac/$architecture/LibreOffice_${version}_MacOS_$image_suffix.dmg"
+          )
+          verified=
+          for source in "${sources[@]}"; do
+            if curl --fail --location --retry 3 --retry-all-errors --silent --show-error --output "$image" "$source" \
+              && printf '%s  %s\n' "$checksum" "$image" | shasum -a 256 -c -; then
+              verified=1
+              break
+            fi
+            echo "::warning::Could not use $source"
+          done
+          [[ -n "$verified" ]]
           mkdir "$mount"
           hdiutil attach "$image" -readonly -nobrowse -mountpoint "$mount"
           trap 'hdiutil detach "$mount" -quiet' EXIT
