@@ -20,19 +20,26 @@ use crate::updates::transport::https_curl;
 const APP: &str = "LibreOffice.app";
 
 struct Release {
-    url: &'static str,
+    /// The main site drops a release once newer ones are out. The archive then has it.
+    urls: [&'static str; 2],
     size: u64,
     sha256: &'static str,
 }
 
 // The release CI verifies in frontdesk-packages.yml; update both together.
 const X86_64: Release = Release {
-    url: "https://downloadarchive.documentfoundation.org/libreoffice/old/26.8.3.1/mac/x86_64/LibreOffice_26.8.3.1_MacOS_x86-64.dmg",
+    urls: [
+        "https://download.documentfoundation.org/libreoffice/stable/26.8.3/mac/x86_64/LibreOffice_26.8.3_MacOS_x86-64.dmg",
+        "https://downloadarchive.documentfoundation.org/libreoffice/old/26.8.3.1/mac/x86_64/LibreOffice_26.8.3.1_MacOS_x86-64.dmg",
+    ],
     size: 309_964_250,
     sha256: "b9d0061af6f447c2aa3a866a11a77d66e56fe1b7cbd7020442ade7a92a3a6f6b",
 };
 const AARCH64: Release = Release {
-    url: "https://downloadarchive.documentfoundation.org/libreoffice/old/26.8.3.1/mac/aarch64/LibreOffice_26.8.3.1_MacOS_aarch64.dmg",
+    urls: [
+        "https://download.documentfoundation.org/libreoffice/stable/26.8.3/mac/aarch64/LibreOffice_26.8.3_MacOS_aarch64.dmg",
+        "https://downloadarchive.documentfoundation.org/libreoffice/old/26.8.3.1/mac/aarch64/LibreOffice_26.8.3.1_MacOS_aarch64.dmg",
+    ],
     size: 300_731_117,
     sha256: "66524a2350123ab7dfd48c76be86f3e8e371fb2e2acb606cd0e734e9aa455454",
 };
@@ -99,7 +106,7 @@ pub(crate) async fn install_office(on_progress: Channel<Progress>) -> Result<(),
             hdiutil: "/usr/bin/hdiutil".into(),
             ditto: "/usr/bin/ditto".into(),
             codesign: "/usr/bin/codesign".into(),
-            url: release.url.into(),
+            urls: release.urls.map(String::from).into(),
             size: release.size,
             sha256: release.sha256.into(),
             work_root: std::env::temp_dir(),
@@ -141,7 +148,8 @@ struct Installer {
     hdiutil: PathBuf,
     ditto: PathBuf,
     codesign: PathBuf,
-    url: String,
+    /// Sources of the same file, in the order to try them.
+    urls: Vec<String>,
     size: u64,
     sha256: String,
     work_root: PathBuf,
@@ -158,16 +166,7 @@ impl Installer {
             .tempdir_in(&self.work_root)
             .map_err(|error| format!("Could not create a temporary folder: {error}"))?;
         let image = work.path().join("LibreOffice.dmg");
-        self.download(&image, progress)?;
-
-        progress(Progress::Verifying);
-        check_file(&image, self.size, &self.sha256).map_err(|mismatch| match mismatch {
-            Mismatch::Io(error) => format!("Could not verify the LibreOffice download: {error}"),
-            Mismatch::Size => "The LibreOffice download was incomplete. Try again.".into(),
-            Mismatch::Checksum => {
-                "The LibreOffice download failed verification. Nothing was installed.".into()
-            }
-        })?;
+        self.fetch(&image, progress)?;
 
         progress(Progress::Installing);
         let mount = work.path().join("mount");
@@ -241,7 +240,38 @@ impl Installer {
             })
     }
 
-    fn download(&self, image: &Path, progress: &mut dyn FnMut(Progress)) -> Result<(), String> {
+    /// Download and verify the image, moving to the next source if one fails.
+    fn fetch(&self, image: &Path, progress: &mut dyn FnMut(Progress)) -> Result<(), String> {
+        let mut outcome = Err("There is no LibreOffice download to install.".into());
+        for url in &self.urls {
+            outcome = self
+                .download(url, image, progress)
+                .and_then(|()| self.verify(image, progress));
+            if outcome.is_ok() {
+                break;
+            }
+            log::warn!("Could not use the LibreOffice download from {url}");
+        }
+        outcome
+    }
+
+    fn verify(&self, image: &Path, progress: &mut dyn FnMut(Progress)) -> Result<(), String> {
+        progress(Progress::Verifying);
+        check_file(image, self.size, &self.sha256).map_err(|mismatch| match mismatch {
+            Mismatch::Io(error) => format!("Could not verify the LibreOffice download: {error}"),
+            Mismatch::Size => "The LibreOffice download was incomplete. Try again.".into(),
+            Mismatch::Checksum => {
+                "The LibreOffice download failed verification. Nothing was installed.".into()
+            }
+        })
+    }
+
+    fn download(
+        &self,
+        url: &str,
+        image: &Path,
+        progress: &mut dyn FnMut(Progress),
+    ) -> Result<(), String> {
         let failed = || {
             "The LibreOffice download failed. Check your connection and free disk space, \
              then try again."
@@ -255,7 +285,7 @@ impl Installer {
             .args(["--fail", "--speed-limit", "1024", "--speed-time", "60"])
             .args(["--max-time", "14400", "--max-filesize"])
             .arg(total.to_string())
-            .args(["--url", &self.url])
+            .args(["--url", url])
             .stdout(Stdio::from(file))
             .stderr(Stdio::null())
             .spawn()
@@ -347,7 +377,10 @@ mod tests {
                     "mkdir -p \"$2/Contents/MacOS\" && : > \"$2/Contents/MacOS/soffice\"",
                 ),
                 codesign: tool("codesign", ""),
-                url: "https://example.invalid/LibreOffice.dmg".into(),
+                urls: vec![
+                    "https://example.invalid/main.dmg".into(),
+                    "https://example.invalid/archive.dmg".into(),
+                ],
                 size: PAYLOAD.len() as u64,
                 sha256: format!("{:x}", Sha256::digest(PAYLOAD)),
                 work_root,
@@ -363,6 +396,20 @@ mod tests {
             let path = self.root.path().join(tool);
             let script = fs::read_to_string(&path).unwrap();
             fs::write(path, format!("{script}exit 1\n")).unwrap();
+        }
+
+        /// Change only what the first source answers. The address is curl's last argument.
+        fn first_source(&self, answer: &str) {
+            let path = self.root.path().join("curl");
+            let script = fs::read_to_string(&path).unwrap();
+            let first = &self.installer.urls[0];
+            let branch =
+                format!("for url; do :; done\n[ \"$url\" = '{first}' ] && {{ {answer}; exit; }}\n");
+            fs::write(
+                path,
+                script.replacen("printf", &format!("{branch}printf"), 1),
+            )
+            .unwrap();
         }
 
         fn install(&self) -> Result<(), String> {
@@ -433,6 +480,26 @@ mod tests {
         let error = fixture.install().unwrap_err();
         assert!(error.contains("download failed") && !error.contains("GitHub"));
         fixture.assert_nothing_left();
+    }
+
+    #[test]
+    fn uses_the_next_source_when_the_first_fails_or_sends_another_file() {
+        for answer in ["false", "printf 'other file'", "printf 'an error page'"] {
+            let fixture = Fixture::new();
+            fixture.first_source(answer);
+            fixture.install().unwrap();
+            let folder = &fixture.installer.destinations[0];
+            assert_eq!(Fixture::entries(folder), [APP], "{answer}");
+            assert_eq!(fixture.calls().matches("curl ").count(), 2, "{answer}");
+            assert!(Fixture::entries(&fixture.installer.work_root).is_empty());
+        }
+    }
+
+    #[test]
+    fn a_working_first_source_is_the_only_one_used() {
+        let fixture = Fixture::new();
+        fixture.install().unwrap();
+        assert_eq!(fixture.calls().matches("curl ").count(), 1);
     }
 
     #[test]
