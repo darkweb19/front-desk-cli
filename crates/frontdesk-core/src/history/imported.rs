@@ -47,12 +47,25 @@ impl ShiftLog {
         let tx = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let (count, duplicate): (usize, bool) = tx.query_row(
-            "SELECT COUNT(*), COALESCE(MAX(file_name = ?3 COLLATE NOCASE AND text = ?4), 0)
-             FROM imported_report WHERE shift_date = ?1 AND shift_code = ?2",
-            params![date, code, report.file_name, report.text],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )?;
+        let (count, duplicate) = {
+            let mut statement = tx.prepare(
+                "SELECT text, file_name = ?3 COLLATE NOCASE
+                 FROM imported_report WHERE shift_date = ?1 AND shift_code = ?2",
+            )?;
+            let mut rows = statement.query(params![date, code, report.file_name])?;
+            let (mut count, mut duplicate) = (0, false);
+            while let Some(row) = rows.next()? {
+                count += 1;
+                // Spacing depends on how the app version that stored the text
+                // laid out tables, so it does not make a report different.
+                duplicate |= row.get::<_, bool>(1)?
+                    && row
+                        .get::<_, String>(0)?
+                        .split_whitespace()
+                        .eq(report.text.split_whitespace());
+            }
+            (count, duplicate)
+        };
         if !duplicate {
             if count >= MAX_IMPORTS_PER_SHIFT {
                 return Err(HistoryError::ImportLimit);
@@ -87,4 +100,36 @@ pub(super) fn reports_for_shift(
         })
     })?;
     Ok(reports.collect::<Result<_, _>>()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn report(text: &str) -> ReadReport {
+        ReadReport {
+            shift: Shift::parse("2026-08-15", 2).unwrap(),
+            file_name: "202608152.docx".to_owned(),
+            text: text.to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_report_stored_with_other_spacing_is_not_imported_again() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut log = ShiftLog::open(directory.path().join("history.sqlite3")).unwrap();
+        let flat = "Time\nDescription of Duties Performed\n09:00\nSample lobby inspection";
+        let tabbed = "Time\tDescription of Duties Performed\n09:00\tSample lobby inspection";
+
+        assert!(log.store_local_report(report(flat)).unwrap().imported);
+        assert!(!log.store_local_report(report(tabbed)).unwrap().imported);
+        assert!(
+            log.store_local_report(report("09:00 Sample lobby re-inspection"))
+                .unwrap()
+                .imported
+        );
+        let mut renamed = report(tabbed);
+        renamed.file_name = "202608152.pdf".to_owned();
+        assert!(log.store_local_report(renamed).unwrap().imported);
+    }
 }
