@@ -19,7 +19,9 @@
   outline-offset: -3px;
 }
 
+/* Short windows hide heading notes, but where the records come from matters. */
 .history-detail .section-heading p {
+  display: block;
   overflow-wrap: anywhere;
 }
 
