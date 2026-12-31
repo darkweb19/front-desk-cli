@@ -1,9 +1,11 @@
 //! Shift history from saved log records, publication jobs, and imported reports.
 
 mod imported;
+mod lookup;
 pub mod records;
 pub(crate) use imported::MAX_IMPORTS_PER_SHIFT;
 pub use imported::{ImportedReport, ReportImport};
+pub use lookup::ShiftReportLookup;
 pub use records::{ReportActivity, ReportRecords};
 
 use std::collections::BTreeMap;
@@ -96,6 +98,8 @@ pub enum HistoryError {
     ImportLimit,
     #[error(transparent)]
     Import(#[from] crate::local_reports::LocalReportError),
+    #[error(transparent)]
+    Publication(#[from] crate::publication::PublicationError),
     #[error("invalid count in the history database")]
     InvalidCount,
     #[error(transparent)]

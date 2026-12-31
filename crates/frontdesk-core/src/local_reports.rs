@@ -219,6 +219,11 @@ pub fn read_report(path: &Path) -> Result<ReadReport, LocalReportError> {
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or(LocalReportError::InvalidFileName)?;
+    read_report_as(path, file_name)
+}
+
+/// Read a report whose file on disk may not carry the report's own name.
+pub(crate) fn read_report_as(path: &Path, file_name: &str) -> Result<ReadReport, LocalReportError> {
     let (stem, kind) = parse_report_filename(file_name).ok_or(LocalReportError::InvalidName)?;
     let shift = shift_from_stem(stem)?;
 
