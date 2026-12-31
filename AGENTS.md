@@ -28,7 +28,7 @@
 - Restore a backup only into an empty installation. Never overwrite existing records or modify the backup file.
 - Desktop and Rust CLI share the same per-user database and publication queue. `FRONTDESK_DATA_DIR`, when set, must be an absolute directory and is intended for isolated runs.
 - Legacy Go JSON import is opt-in. Preview before importing, leave source files intact, and preserve the canonical-source idempotency check.
-- Importing a local Word or PDF report only adds searchable text to History. Leave the source file intact and do not generate reports from imported text.
+- Finding, importing, reading, and splitting a local Word or PDF report for a History shift stays in `frontdesk-core`. The import only adds searchable text and read-only split records to History. Leave every source file intact. Imported text and its split records never generate a report, preview, export, or publication, and never become activities or notes of the shift.
 - Do not replace published files. Preserve publication job stages and retry behavior so recovery resumes from the recorded stage.
 - Keep shift dates and user-entered clock times in `America/Toronto`. Require an explicit-offset RFC 3339 timestamp for overnight dates or ambiguous daylight-saving times. Reject nonexistent local times.
 - Preserve the Word template contract. `Templates.docx` keeps 24 blank activity rows, and the Rust renderer adds a row in memory for each activity past the 24th. Row expansion must not change a report with 24 or fewer activities. The closing handoff follows the last activity row. The Go `tm` CLI keeps its 24-activity limit. Validate the template and generated documents before installation, retain existing files on errors, and clean temporary output after failures.
