@@ -30,7 +30,7 @@ import { PaginatedList } from "./PaginatedList";
 import { PathField } from "./Fields";
 import { LocalReportImport } from "./LocalReportImport";
 import { ShiftDetail } from "./ShiftDetail";
-import { rowFromDetail } from "../history/shiftRecords";
+import { rowFromDetail, shiftKey } from "../history/shiftRecords";
 import { useShiftDetail } from "../history/useShiftDetail";
 
 interface HistoryMenuState {
@@ -53,6 +53,9 @@ const initialFilters: HistoryFilters = {
   code: "",
   publication: "any",
 };
+
+// The width at which History shows one pane at a time, as in styles.css.
+const onePane = "(max-width: 800px)";
 
 function isImportedOnly(row: HistoryRow) {
   return row.importedCount > 0 && row.activityCount === 0 && row.noteCount === 0;
@@ -81,6 +84,7 @@ export function History({ active }: { active: boolean }) {
   const [actionFeedback, setActionFeedback] = useState<ActionFeedback | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
+  const resultsRef = useRef<HTMLElement>(null);
   const selection = useShiftDetail({
     active,
     onLoaded: updateRow,
@@ -202,6 +206,18 @@ export function History({ active }: { active: boolean }) {
   function selectShift(shift: Shift) {
     setError("");
     void selection.select(shift);
+    // A narrow window swaps the list for the record, so focus follows it.
+    if (window.matchMedia(onePane).matches) {
+      window.requestAnimationFrame(() => detailHeadingRef.current?.focus());
+    }
+  }
+
+  function backToShifts() {
+    const key = selection.shift ? shiftKey(selection.shift) : "";
+    selection.clear();
+    window.requestAnimationFrame(() =>
+      resultsRef.current?.querySelector<HTMLElement>(`[data-shift="${key}"]`)?.focus(),
+    );
   }
 
   function openExport(shift: Shift) {
@@ -481,7 +497,7 @@ export function History({ active }: { active: boolean }) {
         </div>
       )}
       <div className={`history-layout ${selection.shift ? "has-detail" : ""}`}>
-        <section className="history-results">
+        <section className="history-results" ref={resultsRef}>
           <div className="section-heading">
             <div>
               <h2>Shifts</h2>
@@ -501,6 +517,7 @@ export function History({ active }: { active: boolean }) {
                 >
                   <button
                     className={`history-row ${selection.shift && sameShift(selection.shift, row.shift) ? "selected" : ""}`}
+                    data-shift={shiftKey(row.shift)}
                     onClick={() => selectShift(row.shift)}
                     aria-current={selection.shift && sameShift(selection.shift, row.shift) ? "true" : undefined}
                     onContextMenu={(event) => openContextMenu(event, row.shift, event.currentTarget, isImportedOnly(row))}
@@ -560,7 +577,7 @@ export function History({ active }: { active: boolean }) {
           detail={selection.detail}
           lookup={selection.lookup}
           headingRef={detailHeadingRef}
-          onBack={selection.clear}
+          onBack={backToShifts}
           onLookAgain={() => {
             // The button goes away while the search runs.
             detailHeadingRef.current?.focus();
