@@ -233,9 +233,257 @@ impl ShiftLog {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::history::PublicationFilter;
+    use rusqlite::params;
+    use tempfile::{TempDir, tempdir};
+
+    /// A Thursday in the week of 2026-12-28.
+    const TODAY: &str = "2026-12-31";
 
     fn date(value: &str) -> NaiveDate {
         value.parse().unwrap()
+    }
+
+    fn log() -> (TempDir, ShiftLog) {
+        let directory = tempdir().unwrap();
+        let log = ShiftLog::open(directory.path().join("history.sqlite3")).unwrap();
+        (directory, log)
+    }
+
+    fn note(log: &ShiftLog, day: &str, code: u8) {
+        log.add_note(Shift::parse(day, code).unwrap(), "Sample handover")
+            .unwrap();
+    }
+
+    fn job(log: &ShiftLog, file_name: &str) {
+        log.connection
+            .execute(
+                "INSERT INTO publication_job
+                 (file_name, spool_name, report_root, archive_root, stage)
+                 VALUES (?1, ?1, X'', X'', 3)",
+                params![file_name],
+            )
+            .unwrap();
+    }
+
+    fn imported(log: &ShiftLog, day: &str, code: u8, text: &str) {
+        let file_name = format!("{}{code}.docx", day.replace('-', ""));
+        log.connection
+            .execute(
+                "INSERT INTO imported_report (shift_date, shift_code, file_name, text)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![day, code, file_name, text],
+            )
+            .unwrap();
+    }
+
+    fn week(log: &ShiftLog, day: &str) -> HistoryWeek {
+        log.history_week(Some(day), date(TODAY)).unwrap()
+    }
+
+    fn month(log: &ShiftLog, month: &str) -> HistoryMonth {
+        log.history_month(Some(month), date(TODAY)).unwrap()
+    }
+
+    fn shifts(week: &HistoryWeek) -> Vec<(String, u8)> {
+        week.rows
+            .iter()
+            .map(|row| (row.shift.date().to_string(), row.shift.code()))
+            .collect()
+    }
+
+    fn counts(month: &HistoryMonth) -> Vec<usize> {
+        month.weeks.iter().map(|week| week.shift_count).collect()
+    }
+
+    fn available(month: &HistoryMonth) -> Vec<bool> {
+        month.weeks.iter().map(|week| week.available).collect()
+    }
+
+    #[test]
+    fn a_week_holds_monday_through_sunday_newest_day_first() {
+        let (_directory, log) = log();
+        for (day, code) in [
+            ("2026-12-27", 2),
+            ("2026-12-28", 3),
+            ("2026-12-28", 1),
+            ("2027-01-03", 2),
+            ("2027-01-04", 2),
+        ] {
+            note(&log, day, code);
+        }
+
+        let current = log.history_week(None, date(TODAY)).unwrap();
+        assert_eq!(current.week.start, date("2026-12-28"));
+        assert_eq!(current.week.end, date("2027-01-03"));
+        assert_eq!(current.week.weeks_ago, 0);
+        assert_eq!(
+            shifts(&current),
+            [("2027-01-03", 2), ("2026-12-28", 1), ("2026-12-28", 3)]
+                .map(|(day, code)| (day.to_owned(), code))
+        );
+        for day in ["2026-12-28", "2027-01-01", "2027-01-03"] {
+            assert_eq!(week(&log, day), current);
+        }
+        assert_eq!(current.earlier, Some(date("2026-12-21")));
+        assert_eq!(current.later, Some(date("2027-01-04")));
+    }
+
+    #[test]
+    fn a_week_with_every_shift_code_on_every_day_is_complete() {
+        let (_directory, log) = log();
+        for day in 21..=27 {
+            for code in 0..=9 {
+                note(&log, &format!("2026-12-{day}"), code);
+            }
+        }
+        assert_eq!(week(&log, "2026-12-21").rows.len(), 70);
+        assert_eq!(counts(&month(&log, "2026-12")), [0, 0, 0, 70, 0]);
+    }
+
+    #[test]
+    fn an_empty_history_still_reaches_the_last_four_weeks() {
+        let (_directory, log) = log();
+        for (day, earlier) in [
+            ("2026-12-28", Some("2026-12-21")),
+            ("2026-12-14", Some("2026-12-07")),
+            ("2026-12-07", None),
+            ("2025-01-06", None),
+        ] {
+            let week = week(&log, day);
+            assert!(week.rows.is_empty());
+            assert_eq!(week.earlier, earlier.map(date), "{day}");
+            assert_eq!(week.recent.len(), 4);
+        }
+        assert_eq!(week(&log, TODAY).later, None);
+        assert_eq!(week(&log, "2026-12-21").later, Some(date("2026-12-28")));
+        // A future week with nothing in it only offers the way back.
+        let future = week(&log, "2027-02-01");
+        assert_eq!(future.week.weeks_ago, -5);
+        assert_eq!(future.earlier, Some(date("2027-01-25")));
+        assert_eq!(future.later, None);
+
+        let current = log.history_month(None, date(TODAY)).unwrap();
+        assert_eq!(current.month, "2026-12");
+        // The last four weeks all fall within December.
+        assert_eq!(current.previous, None);
+        // Early in January they reach back into it.
+        let january = log.history_month(None, date("2027-01-05")).unwrap();
+        assert_eq!(january.previous.as_deref(), Some("2026-12"));
+        assert_eq!(current.next, None);
+        assert_eq!(counts(&current), [0; 5]);
+        assert_eq!(available(&current), [true; 5]);
+        assert_eq!(month(&log, "2026-11").previous, None);
+        assert_eq!(month(&log, "2026-11").next.as_deref(), Some("2026-12"));
+        let ahead = month(&log, "2027-02");
+        assert_eq!(ahead.next, None);
+        assert_eq!(available(&ahead), [false; 4]);
+    }
+
+    #[test]
+    fn older_shifts_keep_earlier_weeks_and_months_reachable() {
+        let (_directory, log) = log();
+        note(&log, "2026-09-15", 2);
+
+        assert_eq!(week(&log, "2026-09-21").earlier, Some(date("2026-09-14")));
+        assert_eq!(week(&log, "2026-09-14").earlier, None);
+        assert_eq!(month(&log, "2026-10").previous.as_deref(), Some("2026-09"));
+        assert_eq!(month(&log, "2026-09").previous, None);
+    }
+
+    #[test]
+    fn future_dated_shifts_can_be_reached() {
+        let (_directory, log) = log();
+        note(&log, "2027-03-10", 2);
+
+        assert_eq!(week(&log, TODAY).later, Some(date("2027-01-04")));
+        assert_eq!(week(&log, "2027-03-08").later, None);
+        assert_eq!(month(&log, "2026-12").next.as_deref(), Some("2027-01"));
+        let march = month(&log, "2027-03");
+        assert_eq!(march.next, None);
+        assert_eq!(counts(&march), [0, 1, 0, 0, 0]);
+        assert_eq!(available(&march), [false, true, false, false, false]);
+    }
+
+    #[test]
+    fn publication_and_imported_only_shifts_match_what_search_lists() {
+        let (_directory, log) = log();
+        job(&log, "202612292.docx");
+        job(&log, "~$202612303.docx");
+        imported(
+            &log,
+            "2026-11-30",
+            4,
+            "Time\nDescription of Duties Performed\n09:00\nSample entry",
+        );
+        imported(
+            &log,
+            "2026-12-30",
+            1,
+            "Time\nDescription of Duties Performed\n09:00\nSample entry",
+        );
+
+        let current = week(&log, TODAY);
+        assert_eq!(current.rows.len(), 2);
+        assert_eq!(current.rows[0].imported_count, 1);
+        assert_eq!(current.rows[0].report_activity_count, 1);
+        assert_eq!(current.rows[1].published_count, 1);
+        let search =
+            HistoryQuery::parse("", "2026-12-28", "2027-01-03", "", PublicationFilter::Any)
+                .unwrap();
+        assert_eq!(
+            log.search_history(&search, 0, 100).unwrap().rows,
+            current.rows
+        );
+        // The first week listed for December began in November.
+        assert_eq!(counts(&month(&log, "2026-12")), [1, 0, 0, 0, 2]);
+    }
+
+    #[test]
+    fn shifts_at_the_supported_date_limits_do_not_overflow() {
+        let (_directory, log) = log();
+        note(&log, "0001-01-01", 2);
+        note(&log, "9999-12-31", 2);
+
+        let first = week(&log, "0001-01-07");
+        assert_eq!(first.rows.len(), 1);
+        assert_eq!(first.earlier, None);
+        assert_eq!(first.later, Some(date("0001-01-08")));
+        let last = week(&log, "9999-12-31");
+        assert_eq!(last.rows.len(), 1);
+        assert_eq!(last.week.end, LAST_DATE);
+        assert_eq!(last.later, None);
+
+        assert_eq!(month(&log, "0001-01").previous, None);
+        assert_eq!(month(&log, "9999-12").next, None);
+        assert_eq!(counts(&month(&log, "9999-12")).iter().sum::<usize>(), 1);
+        for today in [NaiveDate::MIN, NaiveDate::MAX] {
+            assert_eq!(log.history_week(None, today).unwrap().recent.len(), 4);
+            log.history_month(None, today).unwrap();
+        }
+    }
+
+    #[test]
+    fn dates_and_months_must_be_canonical() {
+        let (_directory, log) = log();
+        for value in ["", "2026-1-05", "2026-13-01", "2026-12", "0000-01-01"] {
+            assert!(
+                matches!(
+                    log.history_week(Some(value), date(TODAY)),
+                    Err(HistoryError::InvalidWeekDate)
+                ),
+                "{value}"
+            );
+        }
+        for value in ["", "2026-1", "2026-13", "2026-12-01", "0000-01"] {
+            assert!(
+                matches!(
+                    log.history_month(Some(value), date(TODAY)),
+                    Err(HistoryError::InvalidMonth)
+                ),
+                "{value}"
+            );
+        }
     }
 
     #[test]
