@@ -411,7 +411,7 @@ export function History({ active }: { active: boolean }) {
   }
   return (
     <>
-      <header className="page-heading">
+      <header className={`page-heading ${selection.shift ? "history-record-open" : ""}`}>
         <div>
           <h1>History</h1>
           <p>Search past shifts and review their records.</p>

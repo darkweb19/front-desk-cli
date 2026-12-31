@@ -1731,6 +1731,13 @@ dialog {
   }
 }
 
+/* A small window has no room for the page heading above an open record. */
+@media (max-width: 800px) and (max-height: 400px) {
+  .page-heading.history-record-open {
+    display: none;
+  }
+}
+
 /* On short windows, composing and browsing are separate views instead of
    squeezing the saved records below the editor. Draft state stays mounted. */
 .compact-pane-tabs {
