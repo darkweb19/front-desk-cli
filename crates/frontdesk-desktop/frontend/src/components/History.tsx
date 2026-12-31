@@ -22,6 +22,7 @@ import {
   type HistoryFilters,
   type HistoryPage,
   type HistoryRow,
+  type HistoryWeek,
   type Shift,
 } from "../api";
 import { Modal } from "./Modal";
@@ -33,6 +34,10 @@ import { ShiftRow, type ShiftRowActions } from "./ShiftRow";
 import { uiScale } from "../uiScale";
 import { rowFromDetail, shiftKey } from "../history/shiftRecords";
 import { useShiftDetail } from "../history/useShiftDetail";
+import { useHistoryWeek } from "../history/useHistoryWeek";
+import { newestShift } from "../history/weeks";
+import { WeekBar } from "./WeekBar";
+import { WeekShiftList } from "./WeekShiftList";
 
 interface HistoryMenuState {
   shift: Shift;
@@ -58,17 +63,22 @@ const initialFilters: HistoryFilters = {
 // The width at which History shows one pane at a time, as in styles.css.
 const onePane = "(max-width: 800px)";
 
+function isFiltering(filters: HistoryFilters) {
+  return Boolean(
+    filters.text || filters.from || filters.through || filters.code || filters.publication !== "any",
+  );
+}
+
 function isImportedOnly(row: HistoryRow) {
   return row.importedCount > 0 && row.activityCount === 0 && row.noteCount === 0;
 }
 
 export function History({ active }: { active: boolean }) {
   const [filters, setFilters] = useState<HistoryFilters>(initialFilters);
-  const [applied, setApplied] = useState<HistoryFilters>(initialFilters);
-  const [page, setPage] = useState<HistoryPage | null>(null);
+  // A search replaces the week view with results from every week.
+  const [results, setResults] = useState<{ query: HistoryFilters; page: HistoryPage } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [searched, setSearched] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [searchVersion, setSearchVersion] = useState(0);
@@ -86,14 +96,19 @@ export function History({ active }: { active: boolean }) {
   const menuRef = useRef<HTMLDivElement>(null);
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
   const resultsRef = useRef<HTMLElement>(null);
+  const weeks = useHistoryWeek();
   const selection = useShiftDetail({
     active,
     onLoaded: updateRow,
     onError: setError,
   });
-  const filtersApplied = Boolean(
-    applied.text || applied.from || applied.through || applied.code || applied.publication !== "any",
-  );
+  // Work that finishes later must see the selection and view of that moment.
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const searching = useRef(false);
+  searching.current = results !== null;
   const update = (field: keyof HistoryFilters, value: string) =>
     setFilters((previous) => ({ ...previous, [field]: value }));
 
@@ -190,17 +205,61 @@ export function History({ active }: { active: boolean }) {
   };
 
   function updateRow(detail: HistoryDetail) {
-    setPage((current) =>
-      current
-        ? {
-            ...current,
-            rows: current.rows.map((row) =>
-              sameShift(row.shift, detail.shift) ? rowFromDetail(row, detail) : row,
-            ),
-          }
-        : current,
+    weeks.updateRow(detail);
+    setResults((current) =>
+      current && {
+        ...current,
+        page: {
+          ...current.page,
+          rows: current.page.rows.map((row) =>
+            sameShift(row.shift, detail.shift) ? rowFromDetail(row, detail) : row,
+          ),
+        },
+      },
     );
   }
+
+  /**
+   * Keeps the open shift when the loaded week has it. Otherwise a two-pane
+   * window opens the week's newest shift, without moving focus to it.
+   */
+  function settleSelection(next: HistoryWeek, refresh: boolean) {
+    const open = selectionRef.current;
+    const kept = open.shift;
+    if (kept && next.rows.some((row) => sameShift(row.shift, kept))) {
+      void open.reload();
+      return;
+    }
+    // Selecting in a one-pane window would hide the list. A refresh there must
+    // not take away the record being read.
+    if (window.matchMedia(onePane).matches) {
+      if (!refresh) open.clear();
+      return;
+    }
+    const newest = newestShift(next.rows);
+    if (newest && activeRef.current) void open.select(newest);
+    else open.clear();
+  }
+
+  async function openWeek(date: string | null, refresh = false) {
+    setError("");
+    try {
+      const next = await weeks.load(date);
+      if (next) settleSelection(next, refresh);
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  function chooseWeek(date: string | null) {
+    setStatus("");
+    void openWeek(date);
+  }
+
+  // Coming back to History shows what has been recorded since.
+  useEffect(() => {
+    if (active && !searching.current) void openWeek(weeks.current(), true);
+  }, [active]);
 
   function selectShift(shift: Shift) {
     setError("");
@@ -275,48 +334,55 @@ export function History({ active }: { active: boolean }) {
   async function search(query: HistoryFilters, offset: number) {
     setBusy(true);
     setError("");
+    weeks.cancel();
     try {
-      const result = await api.searchHistory(query, offset);
-      setPage(result);
-      setApplied(query);
+      const page = await api.searchHistory(query, offset);
+      setResults({ query, page });
       selection.clear();
-      setSearched(true);
     } catch (err) {
       setError(errorText(err));
     } finally {
       setBusy(false);
     }
   }
-  useEffect(() => {
-    void search(initialFilters, 0);
-  }, []);
+  function resetFilters() {
+    setFilters(initialFilters);
+    setSearchVersion((version) => version + 1);
+    setResults(null);
+  }
+  /** Back to the week that was open before the search. */
+  function leaveSearch() {
+    resetFilters();
+    setStatus("");
+    void openWeek(weeks.current());
+  }
   async function showImportedShift(result: { shift: Shift; imported: boolean }) {
     setImportOpen(false);
     setBusy(true);
     setError("");
     const outcome = result.imported ? "Report text imported" : "This report was already imported";
     setStatus(`${outcome}. Loading its shift…`);
-    const query: HistoryFilters = {
-      ...initialFilters,
-      from: result.shift.date,
-      through: result.shift.date,
-      code: String(result.shift.code),
-    };
-    setFilters(query);
-    setSearchVersion((version) => version + 1);
+    resetFilters();
     try {
       // Import has already finished. A refresh failure must not repeat it or
       // make a successful import appear to have failed.
-      const [updatedPage, updatedDetail] = await Promise.all([
-        api.searchHistory(query, 0),
+      const [week, updatedDetail] = await Promise.all([
+        weeks.load(result.shift.date),
         api.historyDetail(result.shift),
       ]);
-      setPage(updatedPage);
-      setApplied(query);
-      setSearched(true);
+      // Another week was asked for while this one loaded.
+      if (!week) {
+        setStatus(`${outcome}.`);
+        return;
+      }
       selection.show(updatedDetail);
       setStatus(`${outcome}. Showing ${shiftName(result.shift)}.`);
-      window.requestAnimationFrame(() => detailHeadingRef.current?.focus());
+      window.requestAnimationFrame(() => {
+        resultsRef.current
+          ?.querySelector(`[data-shift="${shiftKey(result.shift)}"]`)
+          ?.scrollIntoView({ block: "nearest" });
+        detailHeadingRef.current?.focus();
+      });
     } catch (err) {
       setStatus("");
       setError(`${outcome}, but History could not be refreshed: ${errorText(err)}. Search for the shift again.`);
@@ -405,6 +471,10 @@ export function History({ active }: { active: boolean }) {
   function submit(event: FormEvent) {
     event.preventDefault();
     setFiltersOpen(false);
+    if (!isFiltering(filters)) {
+      leaveSearch();
+      return;
+    }
     setSearchVersion((version) => version + 1);
     void search(filters, 0);
   }
@@ -424,14 +494,9 @@ export function History({ active }: { active: boolean }) {
           </button>
         </div>
       </header>
-      {filtersApplied && <div className="history-filter-summary">
-        <span>Filters active</span>
-        <button type="button" className="text-button" disabled={busy} onClick={() => {
-          setFilters(initialFilters);
-          setSearchVersion((version) => version + 1);
-          setStatus("");
-          void search(initialFilters, 0);
-        }}>Clear filters</button>
+      {results && <div className="history-filter-summary">
+        <span>Search results from all weeks</span>
+        <button type="button" className="text-button" disabled={busy} onClick={leaveSearch}>Clear search</button>
       </div>}
       {importOpen && <LocalReportImport onClose={() => setImportOpen(false)} onImported={(result) => void showImportedShift(result)} />}
       {filtersOpen && <Modal title="Search history" onClose={() => setFiltersOpen(false)}>
@@ -495,36 +560,39 @@ export function History({ active }: { active: boolean }) {
           {error}
         </div>
       )}
-      <div className={`history-layout ${selection.shift ? "has-detail" : ""}`}>
-        <section className="history-results" ref={resultsRef}>
-          <div className="section-heading">
-            <div>
-              <h2>Shifts</h2>
-              <p>Select a shift to view details.</p>
+      {!results && weeks.week && (
+        <WeekBar week={weeks.week} recordOpen={Boolean(selection.shift)} onOpen={chooseWeek} />
+      )}
+      <div className={`history-layout ${results ? "" : "week-view"} ${selection.shift ? "has-detail" : ""}`}>
+        {results ? (
+          <section className="history-results" ref={resultsRef}>
+            <div className="section-heading">
+              <div>
+                <h2>Shifts</h2>
+                <p>Select a shift to view details.</p>
+              </div>
             </div>
-          </div>
-          {page?.rows.length ? (
-            <PaginatedList items={page.rows} label="History" listClassName="history-list"
-              offset={page.offset} hasPreviousPage={page.offset > 0} hasNextPage={page.hasMore}
-              disabled={busy} resetKey={`${JSON.stringify(applied)}/${searchVersion}`}
-              onPreviousPage={() => void search(applied, Math.max(0, page.offset - 6))}
-              onNextPage={() => void search(applied, page.offset + 6)}
-              renderItem={(row) => (
-                <ShiftRow key={shiftKey(row.shift)} row={row} name={shiftName(row.shift)} showSource actions={rowActions} />
-              )} />
-          ) : (
-            <div className="empty-state compact">
-              <h3>
-                {busy
-                  ? "Searching…"
-                  : searched
-                    ? "No shifts found"
-                    : "Search history"}
-              </h3>
-              <p>Try a different search or date range.</p>
-            </div>
-          )}
-        </section>
+            {results.page.rows.length ? (
+              <PaginatedList items={results.page.rows} label="History" listClassName="history-list"
+                offset={results.page.offset} hasPreviousPage={results.page.offset > 0} hasNextPage={results.page.hasMore}
+                disabled={busy} resetKey={`${JSON.stringify(results.query)}/${searchVersion}`}
+                onPreviousPage={() => void search(results.query, Math.max(0, results.page.offset - 6))}
+                onNextPage={() => void search(results.query, results.page.offset + 6)}
+                renderItem={(row) => (
+                  <ShiftRow key={shiftKey(row.shift)} row={row} name={shiftName(row.shift)} showSource actions={rowActions} />
+                )} />
+            ) : (
+              <div className="empty-state compact">
+                <h3>{busy ? "Searching…" : "No shifts found"}</h3>
+                <p>Try a different search or date range.</p>
+              </div>
+            )}
+          </section>
+        ) : (
+          <WeekShiftList week={weeks.week} loading={weeks.loading} concealed={!active || Boolean(selection.shift)}
+            sectionRef={resultsRef} actions={rowActions} onThisWeek={() => chooseWeek(null)}
+            onRetry={() => chooseWeek(weeks.current())} />
+        )}
         <ShiftDetail
           shift={selection.shift}
           detail={selection.detail}

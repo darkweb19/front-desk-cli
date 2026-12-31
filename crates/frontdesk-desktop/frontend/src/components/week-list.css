@@ -1,0 +1,133 @@
+/* One week of shifts in the History list pane. */
+.week-results {
+  container: week-list / inline-size;
+}
+
+.week-heading h2,
+.week-empty h2 {
+  font-size: 16px;
+  line-height: 21px;
+}
+
+.week-heading p {
+  margin: 3px 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 17px;
+}
+
+.week-summary-compact {
+  display: none;
+}
+
+.week-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--line);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+/* The last week stays readable while the next one is read. */
+.week-scroll[aria-busy="true"] {
+  opacity: 0.6;
+  transition: opacity var(--motion-fast) 150ms;
+}
+
+.week-day h3 {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  margin: 0;
+  padding: 9px 12px 5px;
+  background: var(--canvas);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+}
+
+.week-day .history-row {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr) minmax(0, auto);
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 42px 0 12px;
+  /* A row brought into view stays clear of its day heading. */
+  scroll-margin-top: 32px;
+}
+
+.week-day .history-row strong {
+  white-space: nowrap;
+}
+
+.week-day .history-row-counts {
+  font-size: 12px;
+}
+
+.week-day .status-badge {
+  justify-self: end;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 16px;
+}
+
+.week-day .history-actions-trigger {
+  right: 6px;
+  width: 28px;
+  height: 28px;
+}
+
+.week-empty {
+  padding: 28px 12px;
+}
+
+.week-empty h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.week-empty p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.week-empty .button {
+  margin-top: 14px;
+}
+
+@container week-list (max-width: 250px) {
+  .week-day .history-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding-left: 8px;
+  }
+
+  .week-day .history-row-counts {
+    display: none;
+  }
+}
+
+@media (max-width: 800px) {
+  .week-heading h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .week-heading .week-summary {
+    display: none;
+  }
+
+  .week-heading .week-summary-compact {
+    display: block;
+    margin: 0 0 8px;
+  }
+}

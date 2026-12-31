@@ -1,0 +1,121 @@
+/* The weeks above the History panes. */
+.week-bar-frame {
+  container: week-bar / inline-size;
+  flex: none;
+  margin-top: -7px;
+}
+
+.week-bar {
+  display: flex;
+  gap: 8px;
+  height: 52px;
+}
+
+.week-step,
+.week-recent,
+.week-current {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.week-step {
+  display: grid;
+  flex: 0 0 38px;
+  place-items: center;
+  padding: 0;
+}
+
+.week-step:hover:not([aria-disabled]) {
+  border-color: var(--muted);
+}
+
+.week-step[aria-disabled] {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.week-recent {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  min-width: 0;
+  overflow: hidden;
+}
+
+.week-recent button,
+.week-current {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.week-recent button {
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  transition: background-color var(--motion-fast);
+}
+
+.week-recent button + button {
+  border-left: 1px solid var(--line);
+}
+
+.week-recent button:hover {
+  background: var(--surface-soft);
+}
+
+/* The group clips its buttons, so their focus ring sits inside them. */
+.week-recent button:focus-visible {
+  outline-offset: -3px;
+}
+
+/* The open week is marked by a bar as well as by color. */
+.week-recent button[aria-pressed="true"],
+.week-current {
+  background: var(--mint-soft);
+  box-shadow: inset 0 -3px 0 var(--mint-dark);
+  color: var(--mint-dark);
+}
+
+.week-current {
+  display: none;
+  flex: 1;
+}
+
+.week-name,
+.week-range {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.week-name {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.week-range {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+/* Muted text is too faint on the tinted background. */
+[aria-pressed="true"] > .week-range,
+.week-current > .week-range {
+  color: var(--ink);
+}
+
+@media (max-width: 800px) {
+  .week-bar-frame.record-open {
+    display: none;
+  }
+}

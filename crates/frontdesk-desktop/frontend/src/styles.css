@@ -970,11 +970,15 @@ p {
 }
 .history-layout {
   display: grid;
-  grid-template-columns: minmax(250px, 34%) minmax(0, 1fr);
+  grid-template-columns: minmax(250px, min(38%, 340px)) minmax(0, 1fr);
   gap: 28px;
   margin-top: 31px;
 }
-.history-results ul {
+/* The week bar sits closer to the panes than the page heading does. */
+.history-layout.week-view {
+  margin-top: 22px;
+}
+.history-results .history-list {
   border-top: 1px solid var(--line);
 }
 .history-card {
@@ -1025,7 +1029,9 @@ p {
 }
 /* Muted text is too faint on the tinted background. */
 .history-row:hover .history-row-counts,
-.history-row.selected .history-row-counts {
+.history-row.selected .history-row-counts,
+.history-row:hover .status-badge.none,
+.history-row.selected .status-badge.none {
   color: var(--ink);
 }
 .history-actions-trigger {
@@ -1699,13 +1705,11 @@ dialog {
   flex-direction: column;
   min-height: 0;
 }
-.history-results ul {
+.history-results .history-list {
+  flex: 1;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-}
-.history-results ul {
-  flex: 1;
 }
 .history-results .pagination {
   flex: 0 0 auto;
@@ -1713,6 +1717,9 @@ dialog {
 @media (max-height: 620px) {
   .history-layout {
     margin-top: 2px;
+  }
+  .history-layout.week-view {
+    margin-top: 10px;
   }
   .pagination {
     margin-top: 6px;
