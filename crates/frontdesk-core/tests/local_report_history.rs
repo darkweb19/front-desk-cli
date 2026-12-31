@@ -97,3 +97,48 @@ fn backup_preserves_imported_only_history_without_the_original_file() {
         "Sample report in the archive"
     );
 }
+
+#[test]
+fn rows_count_the_newest_report_until_the_shift_has_records_of_its_own() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut log = ShiftLog::open(directory.path().join("frontdesk.sqlite3")).unwrap();
+    let source = directory.path().join("202612093.docx");
+    let shift = Shift::parse("2026-12-09", 3).unwrap();
+    let counts = |log: &ShiftLog| {
+        let query = HistoryQuery::parse("", "", "", "", PublicationFilter::Any).unwrap();
+        let row = log.search_history(&query, 0, 10).unwrap().rows.remove(0);
+        (
+            row.activity_count,
+            row.note_count,
+            row.report_activity_count,
+            row.report_note_count,
+        )
+    };
+
+    write_report(
+        &source,
+        "Description of Duties Performed</w:t><w:br/><w:t>09:00</w:t><w:br/><w:t>Entry\
+         </w:t><w:br/><w:t>10:00</w:t><w:br/><w:t>Entry</w:t><w:br/><w:t>Note to S/O Guard B:\
+         </w:t><w:br/><w:t>Sample note",
+    );
+    log.import_local_report(&source).unwrap();
+    assert_eq!(counts(&log), (0, 0, 2, 1));
+    let records = log.history_detail(shift).unwrap().imported_reports[0]
+        .records
+        .clone()
+        .unwrap();
+    assert_eq!(records.activities.len(), 2);
+
+    write_report(&source, "A newer report without an activity table");
+    log.import_local_report(&source).unwrap();
+    assert_eq!(counts(&log), (0, 0, 0, 0));
+
+    write_report(
+        &source,
+        "Description of Duties Performed</w:t><w:br/><w:t>11:00</w:t><w:br/><w:t>Entry",
+    );
+    log.import_local_report(&source).unwrap();
+    assert_eq!(counts(&log), (0, 0, 1, 0));
+    log.add_note(shift, "Saved handover note").unwrap();
+    assert_eq!(counts(&log), (0, 1, 0, 0));
+}

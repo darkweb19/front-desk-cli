@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use rusqlite::{Connection, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
 use crate::local_reports::{ReadReport, read_report};
 use crate::{Shift, ShiftLog};
@@ -95,6 +95,21 @@ impl ShiftLog {
             imported: !duplicate,
         })
     }
+}
+
+pub(super) fn newest_records(
+    connection: &Connection,
+    shift: Shift,
+) -> Result<Option<ReportRecords>, HistoryError> {
+    let report = connection
+        .query_row(
+            "SELECT file_name, text FROM imported_report
+             WHERE shift_date = ?1 AND shift_code = ?2 ORDER BY id DESC LIMIT 1",
+            params![shift.date().to_string(), shift.code()],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+        )
+        .optional()?;
+    Ok(report.and_then(|(file_name, text)| ImportedReport::read_records(&file_name, &text)))
 }
 
 pub(super) fn reports_for_shift(

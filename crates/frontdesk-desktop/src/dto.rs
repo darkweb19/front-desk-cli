@@ -100,6 +100,8 @@ pub(crate) struct HistoryRowView {
     pub(crate) publication_count: usize,
     pub(crate) published_count: usize,
     pub(crate) imported_count: usize,
+    pub(crate) report_activity_count: usize,
+    pub(crate) report_note_count: usize,
 }
 
 #[derive(Clone, Debug, Serialize)]

@@ -115,6 +115,10 @@ pub struct HistoryRow {
     pub publication_count: usize,
     pub published_count: usize,
     pub imported_count: usize,
+    /// What the newest imported report holds, for a shift with imports and no
+    /// saved activities or notes of its own. Zero otherwise.
+    pub report_activity_count: usize,
+    pub report_note_count: usize,
 }
 
 /// A bounded page of matching shifts, ordered newest report date first and
@@ -209,7 +213,6 @@ impl ShiftLog {
         }
         drop(rows);
         drop(jobs);
-        transaction.commit()?;
 
         let mut matching: Vec<HistoryRow> = summaries
             .into_iter()
@@ -236,6 +239,8 @@ impl ShiftLog {
                         publication_count: summary.publication_count,
                         published_count: summary.published_count,
                         imported_count: summary.imported_count,
+                        report_activity_count: 0,
+                        report_note_count: 0,
                     })
             })
             .collect();
@@ -248,7 +253,20 @@ impl ShiftLog {
         });
 
         let has_more = matching.len().saturating_sub(offset) > page_size;
-        let page_rows = matching.into_iter().skip(offset).take(page_size).collect();
+        let mut page_rows: Vec<HistoryRow> =
+            matching.into_iter().skip(offset).take(page_size).collect();
+        // Parsing is left until now so that only the shifts shown pay for it.
+        for row in &mut page_rows {
+            if row.imported_count > 0
+                && row.activity_count == 0
+                && row.note_count == 0
+                && let Some(records) = imported::newest_records(&transaction, row.shift)?
+            {
+                row.report_activity_count = records.activities.len();
+                row.report_note_count = records.notes.len();
+            }
+        }
+        transaction.commit()?;
         Ok(HistoryPage {
             rows: page_rows,
             has_more,
