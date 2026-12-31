@@ -30,7 +30,7 @@ import { PaginatedList } from "./PaginatedList";
 import { PathField } from "./Fields";
 import { LocalReportImport } from "./LocalReportImport";
 import { ShiftDetail } from "./ShiftDetail";
-import { rowFromDetail, shiftKey } from "../history/shiftRecords";
+import { countsLabel, publicationBadge, rowFromDetail, shiftKey } from "../history/shiftRecords";
 import { useShiftDetail } from "../history/useShiftDetail";
 
 interface HistoryMenuState {
@@ -527,17 +527,10 @@ export function History({ active }: { active: boolean }) {
                     disabled={busy}
                   >
                     <strong>{shiftName(row.shift)}</strong>
-                    <span>
-                      {row.activityCount}{" "}
-                      {row.activityCount === 1 ? "activity" : "activities"} ·{" "}
-                      {row.noteCount} {row.noteCount === 1 ? "note" : "notes"}
-                      {row.importedCount > 0 && ` · ${row.importedCount} imported ${row.importedCount === 1 ? "report" : "reports"}`}
+                    <span className="history-row-counts">{countsLabel(row)}</span>
+                    <span className={`status-badge ${publicationBadge(row).tone}`}>
+                      {publicationBadge(row).label}
                     </span>
-                    <small>
-                      {row.publicationCount
-                        ? `${row.publishedCount} published of ${row.publicationCount} jobs`
-                        : "No publication jobs"}
-                    </small>
                   </button>
                   <button
                     type="button"

@@ -970,7 +970,7 @@ p {
 }
 .history-layout {
   display: grid;
-  grid-template-columns: minmax(230px, 34%) minmax(0, 1fr);
+  grid-template-columns: minmax(250px, 34%) minmax(0, 1fr);
   gap: 28px;
   margin-top: 31px;
 }
@@ -1000,13 +1000,33 @@ p {
 .history-row.selected {
   background: var(--mint-soft);
 }
+.history-row.selected {
+  box-shadow: inset 3px 0 0 var(--mint-dark);
+}
+/* The list clips its rows, so their focus ring sits inside them. */
+.history-row:focus-visible {
+  outline-offset: -3px;
+}
+.history-row strong,
+.history-row-counts {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .history-row strong {
   font-size: 13px;
+  line-height: 16px;
 }
-.history-row span,
-.history-row small {
+.history-row-counts {
   color: var(--muted);
   font-size: 11px;
+  line-height: 15px;
+}
+/* Muted text is too faint on the tinted background. */
+.history-row:hover .history-row-counts,
+.history-row.selected .history-row-counts {
+  color: var(--ink);
 }
 .history-actions-trigger {
   position: absolute;
@@ -1694,9 +1714,6 @@ dialog {
   .history-layout {
     margin-top: 2px;
   }
-  .history-row {
-    padding-block: 8px;
-  }
   .pagination {
     margin-top: 6px;
   }
@@ -1835,7 +1852,7 @@ dialog {
 .paged-list .history-row {
   align-items: flex-start;
   justify-content: center;
-  gap: 1px;
+  gap: 2px;
 }
 .list-pagination {
   flex: 0 0 28px;
