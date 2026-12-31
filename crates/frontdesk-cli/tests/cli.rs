@@ -2,6 +2,8 @@ use std::fs;
 use std::process::Command;
 
 use frontdesk_core::local_reports::read_report;
+use frontdesk_core::reporting::ReportSnapshot;
+use frontdesk_core::{Shift, ShiftLog};
 
 #[test]
 fn separate_invocations_record_and_list_the_same_activity() {
@@ -254,4 +256,36 @@ fn history_filters_and_details_leave_the_active_shift_unchanged() {
     assert!(details.contains("18:00  Checked the service entrance"));
     assert!(details.contains("Leave the keys at the desk"));
     assert!(command(&data, &["--shift"]).contains("2026-08-16 / Shift 3"));
+}
+
+#[test]
+fn history_details_show_an_imported_report_until_the_shift_has_records() {
+    let data = tempfile::tempdir().unwrap();
+    let elsewhere = tempfile::tempdir().unwrap();
+    let shift = Shift::parse("2026-08-15", 2).unwrap();
+    let mut source = ShiftLog::open(elsewhere.path().join("source.sqlite3")).unwrap();
+    let at = shift.parse_activity_time("09:00").unwrap();
+    source
+        .record_at(shift, at, "Sample lobby inspection")
+        .unwrap();
+    source.add_note(shift, "Sample handover").unwrap();
+    let word = ReportSnapshot::load_with_weather(&mut source, shift, || "Test weather".to_owned())
+        .unwrap()
+        .export_word(elsewhere.path())
+        .unwrap();
+    ShiftLog::open(data.path().join("frontdesk.sqlite3"))
+        .unwrap()
+        .import_local_report(&word)
+        .unwrap();
+
+    let details = command(&data, &["--history-shift", "2026-08-15", "2"]);
+    assert!(details.contains("Imported report 202608152.docx"));
+    assert!(details.contains("    09:00  Sample lobby inspection"));
+    assert!(details.contains("    Sample handover"));
+
+    command(&data, &["--shift", "2026-08-15", "2"]);
+    command(&data, &["--note", "Saved here"]);
+    let details = command(&data, &["--history-shift", "2026-08-15", "2"]);
+    assert!(details.contains("Saved here"));
+    assert!(!details.contains("Imported report"));
 }

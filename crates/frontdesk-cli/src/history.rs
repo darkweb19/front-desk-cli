@@ -1,7 +1,7 @@
 use std::io::Write;
 
 use frontdesk_core::Shift;
-use frontdesk_core::history::{HistoryQuery, PublicationFilter};
+use frontdesk_core::history::{HistoryQuery, ImportedReport, PublicationFilter};
 
 use crate::{Result, open_log};
 
@@ -75,6 +75,7 @@ pub(crate) fn detail(args: &[String], output: &mut dyn Write) -> Result {
     let shift = Shift::parse(date, code.parse()?)?;
     let detail = open_log()?.history_detail(shift)?;
     writeln!(output, "{shift}")?;
+    let imported_only = detail.activities.is_empty() && detail.notes.is_empty();
     writeln!(output, "Activities")?;
     for activity in detail.activities {
         writeln!(
@@ -88,9 +89,31 @@ pub(crate) fn detail(args: &[String], output: &mut dyn Write) -> Result {
     for note in detail.notes {
         writeln!(output, "  {}", note.message)?;
     }
+    if imported_only {
+        for report in &detail.imported_reports {
+            imported(report, output)?;
+        }
+    }
     writeln!(output, "Publication jobs")?;
     for job in detail.publications {
         writeln!(output, "  #{}  {}  {}", job.id, job.file_name, job.stage)?;
+    }
+    Ok(())
+}
+
+fn imported(report: &ImportedReport, output: &mut dyn Write) -> Result {
+    writeln!(output, "Imported report {}", report.file_name)?;
+    let Some(records) = &report.records else {
+        writeln!(output, "  No timed activities found in this report.")?;
+        return Ok(());
+    };
+    writeln!(output, "  Activities")?;
+    for activity in &records.activities {
+        writeln!(output, "    {}  {}", activity.time, activity.message)?;
+    }
+    writeln!(output, "  Handover notes")?;
+    for note in &records.notes {
+        writeln!(output, "    {note}")?;
     }
     Ok(())
 }
