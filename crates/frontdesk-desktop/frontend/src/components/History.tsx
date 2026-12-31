@@ -30,6 +30,8 @@ import { PaginatedList } from "./PaginatedList";
 import { PathField } from "./Fields";
 import { LocalReportImport } from "./LocalReportImport";
 import { ShiftDetail } from "./ShiftDetail";
+import { rowFromDetail } from "../history/shiftRecords";
+import { useShiftDetail } from "../history/useShiftDetail";
 
 interface HistoryMenuState {
   shift: Shift;
@@ -56,11 +58,10 @@ function isImportedOnly(row: HistoryRow) {
   return row.importedCount > 0 && row.activityCount === 0 && row.noteCount === 0;
 }
 
-export function History() {
+export function History({ active }: { active: boolean }) {
   const [filters, setFilters] = useState<HistoryFilters>(initialFilters);
   const [applied, setApplied] = useState<HistoryFilters>(initialFilters);
   const [page, setPage] = useState<HistoryPage | null>(null);
-  const [detail, setDetail] = useState<HistoryDetail | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [searched, setSearched] = useState(false);
@@ -80,6 +81,11 @@ export function History() {
   const [actionFeedback, setActionFeedback] = useState<ActionFeedback | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
+  const selection = useShiftDetail({
+    active,
+    onLoaded: updateRow,
+    onError: setError,
+  });
   const filtersApplied = Boolean(
     applied.text || applied.from || applied.through || applied.code || applied.publication !== "any",
   );
@@ -180,6 +186,24 @@ export function History() {
     };
   }, [menu]);
 
+  function updateRow(detail: HistoryDetail) {
+    setPage((current) =>
+      current
+        ? {
+            ...current,
+            rows: current.rows.map((row) =>
+              sameShift(row.shift, detail.shift) ? rowFromDetail(row, detail) : row,
+            ),
+          }
+        : current,
+    );
+  }
+
+  function selectShift(shift: Shift) {
+    setError("");
+    void selection.select(shift);
+  }
+
   function openExport(shift: Shift) {
     setMenu(null);
     setExportFolder("");
@@ -240,7 +264,7 @@ export function History() {
       const result = await api.searchHistory(query, offset);
       setPage(result);
       setApplied(query);
-      setDetail(null);
+      selection.clear();
       setSearched(true);
     } catch (err) {
       setError(errorText(err));
@@ -251,18 +275,6 @@ export function History() {
   useEffect(() => {
     void search(initialFilters, 0);
   }, []);
-  async function select(shift: Shift) {
-    setBusy(true);
-    setError("");
-    try {
-      setDetail(await api.historyDetail(shift));
-    } catch (err) {
-      setError(errorText(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function showImportedShift(result: { shift: Shift; imported: boolean }) {
     setImportOpen(false);
     setBusy(true);
@@ -287,7 +299,7 @@ export function History() {
       setPage(updatedPage);
       setApplied(query);
       setSearched(true);
-      setDetail(updatedDetail);
+      selection.show(updatedDetail);
       setStatus(`${outcome}. Showing ${shiftName(result.shift)}.`);
       window.requestAnimationFrame(() => detailHeadingRef.current?.focus());
     } catch (err) {
@@ -301,28 +313,8 @@ export function History() {
   async function refreshDetailAfterAction(shift: Shift, label: string) {
     try {
       const refreshed = await api.historyDetail(shift);
-      setDetail((current) =>
-        current && sameShift(current.shift, shift) ? refreshed : current,
-      );
-      setPage((current) =>
-        current
-          ? {
-              ...current,
-              rows: current.rows.map((row) =>
-                sameShift(row.shift, shift)
-                  ? {
-                      ...row,
-                      publicationCount: refreshed.publications.length,
-                      publishedCount: refreshed.publications.filter(
-                        (job) =>
-                          job.canRetry === false || job.stage.startsWith("Published"),
-                      ).length,
-                    }
-                  : row,
-              ),
-            }
-          : current,
-      );
+      selection.refresh(refreshed);
+      updateRow(refreshed);
     } catch (err) {
       // The report action has already committed; never retry it because a
       // follow-up history refresh failed.
@@ -488,7 +480,7 @@ export function History() {
           {error}
         </div>
       )}
-      <div className={`history-layout ${detail ? "has-detail" : ""}`}>
+      <div className={`history-layout ${selection.shift ? "has-detail" : ""}`}>
         <section className="history-results">
           <div className="section-heading">
             <div>
@@ -508,8 +500,9 @@ export function History() {
                   onContextMenu={(event) => openContextMenu(event, row.shift, event.currentTarget, isImportedOnly(row))}
                 >
                   <button
-                    className={`history-row ${detail && sameShift(detail.shift, row.shift) ? "selected" : ""}`}
-                    onClick={() => void select(row.shift)}
+                    className={`history-row ${selection.shift && sameShift(selection.shift, row.shift) ? "selected" : ""}`}
+                    onClick={() => selectShift(row.shift)}
+                    aria-current={selection.shift && sameShift(selection.shift, row.shift) ? "true" : undefined}
                     onContextMenu={(event) => openContextMenu(event, row.shift, event.currentTarget, isImportedOnly(row))}
                     onKeyDown={(event) => openKeyboardMenu(event, row.shift, event.currentTarget, isImportedOnly(row))}
                     aria-haspopup="menu"
@@ -563,10 +556,11 @@ export function History() {
           )}
         </section>
         <ShiftDetail
-          shift={detail?.shift ?? null}
-          detail={detail}
+          shift={selection.shift}
+          detail={selection.detail}
+          lookup={selection.lookup}
           headingRef={detailHeadingRef}
-          onBack={() => setDetail(null)}
+          onBack={selection.clear}
         />
       </div>
       {menu && (

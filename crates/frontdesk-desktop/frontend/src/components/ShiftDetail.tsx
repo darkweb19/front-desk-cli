@@ -1,7 +1,7 @@
 import { ArrowLeft } from "lucide-react";
 import { useLayoutEffect, useRef, type Ref, type ReactNode } from "react";
 import { shiftName, type HistoryDetail, type ImportedReport, type Shift } from "../api";
-import { jobTone, shiftKey, shiftRecords, type ShiftRecords } from "../history/shiftRecords";
+import { jobTone, shiftKey, shiftRecords, type Lookup, type ShiftRecords } from "../history/shiftRecords";
 import "./status-badge.css";
 import "./shift-detail.css";
 
@@ -37,7 +37,25 @@ function OriginalText({ report, open }: { report: ImportedReport; open: boolean 
   );
 }
 
-function DetailBody({ detail, records }: { detail: HistoryDetail; records: ShiftRecords }) {
+function ReportLookup() {
+  return (
+    <section>
+      <h3>Activities</h3>
+      <p className="detail-empty" role="status">Looking for this shift's report…</p>
+      <div className="lookup-skeleton" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+      </div>
+    </section>
+  );
+}
+
+function DetailBody({ detail, records, lookup }: {
+  detail: HistoryDetail;
+  records: ShiftRecords;
+  lookup: Lookup;
+}) {
   return (
     <>
       {records.facts.length > 0 && (
@@ -50,7 +68,8 @@ function DetailBody({ detail, records }: { detail: HistoryDetail; records: Shift
           ))}
         </dl>
       )}
-      {!records.unsplit && (
+      {lookup.kind !== "idle" && <ReportLookup />}
+      {lookup.kind === "idle" && !records.unsplit && (
         <>
           <RecordSection title="Activities" count={records.activities.length} empty="No activities.">
             <ul className="record-list">
@@ -88,9 +107,10 @@ function DetailBody({ detail, records }: { detail: HistoryDetail; records: Shift
   );
 }
 
-export function ShiftDetail({ shift, detail, headingRef, onBack }: {
+export function ShiftDetail({ shift, detail, lookup, headingRef, onBack }: {
   shift: Shift | null;
   detail: HistoryDetail | null;
+  lookup: Lookup;
   headingRef: Ref<HTMLHeadingElement>;
   onBack: () => void;
 }) {
@@ -115,7 +135,7 @@ export function ShiftDetail({ shift, detail, headingRef, onBack }: {
           </p>
         </div>
       </div>
-      {detail && records && <DetailBody key={key} detail={detail} records={records} />}
+      {detail && records && <DetailBody key={key} detail={detail} records={records} lookup={lookup} />}
     </section>
   );
 }

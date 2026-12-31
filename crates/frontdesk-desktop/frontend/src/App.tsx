@@ -912,7 +912,7 @@ export default function App() {
           )}
           {historyVisited && (
             <div className="workspace-view" hidden={page !== "history"}>
-              <History />
+              <History active={page === "history"} />
             </div>
           )}
         </main>
