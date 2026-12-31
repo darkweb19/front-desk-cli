@@ -92,7 +92,7 @@
 
 .week-choose {
   display: flex;
-  flex: 0 0 164px;
+  flex: 0 0 180px;
   align-items: center;
   gap: 10px;
   min-width: 0;
