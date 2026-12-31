@@ -336,11 +336,20 @@ fn extract_docx_text(bytes: &[u8]) -> Result<String, LocalReportError> {
     extract_word_xml_text(xml)
 }
 
+/// Text of a Word body, one paragraph per line. A row of a top-level table stays
+/// together, its cells separated by tabs, so report times stay with their entries.
 fn extract_word_xml_text(xml: &str) -> Result<String, LocalReportError> {
     let mut reader = Reader::from_str(xml);
     reader.config_mut().trim_text(false);
     let mut output = String::new();
     let mut in_text = 0usize;
+    let mut tables = 0usize;
+    // Tab stop definitions share their element name with typed tabs.
+    let mut tab_stops = 0usize;
+    // Where the current top-level row and its current cell begin in `output`.
+    let mut row_start = 0;
+    let mut cell_start = None;
+    let mut cells = 0usize;
 
     loop {
         let event = reader
@@ -349,31 +358,66 @@ fn extract_word_xml_text(xml: &str) -> Result<String, LocalReportError> {
         match event {
             Event::Start(tag) => {
                 let qualified_name = tag.name();
-                let name = local_xml_name(qualified_name.as_ref());
-                if name == b"t" {
-                    in_text += 1;
-                } else if name == b"tab" {
-                    append_text(&mut output, "\t")?;
-                } else if name == b"br" {
-                    append_text(&mut output, "\n")?;
+                match local_xml_name(qualified_name.as_ref()) {
+                    b"t" => in_text += 1,
+                    b"tabs" => tab_stops += 1,
+                    b"tbl" => tables += 1,
+                    b"tr" if tables == 1 => {
+                        if !output.is_empty() && !output.ends_with('\n') {
+                            append_text(&mut output, "\n")?;
+                        }
+                        row_start = output.len();
+                        cells = 0;
+                    }
+                    b"tc" if tables == 1 => {
+                        if cells > 0 {
+                            append_text(&mut output, "\t")?;
+                        }
+                        cells += 1;
+                        cell_start = Some(output.len());
+                    }
+                    b"tab" if tab_stops == 0 => append_tab(&mut output, tables)?,
+                    b"br" => append_text(&mut output, "\n")?,
+                    _ => {}
                 }
             }
             Event::Empty(tag) => {
                 let qualified_name = tag.name();
-                let name = local_xml_name(qualified_name.as_ref());
-                if name == b"tab" {
-                    append_text(&mut output, "\t")?;
-                } else if name == b"br" {
-                    append_text(&mut output, "\n")?;
+                match local_xml_name(qualified_name.as_ref()) {
+                    // An empty cell still holds its place in the row.
+                    b"tc" if tables == 1 => {
+                        if cells > 0 {
+                            append_text(&mut output, "\t")?;
+                        }
+                        cells += 1;
+                    }
+                    b"tab" if tab_stops == 0 => append_tab(&mut output, tables)?,
+                    b"br" => append_text(&mut output, "\n")?,
+                    _ => {}
                 }
             }
             Event::End(tag) => {
                 let qualified_name = tag.name();
-                let name = local_xml_name(qualified_name.as_ref());
-                if name == b"t" {
-                    in_text = in_text.saturating_sub(1);
-                } else if name == b"p" && !output.ends_with('\n') {
-                    append_text(&mut output, "\n")?;
+                match local_xml_name(qualified_name.as_ref()) {
+                    b"t" => in_text = in_text.saturating_sub(1),
+                    b"tabs" => tab_stops = tab_stops.saturating_sub(1),
+                    b"tbl" => tables = tables.saturating_sub(1),
+                    b"p" if !output.ends_with('\n') && cell_start != Some(output.len()) => {
+                        append_text(&mut output, "\n")?;
+                    }
+                    b"tc" if tables == 1 => {
+                        if let Some(start) = cell_start.take() {
+                            trim_cell(&mut output, start);
+                        }
+                    }
+                    b"tr" if tables == 1 => {
+                        if output[row_start..].trim().is_empty() {
+                            output.truncate(row_start);
+                        } else {
+                            append_text(&mut output, "\n")?;
+                        }
+                    }
+                    _ => {}
                 }
             }
             Event::Text(text) if in_text > 0 => {
@@ -401,6 +445,17 @@ fn extract_word_xml_text(xml: &str) -> Result<String, LocalReportError> {
         }
     }
     Ok(output.trim_end().to_owned())
+}
+
+/// Inside a table a tab only ever separates cells, so a typed one becomes a space.
+fn append_tab(output: &mut String, tables: usize) -> Result<(), LocalReportError> {
+    append_text(output, if tables == 0 { "\t" } else { " " })
+}
+
+fn trim_cell(output: &mut String, start: usize) {
+    output.truncate(start + output[start..].trim_end().len());
+    let indent = output[start..].len() - output[start..].trim_start().len();
+    output.replace_range(start..start + indent, "");
 }
 
 fn local_xml_name(name: &[u8]) -> &[u8] {
@@ -641,6 +696,48 @@ mod tests {
         assert_eq!(report.shift, Shift::parse("2026-08-15", 2).unwrap());
         assert_eq!(report.file_name, "202608152.docx");
         assert_eq!(report.text, "Checked & secure\tLobby\nNight shift");
+    }
+
+    #[test]
+    fn keeps_each_top_level_table_row_on_one_line() {
+        fn cell(paragraphs: &[&str]) -> String {
+            let paragraphs: String = paragraphs
+                .iter()
+                .map(|text| format!("<w:p><w:r><w:t>{text}</w:t></w:r></w:p>"))
+                .collect();
+            format!("<w:tc>{paragraphs}</w:tc>")
+        }
+        let row = |cells: &[String]| format!("<w:tr>{}</w:tr>", cells.concat());
+        let nested = format!(
+            "<w:tc><w:tbl>{}</w:tbl><w:p/></w:tc>",
+            row(&[cell(&["Inner A"]), cell(&["Inner B"])])
+        );
+        let rows = [
+            row(&[cell(&["Time"]), cell(&["Description"])]),
+            row(&[cell(&["09:00"]), cell(&["First line", "Second line"])]),
+            row(&[cell(&[""]), cell(&["Continued"])]),
+            row(&[cell(&[""]), "<w:tc/>".to_owned()]),
+            row(&[
+                concat!(
+                    "<w:tc><w:p><w:pPr><w:tabs><w:tab w:pos=\"720\"/></w:tabs></w:pPr>",
+                    "<w:r><w:tab/><w:t>10:00</w:t></w:r></w:p></w:tc>"
+                )
+                .to_owned(),
+                nested,
+            ]),
+            row(&[cell(&["11:00"]), cell(&[""])]),
+            row(&[cell(&["12:00"]), cell(&["Last"])]),
+        ]
+        .concat();
+        let xml = format!(
+            "<w:document xmlns:w=\"urn:word\"><w:body><w:p><w:r><w:t>Before</w:t><w:tab/><w:t>table</w:t></w:r></w:p><w:tbl>{rows}</w:tbl><w:p><w:r><w:t>After</w:t></w:r></w:p></w:body></w:document>"
+        );
+
+        assert_eq!(
+            extract_word_xml_text(&xml).unwrap(),
+            "Before\ttable\nTime\tDescription\n09:00\tFirst line\nSecond line\n\tContinued\n\
+             10:00\tInner A\nInner B\n11:00\t\n12:00\tLast\nAfter"
+        );
     }
 
     #[test]
