@@ -104,6 +104,8 @@ export interface HistoryRow {
   publicationCount: number;
   publishedCount: number;
   importedCount: number;
+  reportActivityCount: number;
+  reportNoteCount: number;
 }
 export interface HistoryPage {
   rows: HistoryRow[];
@@ -114,6 +116,23 @@ export interface ImportedReport {
   id: number;
   fileName: string;
   text: string;
+  records: ReportRecords | null;
+}
+export interface ReportRecords {
+  guard: string | null;
+  relieved: string | null;
+  relievedBy: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  weather: string | null;
+  activities: { time: string; message: string }[];
+  notes: string[];
+}
+export interface ShiftReportResult {
+  status: "imported" | "unneeded" | "missing" | "unreadable";
+  fileName: string | null;
+  reason: string | null;
+  incomplete: boolean;
 }
 export interface HistoryDetail {
   shift: Shift;
@@ -256,6 +275,8 @@ export const api = {
     invoke<{ shift: Shift; imported: boolean }>("import_local_report", { path }),
   historyDetail: (shift: Shift) =>
     invoke<HistoryDetail>("get_history_detail", { shift }),
+  loadShiftReport: (shift: Shift) =>
+    invoke<ShiftReportResult>("load_shift_report", { shift }),
   exportHistoryWord: (shift: Shift, directory: string) =>
     invoke<string>("export_history_word_report", { shift, directory }),
   exportHistoryPdf: (shift: Shift, directory: string) =>
