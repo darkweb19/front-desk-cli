@@ -1,0 +1,88 @@
+/*
+ * History keeps at least two shifts in view. As the room shrinks, secondary
+ * text goes first, then the heading buttons keep only their icons.
+ */
+[data-room="short"] .page-heading,
+[data-room="tiny"] .page-heading {
+  margin-bottom: 8px;
+}
+
+[data-room="short"] .page-heading p,
+[data-room="tiny"] .page-heading p,
+[data-room="short"] .week-heading p,
+[data-room="tiny"] .week-heading {
+  display: none;
+}
+
+[data-room="short"] .week-heading h2 {
+  margin-bottom: 6px;
+}
+
+[data-room="short"] .week-bar-frame,
+[data-room="tiny"] .week-bar-frame {
+  margin-top: 0;
+}
+
+[data-room="short"] .week-bar {
+  height: 40px;
+}
+
+[data-room="short"] .history-layout,
+[data-room="tiny"] .history-layout {
+  margin-top: 8px;
+}
+
+[data-room="short"] .week-day h3,
+[data-room="tiny"] .week-day h3 {
+  padding-block: 4px 2px;
+}
+
+[data-room="tiny"] .page-heading h1 {
+  font-size: 18px;
+}
+
+[data-room="tiny"] .history-heading-actions {
+  flex-wrap: nowrap;
+}
+
+[data-room="tiny"] .history-heading-actions .button {
+  min-width: 34px;
+  min-height: 30px;
+  gap: 0;
+  padding: 0 8px;
+  font-size: 0;
+}
+
+[data-room="tiny"] .week-bar {
+  height: 34px;
+}
+
+[data-room="tiny"] .week-bar .week-name,
+[data-room="tiny"] .week-bar .week-range {
+  line-height: 14px;
+}
+
+[data-room="tiny"] .week-bar .week-current,
+[data-room="tiny"] .week-recent button {
+  gap: 0;
+}
+
+[data-room="tiny"] .history-layout {
+  margin-top: 6px;
+}
+
+/* In the smallest windows the page scrolls instead of squeezing the list away. */
+[data-room="tiny"] {
+  overflow-y: auto;
+}
+
+[data-room="tiny"] .history-layout.week-view {
+  flex: 1 0 106px;
+  grid-template-rows: minmax(0, 1fr);
+  height: 106px;
+}
+
+/* An open record in a one-pane window keeps the usual bounded pane. */
+[data-room="tiny"] .history-layout.week-view.has-detail {
+  flex-basis: 160px;
+}

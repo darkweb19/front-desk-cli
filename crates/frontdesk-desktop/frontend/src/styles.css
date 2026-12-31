@@ -970,7 +970,7 @@ p {
 }
 .history-layout {
   display: grid;
-  grid-template-columns: minmax(250px, min(38%, 340px)) minmax(0, 1fr);
+  grid-template-columns: minmax(250px, min(42%, 336px)) minmax(0, 1fr);
   gap: 28px;
   margin-top: 31px;
 }

@@ -75,10 +75,11 @@
   line-height: 16px;
 }
 
+/* 30px stays a 24px target at the smallest text size. */
 .week-day .history-actions-trigger {
-  right: 6px;
-  width: 28px;
-  height: 28px;
+  right: 5px;
+  width: 30px;
+  height: 30px;
 }
 
 .week-empty {

@@ -32,10 +32,12 @@ import { LocalReportImport } from "./LocalReportImport";
 import { ShiftDetail } from "./ShiftDetail";
 import { ShiftRow, type ShiftRowActions } from "./ShiftRow";
 import { uiScale } from "../uiScale";
+import "./history-room.css";
 import { rowFromDetail, shiftKey } from "../history/shiftRecords";
 import { useShiftDetail } from "../history/useShiftDetail";
 import { useHistoryWeek } from "../history/useHistoryWeek";
 import { newestShift } from "../history/weeks";
+import { useRoom } from "../history/useRoom";
 import { WeekBar } from "./WeekBar";
 import { WeekShiftList } from "./WeekShiftList";
 
@@ -96,6 +98,8 @@ export function History({ active }: { active: boolean }) {
   const menuRef = useRef<HTMLDivElement>(null);
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
   const resultsRef = useRef<HTMLElement>(null);
+  const headingRef = useRef<HTMLElement>(null);
+  useRoom(headingRef);
   const weeks = useHistoryWeek();
   const selection = useShiftDetail({
     active,
@@ -480,17 +484,17 @@ export function History({ active }: { active: boolean }) {
   }
   return (
     <>
-      <header className={`page-heading ${selection.shift ? "history-record-open" : ""}`}>
+      <header ref={headingRef} className={`page-heading ${selection.shift ? "history-record-open" : ""}`}>
         <div>
           <h1>History</h1>
           <p>Search past shifts and review their records.</p>
         </div>
         <div className="history-heading-actions">
-          <button className="button" onClick={() => setImportOpen(true)} disabled={busy}>
+          <button className="button" title="Find local report" onClick={() => setImportOpen(true)} disabled={busy}>
             <FileSearch size={16} aria-hidden="true" /> Find local report
           </button>
-          <button className="button" onClick={() => setFiltersOpen(true)}>
-            <SlidersHorizontal size={16} /> Search & filters
+          <button className="button" title="Search & filters" onClick={() => setFiltersOpen(true)}>
+            <SlidersHorizontal size={16} aria-hidden="true" /> Search & filters
           </button>
         </div>
       </header>

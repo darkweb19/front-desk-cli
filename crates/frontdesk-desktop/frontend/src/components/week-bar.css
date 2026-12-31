@@ -145,8 +145,115 @@
   color: var(--ink);
 }
 
+/* Large text leaves less room: the Choose week button gives up its words first. */
+@container week-bar (max-width: 700px) {
+  .week-choose {
+    flex: 0 0 auto;
+    justify-content: center;
+    gap: 6px;
+    min-width: 44px;
+    padding: 0 10px;
+  }
+
+  .week-choose:not(.selected) .week-choose-text,
+  .week-choose-chevron {
+    display: none;
+  }
+}
+
+/* Small windows show one week between the arrows, and a calendar button. */
+@container week-bar (max-width: 520px) {
+  .week-bar {
+    gap: 6px;
+    height: 48px;
+  }
+
+  .week-step {
+    flex-basis: 40px;
+  }
+
+  .week-recent {
+    display: none;
+  }
+
+  .week-current {
+    display: flex;
+  }
+
+  .week-choose,
+  .week-choose.selected {
+    flex: 0 0 44px;
+    padding: 0;
+    background: var(--surface);
+    box-shadow: none;
+    color: var(--ink);
+  }
+
+  .week-choose .week-choose-text {
+    display: none;
+  }
+}
+
 @media (max-width: 800px) {
+  .week-bar-frame {
+    margin-top: -13px;
+  }
+
+  .week-bar {
+    gap: 6px;
+    height: 48px;
+  }
+
+  .week-step {
+    flex-basis: 40px;
+  }
+
+  .week-recent {
+    display: none;
+  }
+
+  .week-current {
+    display: flex;
+  }
+
+  .week-choose,
+  .week-choose.selected {
+    flex: 0 0 44px;
+    justify-content: center;
+    min-width: 0;
+    padding: 0;
+    background: var(--surface);
+    box-shadow: none;
+    color: var(--ink);
+  }
+
+  .week-choose .week-choose-text,
+  .week-choose-chevron {
+    display: none;
+  }
+
   .week-bar-frame.record-open {
     display: none;
+  }
+}
+
+@container week-bar (max-width: 240px) {
+  .week-bar {
+    gap: 4px;
+  }
+
+  .week-step {
+    flex-basis: 30px;
+  }
+
+  .week-choose,
+  .week-choose.selected {
+    flex-basis: 32px;
+  }
+}
+
+@media (max-height: 620px) {
+  .week-bar-frame {
+    margin-top: 0;
   }
 }
