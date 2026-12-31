@@ -510,8 +510,7 @@ p {
 .timeline,
 .plain-list,
 .jobs-list,
-.history-results ul,
-.detail-list {
+.history-results ul {
   list-style: none;
   padding: 0;
   margin: 0;
@@ -1068,33 +1067,9 @@ p {
   color: var(--muted);
   font-size: 11px;
 }
-.history-detail {
-  padding-left: 28px;
-  border-left: 1px solid var(--line);
-}
-.history-detail h3 {
-  margin: 21px 0 9px;
-}
 .muted {
   color: var(--muted);
   font-size: 12px;
-}
-.detail-list li {
-  display: flex;
-  gap: 15px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--line);
-  font-size: 12px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.detail-list time {
-  min-width: 55px;
-  color: var(--muted);
-}
-.detail-list.notes li {
-  display: block;
 }
 .alert {
   display: flex;
@@ -1314,11 +1289,6 @@ dialog::backdrop {
   .report-layout,
   .history-layout {
     grid-template-columns: 1fr;
-  }
-  .history-detail {
-    border-left: 0;
-    border-top: 1px solid var(--line);
-    padding: 24px 0 0;
   }
   .app-footer {
     padding-inline: 22px;
@@ -1709,8 +1679,7 @@ dialog {
   flex-direction: column;
   min-height: 0;
 }
-.history-results ul,
-.history-detail {
+.history-results ul {
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
@@ -1721,15 +1690,9 @@ dialog {
 .history-results .pagination {
   flex: 0 0 auto;
 }
-.history-back {
-  display: none;
-}
 @media (max-height: 620px) {
   .history-layout {
     margin-top: 2px;
-  }
-  .history-detail h3 {
-    margin: 10px 0 5px;
   }
   .history-row {
     padding-block: 8px;
@@ -1742,21 +1705,12 @@ dialog {
   .history-layout {
     display: flex;
   }
-  .history-results,
-  .history-detail {
+  .history-results {
     width: 100%;
   }
   .history-layout:not(.has-detail) .history-detail,
   .history-layout.has-detail .history-results {
     display: none;
-  }
-  .history-detail {
-    border: 0;
-    padding: 0;
-  }
-  .history-back {
-    display: inline-flex;
-    margin-bottom: 8px;
   }
 }
 

@@ -105,27 +105,6 @@
   color: var(--muted);
 }
 
-.imported-report {
-  padding: 9px 0;
-  border-bottom: 1px solid var(--line);
-  font-size: 12px;
-}
-
-.imported-report summary {
-  cursor: pointer;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
-.imported-report pre {
-  margin: 10px 0 0;
-  font: inherit;
-  line-height: 1.5;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  user-select: text;
-}
-
 .history-import-only-note {
   max-width: 238px;
   padding: 5px 9px 8px;

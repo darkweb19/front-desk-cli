@@ -1,5 +1,4 @@
 import {
-  ArrowLeft,
   FileDown,
   FileSearch,
   MoreHorizontal,
@@ -30,6 +29,7 @@ import { Modal } from "./Modal";
 import { PaginatedList } from "./PaginatedList";
 import { PathField } from "./Fields";
 import { LocalReportImport } from "./LocalReportImport";
+import { ShiftDetail } from "./ShiftDetail";
 
 interface HistoryMenuState {
   shift: Shift;
@@ -562,70 +562,12 @@ export function History() {
             </div>
           )}
         </section>
-        <section className="history-detail">
-          <button className="button small history-back" onClick={() => setDetail(null)}>
-            <ArrowLeft size={15} /> Back to shifts
-          </button>
-          <div className="section-heading">
-            <div>
-              <h2 ref={detailHeadingRef} tabIndex={-1}>{detail ? shiftName(detail.shift) : "Shift details"}</h2>
-              <p>
-                {detail
-                  ? "Saved records for this shift."
-                  : "Select a shift from the results."}
-              </p>
-            </div>
-          </div>
-          {detail && (
-            <>
-              <h3>Activities</h3>
-              {detail.activities.length ? (
-                <ul className="detail-list">
-                  {detail.activities.map((activity) => (
-                    <li key={activity.id}>
-                      <time>{activity.time}</time>
-                      <span>{activity.message}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="muted">No activities.</p>
-              )}
-              <h3>Handover notes</h3>
-              {detail.notes.length ? (
-                <ul className="detail-list notes">
-                  {detail.notes.map((note) => (
-                    <li key={note.id}>{note.message}</li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="muted">No handover notes.</p>
-              )}
-              {detail.importedReports.length > 0 && <>
-                <h3>Imported reports</h3>
-                <p className="muted">Text extracted from local report files.</p>
-                {detail.importedReports.map((report, index) => <details className="imported-report" key={report.id}
-                  open={index === 0 && detail.activities.length === 0 && detail.notes.length === 0}>
-                  <summary>{report.fileName}</summary>
-                  <pre>{report.text}</pre>
-                </details>)}
-              </>}
-              <h3>Publication jobs</h3>
-              {detail.publications.length ? (
-                <ul className="detail-list notes">
-                  {detail.publications.map((job) => (
-                    <li key={job.id}>
-                      {job.fileName}{" "}
-                      <span className="muted">— {job.stage}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="muted">No publication jobs.</p>
-              )}
-            </>
-          )}
-        </section>
+        <ShiftDetail
+          shift={detail?.shift ?? null}
+          detail={detail}
+          headingRef={detailHeadingRef}
+          onBack={() => setDetail(null)}
+        />
       </div>
       {menu && (
         <div
