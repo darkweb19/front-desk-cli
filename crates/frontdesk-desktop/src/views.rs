@@ -1,8 +1,8 @@
 use crate::dto::{
-    ActivityView, HistoryDetailView, NoteView, PublicationJobView, ShiftReportView, ShiftView,
-    TemplateView,
+    ActivityView, HistoryDetailView, HistoryRowView, NoteView, PublicationJobView, ShiftReportView,
+    ShiftView, TemplateView,
 };
-use frontdesk_core::history::{HistoryDetail, ShiftReportLookup};
+use frontdesk_core::history::{HistoryDetail, HistoryRow, ShiftReportLookup};
 use frontdesk_core::publication::{JobStatus, PublicationStage};
 use frontdesk_core::{Activity, Shift, ShiftLog};
 
@@ -66,6 +66,21 @@ pub(crate) fn jobs_view(jobs: Vec<JobStatus>) -> Vec<PublicationJobView> {
             can_retry: job.stage != PublicationStage::Complete,
         })
         .collect()
+}
+
+impl From<HistoryRow> for HistoryRowView {
+    fn from(row: HistoryRow) -> Self {
+        Self {
+            shift: row.shift.into(),
+            activity_count: row.activity_count,
+            note_count: row.note_count,
+            publication_count: row.publication_count,
+            published_count: row.published_count,
+            imported_count: row.imported_count,
+            report_activity_count: row.report_activity_count,
+            report_note_count: row.report_note_count,
+        }
+    }
 }
 
 pub(crate) fn history_detail_view(shift: Shift, detail: HistoryDetail) -> HistoryDetailView {

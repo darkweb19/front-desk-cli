@@ -32,19 +32,7 @@ pub(crate) async fn search_history(
             .search_history(&query, offset, HISTORY_PAGE_SIZE)
             .map_err(|error| format!("Could not search shift history: {error}"))?;
         Ok(HistoryPageView {
-            rows: rows
-                .into_iter()
-                .map(|row| HistoryRowView {
-                    shift: row.shift.into(),
-                    activity_count: row.activity_count,
-                    note_count: row.note_count,
-                    publication_count: row.publication_count,
-                    published_count: row.published_count,
-                    imported_count: row.imported_count,
-                    report_activity_count: row.report_activity_count,
-                    report_note_count: row.report_note_count,
-                })
-                .collect(),
+            rows: rows.into_iter().map(HistoryRowView::from).collect(),
             has_more,
             offset,
         })
