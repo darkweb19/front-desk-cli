@@ -3,10 +3,12 @@
 mod imported;
 mod lookup;
 pub mod records;
+mod weeks;
 pub(crate) use imported::MAX_IMPORTS_PER_SHIFT;
 pub use imported::{ImportedReport, ReportImport};
 pub use lookup::ShiftReportLookup;
 pub use records::{ReportActivity, ReportRecords};
+pub use weeks::{HistoryWeek, WeekSpan};
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -37,7 +39,7 @@ pub enum PublicationFilter {
 
 /// Parsed history filters. Date and shift-code values are validated once so
 /// callers can reuse the query across multiple pages.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct HistoryQuery {
     text: Option<String>,
     from: Option<NaiveDate>,
@@ -90,6 +92,8 @@ pub enum HistoryError {
     InvalidDateRange,
     #[error("the shift code must be one digit from 0 to 9")]
     InvalidShiftCode,
+    #[error("use a date in YYYY-MM-DD format")]
+    InvalidWeekDate,
     #[error("page size must be greater than zero")]
     InvalidPageSize,
     #[error("invalid publication stage {0} in the history database")]
