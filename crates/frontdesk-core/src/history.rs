@@ -167,56 +167,7 @@ impl ShiftLog {
         let page_size = page_size.min(MAX_PAGE_SIZE);
         let transaction =
             Transaction::new_unchecked(&self.connection, TransactionBehavior::Deferred)?;
-        let mut summaries = BTreeMap::<(NaiveDate, u8), ShiftSummary>::new();
-        let pattern = query.text.as_deref().map(like_literal_pattern);
-
-        for source in [
-            HistoryContent::Activity,
-            HistoryContent::Note,
-            HistoryContent::Import,
-        ] {
-            read_content_counts(
-                &transaction,
-                source,
-                pattern.as_deref(),
-                query,
-                &mut summaries,
-            )?;
-        }
-
-        let mut jobs =
-            transaction.prepare("SELECT file_name, stage FROM publication_job ORDER BY id DESC")?;
-        let mut rows = jobs.query([])?;
-        while let Some(row) = rows.next()? {
-            let file_name = row.get::<_, String>(0)?;
-            let stage_value = row.get::<_, i64>(1)?;
-            let Some(name) = ReportName::parse(Path::new(&file_name)) else {
-                // Old queues can contain unrelated or incomplete filenames.
-                // Only names accepted by the shared legacy parser identify a
-                // report shift.
-                continue;
-            };
-            let shift = Shift::parse(&name.date().to_string(), name.shift_code())?;
-            if !query_matches_shift(query, shift) {
-                continue;
-            }
-            let stage = PublicationStage::try_from(stage_value)
-                .map_err(|_| HistoryError::InvalidPublicationStage(stage_value))?;
-            let summary = summaries.entry((shift.date(), shift.code())).or_default();
-            summary.publication_count += 1;
-            if stage as i64 >= PublicationStage::ArchivePending as i64 {
-                summary.published_count += 1;
-            }
-            if query.text.as_deref().is_none_or(|text| {
-                contains_case_insensitive(&file_name, text)
-                    || contains_case_insensitive(&shift.date().to_string(), text)
-                    || contains_case_insensitive(&shift.date().format("%Y%m%d").to_string(), text)
-            }) {
-                summary.text_matches = true;
-            }
-        }
-        drop(rows);
-        drop(jobs);
+        let summaries = gather_summaries(&transaction, query)?;
 
         let mut matching: Vec<HistoryRow> = summaries
             .into_iter()
@@ -236,40 +187,15 @@ impl ShiftLog {
                             }
                     })
                     .filter(|summary| query.text.is_none() || summary.text_matches)
-                    .map(|summary| HistoryRow {
-                        shift,
-                        activity_count: summary.activity_count,
-                        note_count: summary.note_count,
-                        publication_count: summary.publication_count,
-                        published_count: summary.published_count,
-                        imported_count: summary.imported_count,
-                        report_activity_count: 0,
-                        report_note_count: 0,
-                    })
+                    .map(|summary| summary_row(shift, &summary))
             })
             .collect();
-        matching.sort_by(|left, right| {
-            right
-                .shift
-                .date()
-                .cmp(&left.shift.date())
-                .then_with(|| left.shift.code().cmp(&right.shift.code()))
-        });
+        sort_rows(&mut matching);
 
         let has_more = matching.len().saturating_sub(offset) > page_size;
         let mut page_rows: Vec<HistoryRow> =
             matching.into_iter().skip(offset).take(page_size).collect();
-        // Parsing is left until now so that only the shifts shown pay for it.
-        for row in &mut page_rows {
-            if row.imported_count > 0
-                && row.activity_count == 0
-                && row.note_count == 0
-                && let Some(records) = imported::newest_records(&transaction, row.shift)?
-            {
-                row.report_activity_count = records.activities.len();
-                row.report_note_count = records.notes.len();
-            }
-        }
+        fill_report_counts(&transaction, &mut page_rows)?;
         transaction.commit()?;
         Ok(HistoryPage {
             rows: page_rows,
@@ -316,6 +242,106 @@ impl ShiftLog {
             imported_reports,
         })
     }
+}
+
+/// Every shift with saved records that passes the query's date and code
+/// filters, keyed by report date and code. This is what History calls a shift.
+/// The text and publication filters are left to the caller.
+fn gather_summaries(
+    connection: &Connection,
+    query: &HistoryQuery,
+) -> Result<BTreeMap<(NaiveDate, u8), ShiftSummary>, HistoryError> {
+    let mut summaries = BTreeMap::<(NaiveDate, u8), ShiftSummary>::new();
+    let pattern = query.text.as_deref().map(like_literal_pattern);
+
+    for source in [
+        HistoryContent::Activity,
+        HistoryContent::Note,
+        HistoryContent::Import,
+    ] {
+        read_content_counts(
+            connection,
+            source,
+            pattern.as_deref(),
+            query,
+            &mut summaries,
+        )?;
+    }
+
+    let mut jobs =
+        connection.prepare("SELECT file_name, stage FROM publication_job ORDER BY id DESC")?;
+    let mut rows = jobs.query([])?;
+    while let Some(row) = rows.next()? {
+        let file_name = row.get::<_, String>(0)?;
+        let stage_value = row.get::<_, i64>(1)?;
+        let Some(name) = ReportName::parse(Path::new(&file_name)) else {
+            // Old queues can contain unrelated or incomplete filenames.
+            // Only names accepted by the shared legacy parser identify a
+            // report shift.
+            continue;
+        };
+        let shift = Shift::parse(&name.date().to_string(), name.shift_code())?;
+        if !query_matches_shift(query, shift) {
+            continue;
+        }
+        let stage = PublicationStage::try_from(stage_value)
+            .map_err(|_| HistoryError::InvalidPublicationStage(stage_value))?;
+        let summary = summaries.entry((shift.date(), shift.code())).or_default();
+        summary.publication_count += 1;
+        if stage as i64 >= PublicationStage::ArchivePending as i64 {
+            summary.published_count += 1;
+        }
+        if query.text.as_deref().is_none_or(|text| {
+            contains_case_insensitive(&file_name, text)
+                || contains_case_insensitive(&shift.date().to_string(), text)
+                || contains_case_insensitive(&shift.date().format("%Y%m%d").to_string(), text)
+        }) {
+            summary.text_matches = true;
+        }
+    }
+    Ok(summaries)
+}
+
+fn summary_row(shift: Shift, summary: &ShiftSummary) -> HistoryRow {
+    HistoryRow {
+        shift,
+        activity_count: summary.activity_count,
+        note_count: summary.note_count,
+        publication_count: summary.publication_count,
+        published_count: summary.published_count,
+        imported_count: summary.imported_count,
+        report_activity_count: 0,
+        report_note_count: 0,
+    }
+}
+
+/// Newest report date first, then ascending shift code.
+fn sort_rows(rows: &mut [HistoryRow]) {
+    rows.sort_by(|left, right| {
+        right
+            .shift
+            .date()
+            .cmp(&left.shift.date())
+            .then_with(|| left.shift.code().cmp(&right.shift.code()))
+    });
+}
+
+/// Parsing imported text is costly, so call this only with the rows to be shown.
+fn fill_report_counts(
+    connection: &Connection,
+    rows: &mut [HistoryRow],
+) -> Result<(), HistoryError> {
+    for row in rows {
+        if row.imported_count > 0
+            && row.activity_count == 0
+            && row.note_count == 0
+            && let Some(records) = imported::newest_records(connection, row.shift)?
+        {
+            row.report_activity_count = records.activities.len();
+            row.report_note_count = records.notes.len();
+        }
+    }
+    Ok(())
 }
 
 fn parse_date(value: &str, error: HistoryError) -> Result<Option<NaiveDate>, HistoryError> {
