@@ -39,6 +39,9 @@ export function PaginatedList<T>({
     const element = pane.current;
     if (!element) return;
     const measure = () => {
+      // A hidden pane has no size. Keep the rows it had, so the row to return
+      // to is still there when the pane is shown again.
+      if (!element.clientHeight) return;
       const rowHeight = parseFloat(getComputedStyle(element).getPropertyValue("--page-item-height")) || 52;
       setCapacity(Math.max(1, Math.floor((element.clientHeight - 36) / rowHeight)));
     };
