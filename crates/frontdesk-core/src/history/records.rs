@@ -10,6 +10,7 @@ use serde::Serialize;
 const ACTIVITY_HEADING: &str = "description of duties performed";
 const NOTE_HEADING: &str = "note to s/o";
 const SIGNATURE: &str = "signature:";
+const MAX_TYPED_TIME: usize = 24;
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -27,7 +28,7 @@ pub struct ReportRecords {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReportActivity {
-    /// HH:MM
+    /// HH:MM, or the time cell as typed when it is not a single clock time.
     pub time: String,
     pub message: String,
 }
@@ -81,7 +82,7 @@ fn activities(lines: &[&str], tabbed: bool) -> Vec<ReportActivity> {
                     // An empty time cell carries on the entry above.
                     return None;
                 }
-                Some((cell_time(first)?, rest))
+                Some((cell_time(first).or_else(|| typed_time(first))?, rest))
             })
         } else {
             flat_time(line.trim()).map(|time| (time, ""))
@@ -177,6 +178,14 @@ fn cell_time(value: &str) -> Option<String> {
         hour = hour % 12 + if afternoon { 12 } else { 0 };
     }
     format_time(hour, minute)
+}
+
+/// A time cell such as `15:00-16:00` still marks an entry of its own, so it is
+/// kept as typed instead of joining the entry above.
+fn typed_time(value: &str) -> Option<String> {
+    let value = value.trim();
+    (value.len() <= MAX_TYPED_TIME && value.starts_with(|c: char| c.is_ascii_digit()))
+        .then(|| value.to_owned())
 }
 
 /// A time on a line of its own among description text, so only `H[H]:MM` or
@@ -276,6 +285,23 @@ mod tests {
             ]
         );
         assert!(records.notes.is_empty());
+    }
+
+    #[test]
+    fn time_cells_that_are_not_one_clock_time_keep_their_own_entry() {
+        let records = tabbed(
+            "09:00\tFirst entry\n10:00-11:00\tSecond entry\n25:00 \tThird entry\n\
+             Signature: Guard A\tDate: 2026-08-15",
+        )
+        .unwrap();
+        assert_eq!(
+            records.activities,
+            [
+                entry("09:00", "First entry"),
+                entry("10:00-11:00", "Second entry"),
+                entry("25:00", "Third entry\nSignature: Guard A\tDate: 2026-08-15"),
+            ]
+        );
     }
 
     #[test]
