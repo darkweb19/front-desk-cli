@@ -6,11 +6,11 @@ use std::path::{Path, PathBuf};
 use rusqlite::{OptionalExtension, params};
 use thiserror::Error;
 
-use crate::ShiftLog;
 use crate::file_install::install_new_file;
 use crate::pdf::{LibreOffice, PdfError};
 use crate::publisher::ReportName;
 use crate::reporting::{ExportError, ReportSnapshot};
+use crate::{Shift, ShiftLog};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(i64)]
@@ -78,6 +78,14 @@ pub struct JobStatus {
     pub id: i64,
     pub file_name: String,
     pub stage: PublicationStage,
+}
+
+/// A report file that a publication job wrote or kept for a shift.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RecordedReport {
+    pub path: PathBuf,
+    /// The report's own name. An archive copy can carry a suffix on disk.
+    pub file_name: String,
 }
 
 #[derive(Debug)]
@@ -191,6 +199,63 @@ impl<'a> PublicationQueue<'a> {
             });
         }
         Ok(jobs)
+    }
+
+    /// Where a shift's publication jobs keep its report, newest job first and,
+    /// within a job, the queue's Word copy, the archived Word report, then the
+    /// published PDF. Listing them does not check that the files still exist.
+    pub fn recorded_reports(&self, shift: Shift) -> Result<Vec<RecordedReport>, PublicationError> {
+        let mut statement = self
+            .log
+            .connection
+            .prepare("SELECT id, file_name FROM publication_job ORDER BY id DESC")?;
+        let jobs = statement
+            .query_map([], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut reports = Vec::new();
+        for (id, file_name) in jobs {
+            let matches = ReportName::parse(Path::new(&file_name)).is_some_and(|name| {
+                name.date() == shift.date() && name.shift_code() == shift.code()
+            });
+            if !matches {
+                continue;
+            }
+            let job = match self.load(id) {
+                Ok(job) => job,
+                Err(PublicationError::Database(error @ rusqlite::Error::SqliteFailure(..))) => {
+                    return Err(error.into());
+                }
+                // One damaged job must not hide the files of the others.
+                Err(_) => continue,
+            };
+            let word_name = job.name.word_basename();
+            // Old binary Word files cannot be read; their published PDF can.
+            if Path::new(word_name)
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("docx"))
+            {
+                let queued = self.spool_root.join(&job.spool_name).join(word_name);
+                for path in std::iter::once(queued).chain(job.archive_path().ok()) {
+                    reports.push(RecordedReport {
+                        path,
+                        file_name: word_name.to_owned(),
+                    });
+                }
+            }
+            // Before this stage, a PDF at the destination is another job's.
+            if matches!(
+                job.stage,
+                PublicationStage::ArchivePending | PublicationStage::Complete
+            ) {
+                reports.push(RecordedReport {
+                    path: job.name.destination_path(&job.report_root),
+                    file_name: job.name.pdf_basename(),
+                });
+            }
+        }
+        Ok(reports)
     }
 
     pub fn resume(&self, id: i64) -> Result<PublishedReport, PublicationError> {
@@ -919,5 +984,69 @@ mod tests {
             .unwrap();
         assert_eq!(fs::read(result.pdf).unwrap(), PDF);
         assert_eq!(fs::read(result.archive).unwrap(), SOURCE);
+    }
+
+    #[test]
+    fn recorded_reports_list_newest_jobs_first_and_skip_damaged_ones() {
+        let directory = tempfile::tempdir().unwrap();
+        let log = ShiftLog::open(directory.path().join("frontdesk.sqlite3")).unwrap();
+        let spool = directory.path().join("publication");
+        let reports = directory.path().join("reports");
+        let archive = directory.path().join("archive");
+        let add = |file_name: &str, spool_name: &str, stage: i64, archive_name: Option<&str>| {
+            log.connection
+                .execute(
+                    "INSERT INTO publication_job
+                     (file_name, spool_name, report_root, archive_root, stage, archive_name)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![
+                        file_name,
+                        spool_name,
+                        encode_path(&reports),
+                        encode_path(&archive),
+                        stage,
+                        archive_name
+                    ],
+                )
+                .unwrap();
+        };
+        add("202608152.doc", "job-old", 3, Some("202608152.doc"));
+        add("202608152.docx", "../outside", 3, None);
+        add("202608152.docx", "job-damaged", 3, None);
+        log.connection
+            .execute(
+                "UPDATE publication_job SET report_root = ?1 WHERE spool_name = 'job-damaged'",
+                params![encode_path(Path::new("relative"))],
+            )
+            .unwrap();
+        add("202608153.docx", "job-other", 3, None);
+        add(
+            "202608152.docx",
+            "job-done",
+            3,
+            Some("202608152-job-done.docx"),
+        );
+        add("202608152.DOCX", "job-queued", 0, None);
+
+        let listed = PublicationQueue::new(&log, spool.clone())
+            .recorded_reports(Shift::parse("2026-08-15", 2).unwrap())
+            .unwrap();
+        let name = ReportName::parse(Path::new("202608152.docx")).unwrap();
+        let expected = [
+            (spool.join("job-queued/202608152.DOCX"), "202608152.DOCX"),
+            (spool.join("job-done/202608152.docx"), "202608152.docx"),
+            (
+                name.archive_path(&archive)
+                    .with_file_name("202608152-job-done.docx"),
+                "202608152.docx",
+            ),
+            (name.destination_path(&reports), "202608152.pdf"),
+            (name.destination_path(&reports), "202608152.pdf"),
+        ]
+        .map(|(path, file_name)| RecordedReport {
+            path,
+            file_name: file_name.to_owned(),
+        });
+        assert_eq!(listed, expected);
     }
 }
