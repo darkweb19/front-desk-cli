@@ -2,13 +2,16 @@ use std::path::PathBuf;
 
 use crate::commands::HISTORY_PAGE_SIZE;
 use crate::commands::local_reports::default_report_roots;
-use crate::dto::{HistoryDetailView, HistoryPageView, HistoryRowView, ShiftKey, ShiftReportView};
+use crate::dto::{
+    HistoryDetailView, HistoryMonthView, HistoryPageView, HistoryRowView, HistoryWeekView,
+    ShiftKey, ShiftReportView,
+};
 use crate::reports_session::{ReportAction, ReportsSession};
 use crate::runtime::blocking;
 use crate::state::AppState;
-use crate::views::{history_detail_view, shift_report_view};
-use frontdesk_core::ShiftLog;
+use crate::views::{history_detail_view, history_month_view, history_week_view, shift_report_view};
 use frontdesk_core::history::{HistoryPage, HistoryQuery, PublicationFilter};
+use frontdesk_core::{Shift, ShiftLog};
 use tauri::{AppHandle, State};
 
 #[tauri::command]
@@ -36,6 +39,40 @@ pub(crate) async fn search_history(
             has_more,
             offset,
         })
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn load_history_week(
+    date: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<HistoryWeekView, String> {
+    let path = state.database_path.clone();
+    blocking(move || {
+        let log = ShiftLog::open(path)
+            .map_err(|error| format!("Could not open shift history: {error}"))?;
+        let week = log
+            .history_week(date.as_deref(), Shift::current().date())
+            .map_err(|error| format!("Could not load the week: {error}"))?;
+        Ok(history_week_view(week))
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn list_history_weeks(
+    month: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<HistoryMonthView, String> {
+    let path = state.database_path.clone();
+    blocking(move || {
+        let log = ShiftLog::open(path)
+            .map_err(|error| format!("Could not open shift history: {error}"))?;
+        let month = log
+            .history_month(month.as_deref(), Shift::current().date())
+            .map_err(|error| format!("Could not list the weeks: {error}"))?;
+        Ok(history_month_view(month))
     })
     .await
 }
@@ -246,6 +283,60 @@ mod tests {
         assert_eq!(imported.status, "imported");
         assert_eq!(imported.file_name.as_deref(), Some("202608141.docx"));
         assert_eq!(load().status, "unneeded");
+    }
+
+    #[test]
+    fn week_and_month_views_use_the_field_names_the_ui_reads() {
+        let directory = tempfile::tempdir().unwrap();
+        let log = ShiftLog::open(directory.path().join("frontdesk.sqlite3")).unwrap();
+        let shift = Shift::parse("2026-12-29", 2).unwrap();
+        log.add_note(shift, "Sample handover").unwrap();
+        let today = Shift::parse("2026-12-31", 2).unwrap().date();
+        let span = |start: &str, end: &str, weeks_ago: i64| serde_json::json!({ "start": start, "end": end, "weeksAgo": weeks_ago });
+
+        let week = history_week_view(log.history_week(None, today).unwrap());
+        assert_eq!(
+            serde_json::to_value(week).unwrap(),
+            serde_json::json!({
+                "week": span("2026-12-28", "2027-01-03", 0),
+                "recent": [
+                    span("2026-12-07", "2026-12-13", 3),
+                    span("2026-12-14", "2026-12-20", 2),
+                    span("2026-12-21", "2026-12-27", 1),
+                    span("2026-12-28", "2027-01-03", 0),
+                ],
+                "earlier": "2026-12-21",
+                "later": null,
+                "rows": [{
+                    "shift": { "date": "2026-12-29", "code": 2 },
+                    "activityCount": 0,
+                    "noteCount": 1,
+                    "publicationCount": 0,
+                    "publishedCount": 0,
+                    "importedCount": 0,
+                    "reportActivityCount": 0,
+                    "reportNoteCount": 0,
+                }],
+            })
+        );
+
+        let month = history_month_view(log.history_month(None, today).unwrap());
+        let value = serde_json::to_value(month).unwrap();
+        assert_eq!(value.as_object().unwrap().len(), 4);
+        assert_eq!(value["month"], "2026-12");
+        assert_eq!(value["previous"], serde_json::Value::Null);
+        assert_eq!(value["next"], serde_json::Value::Null);
+        assert_eq!(value["weeks"].as_array().unwrap().len(), 5);
+        assert_eq!(
+            value["weeks"][4],
+            serde_json::json!({
+                "start": "2026-12-28",
+                "end": "2027-01-03",
+                "weeksAgo": 0,
+                "shiftCount": 1,
+                "available": true,
+            })
+        );
     }
 
     #[test]

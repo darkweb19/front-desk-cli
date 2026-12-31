@@ -1,8 +1,11 @@
 use crate::dto::{
-    ActivityView, HistoryDetailView, HistoryRowView, NoteView, PublicationJobView, ShiftReportView,
-    ShiftView, TemplateView,
+    ActivityView, HistoryDetailView, HistoryMonthView, HistoryRowView, HistoryWeekView,
+    MonthWeekView, NoteView, PublicationJobView, ShiftReportView, ShiftView, TemplateView,
+    WeekSpanView,
 };
-use frontdesk_core::history::{HistoryDetail, HistoryRow, ShiftReportLookup};
+use frontdesk_core::history::{
+    HistoryDetail, HistoryMonth, HistoryRow, HistoryWeek, ShiftReportLookup, WeekSpan,
+};
 use frontdesk_core::publication::{JobStatus, PublicationStage};
 use frontdesk_core::{Activity, Shift, ShiftLog};
 
@@ -80,6 +83,43 @@ impl From<HistoryRow> for HistoryRowView {
             report_activity_count: row.report_activity_count,
             report_note_count: row.report_note_count,
         }
+    }
+}
+
+impl From<WeekSpan> for WeekSpanView {
+    fn from(span: WeekSpan) -> Self {
+        Self {
+            start: span.start.to_string(),
+            end: span.end.to_string(),
+            weeks_ago: span.weeks_ago,
+        }
+    }
+}
+
+pub(crate) fn history_week_view(week: HistoryWeek) -> HistoryWeekView {
+    HistoryWeekView {
+        week: week.week.into(),
+        recent: week.recent.into_iter().map(WeekSpanView::from).collect(),
+        earlier: week.earlier.map(|date| date.to_string()),
+        later: week.later.map(|date| date.to_string()),
+        rows: week.rows.into_iter().map(HistoryRowView::from).collect(),
+    }
+}
+
+pub(crate) fn history_month_view(month: HistoryMonth) -> HistoryMonthView {
+    HistoryMonthView {
+        month: month.month,
+        previous: month.previous,
+        next: month.next,
+        weeks: month
+            .weeks
+            .into_iter()
+            .map(|week| MonthWeekView {
+                span: week.span.into(),
+                shift_count: week.shift_count,
+                available: week.available,
+            })
+            .collect(),
     }
 }
 

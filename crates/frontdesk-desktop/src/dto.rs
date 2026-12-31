@@ -114,6 +114,42 @@ pub(crate) struct HistoryPageView {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub(crate) struct WeekSpanView {
+    pub(crate) start: String,
+    pub(crate) end: String,
+    pub(crate) weeks_ago: i64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct HistoryWeekView {
+    pub(crate) week: WeekSpanView,
+    pub(crate) recent: Vec<WeekSpanView>,
+    pub(crate) earlier: Option<String>,
+    pub(crate) later: Option<String>,
+    pub(crate) rows: Vec<HistoryRowView>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MonthWeekView {
+    #[serde(flatten)]
+    pub(crate) span: WeekSpanView,
+    pub(crate) shift_count: usize,
+    pub(crate) available: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct HistoryMonthView {
+    pub(crate) month: String,
+    pub(crate) previous: Option<String>,
+    pub(crate) next: Option<String>,
+    pub(crate) weeks: Vec<MonthWeekView>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct HistoryDetailView {
     pub(crate) shift: ShiftKey,
     pub(crate) activities: Vec<ActivityView>,
