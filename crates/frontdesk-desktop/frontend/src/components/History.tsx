@@ -498,6 +498,9 @@ export function History({ active }: { active: boolean }) {
           </button>
         </div>
       </header>
+      {!results && weeks.week && (
+        <WeekBar week={weeks.week} active={active} recordOpen={Boolean(selection.shift)} onOpen={chooseWeek} />
+      )}
       {results && <div className="history-filter-summary">
         <span>Search results from all weeks</span>
         <button type="button" className="text-button" disabled={busy} onClick={leaveSearch}>Clear search</button>
@@ -563,9 +566,6 @@ export function History({ active }: { active: boolean }) {
         <div className="operation-status has-error" role="alert">
           {error}
         </div>
-      )}
-      {!results && weeks.week && (
-        <WeekBar week={weeks.week} active={active} recordOpen={Boolean(selection.shift)} onOpen={chooseWeek} />
       )}
       <div className={`history-layout ${results ? "" : "week-view"} ${selection.shift ? "has-detail" : ""}`}>
         {results ? (

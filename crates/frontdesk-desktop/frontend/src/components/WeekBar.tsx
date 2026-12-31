@@ -21,8 +21,8 @@ export function WeekBar({ week, active, recordOpen, onOpen }: {
   const elsewhere = !week.recent.some((span) => span.start === open.start);
 
   useEffect(() => {
-    if (!active || recordOpen) setPicking(false);
-  }, [active, recordOpen]);
+    if (!active) setPicking(false);
+  }, [active]);
 
   function closePicker(restoreFocus: boolean) {
     setPicking(false);
