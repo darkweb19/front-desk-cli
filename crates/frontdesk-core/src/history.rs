@@ -8,7 +8,7 @@ pub(crate) use imported::MAX_IMPORTS_PER_SHIFT;
 pub use imported::{ImportedReport, ReportImport};
 pub use lookup::ShiftReportLookup;
 pub use records::{ReportActivity, ReportRecords};
-pub use weeks::{HistoryWeek, WeekSpan};
+pub use weeks::{HistoryMonth, HistoryWeek, MonthWeek, WeekSpan};
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -94,6 +94,8 @@ pub enum HistoryError {
     InvalidShiftCode,
     #[error("use a date in YYYY-MM-DD format")]
     InvalidWeekDate,
+    #[error("use a month in YYYY-MM format")]
+    InvalidMonth,
     #[error("page size must be greater than zero")]
     InvalidPageSize,
     #[error("invalid publication stage {0} in the history database")]

@@ -1,11 +1,13 @@
-//! History one Monday-to-Sunday week at a time.
+//! History one Monday-to-Sunday week at a time, chosen by week or by month.
 
-use chrono::{Datelike, NaiveDate, TimeDelta};
+use std::collections::BTreeMap;
+
+use chrono::{Datelike, Months, NaiveDate, TimeDelta};
 use rusqlite::{Transaction, TransactionBehavior};
 
 use super::{
-    HistoryError, HistoryQuery, HistoryRow, fill_report_counts, gather_summaries, sort_rows,
-    summary_row,
+    HistoryError, HistoryQuery, HistoryRow, ShiftSummary, fill_report_counts, gather_summaries,
+    sort_rows, summary_row,
 };
 use crate::{Shift, ShiftLog};
 
@@ -37,6 +39,26 @@ pub struct HistoryWeek {
     pub later: Option<NaiveDate>,
     /// Newest day first, then ascending shift code.
     pub rows: Vec<HistoryRow>,
+}
+
+/// One week of a month's week list.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MonthWeek {
+    pub span: WeekSpan,
+    /// Counts the whole week, including days in a neighbouring month.
+    pub shift_count: usize,
+    /// False only for a future week with no shifts.
+    pub available: bool,
+}
+
+/// The weeks touching one month. Months are written `YYYY-MM`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HistoryMonth {
+    pub month: String,
+    pub previous: Option<String>,
+    pub next: Option<String>,
+    /// Oldest first.
+    pub weeks: Vec<MonthWeek>,
 }
 
 /// Add days, stopping at chrono's limits instead of overflowing.
@@ -83,6 +105,29 @@ fn later_week(week: WeekSpan, latest_shift: Option<NaiveDate>) -> Option<NaiveDa
     Some(add_days(week.start, 7)).filter(|start| wanted && *start <= LAST_DATE)
 }
 
+/// The Mondays of every week with a day between `first` and `last`, which are
+/// the ends of one month. A month touches six weeks at most.
+fn month_mondays(first: NaiveDate, last: NaiveDate) -> impl Iterator<Item = NaiveDate> {
+    let monday = monday_of(first);
+    (0..6)
+        .map(move |week| add_days(monday, 7 * week))
+        .take_while(move |start| *start <= last)
+}
+
+fn month_name(date: NaiveDate) -> String {
+    date.format("%Y-%m").to_string()
+}
+
+/// The dates of the earliest and latest shift, without reading any report.
+fn shift_date_range(
+    summaries: &BTreeMap<(NaiveDate, u8), ShiftSummary>,
+) -> (Option<NaiveDate>, Option<NaiveDate>) {
+    (
+        summaries.keys().next().map(|&(date, _)| date),
+        summaries.keys().next_back().map(|&(date, _)| date),
+    )
+}
+
 impl ShiftLog {
     /// Read the week holding `date`, or holding `today` when no date is given,
     /// from a single database snapshot. `today` is the current Toronto date.
@@ -105,8 +150,7 @@ impl ShiftLog {
         let transaction =
             Transaction::new_unchecked(&self.connection, TransactionBehavior::Deferred)?;
         let summaries = gather_summaries(&transaction, &HistoryQuery::default())?;
-        let earliest = summaries.keys().next().map(|&(date, _)| date);
-        let latest = summaries.keys().next_back().map(|&(date, _)| date);
+        let (earliest, latest) = shift_date_range(&summaries);
         let mut rows = summaries
             .range((week.start, 0)..=(week.end, u8::MAX))
             .map(|(&(date, code), summary)| {
@@ -124,6 +168,64 @@ impl ShiftLog {
             earlier: earlier_week(week, earliest),
             later: later_week(week, latest),
             rows,
+        })
+    }
+
+    /// List the weeks of `month`, or of the month holding `today` when none is
+    /// given, with the number of shifts in each. `today` is the current Toronto
+    /// date.
+    pub fn history_month(
+        &self,
+        month: Option<&str>,
+        today: NaiveDate,
+    ) -> Result<HistoryMonth, HistoryError> {
+        let today = today.clamp(FIRST_DATE, LAST_DATE);
+        let this_month = add_days(today, -i64::from(today.day0()));
+        let first = match month {
+            // Only a canonical YYYY-MM makes a canonical date with a day added.
+            Some(month) => Shift::parse(&format!("{month}-01"), 0)
+                .map_err(|_| HistoryError::InvalidMonth)?
+                .date(),
+            None => this_month,
+        };
+        let next_first = first
+            .checked_add_months(Months::new(1))
+            .ok_or(HistoryError::InvalidMonth)?;
+        let last = add_days(next_first, -1);
+        let this_monday = monday_of(today);
+
+        let transaction =
+            Transaction::new_unchecked(&self.connection, TransactionBehavior::Deferred)?;
+        let summaries = gather_summaries(&transaction, &HistoryQuery::default())?;
+        transaction.commit()?;
+        let (earliest, latest) = shift_date_range(&summaries);
+
+        let weeks = month_mondays(first, last)
+            .map(|start| {
+                let span = week_span(start, this_monday);
+                let shift_count = summaries
+                    .range((span.start, 0)..=(span.end, u8::MAX))
+                    .count();
+                MonthWeek {
+                    span,
+                    shift_count,
+                    available: span.weeks_ago >= 0 || shift_count > 0,
+                }
+            })
+            .collect();
+
+        let oldest_recent = add_days(this_monday, -7 * (RECENT_WEEKS - 1));
+        let reaches_back = oldest_recent < first || earliest.is_some_and(|date| date < first);
+        let previous = first
+            .checked_sub_months(Months::new(1))
+            .filter(|previous| reaches_back && *previous >= FIRST_DATE);
+        let reaches_forward = first < this_month || latest.is_some_and(|date| date > last);
+
+        Ok(HistoryMonth {
+            month: month_name(first),
+            previous: previous.map(month_name),
+            next: (reaches_forward && next_first <= LAST_DATE).then(|| month_name(next_first)),
+            weeks,
         })
     }
 }
@@ -179,6 +281,25 @@ mod tests {
                 (date("2027-01-11"), 0),
             ]
         );
+    }
+
+    #[test]
+    fn a_month_lists_each_week_that_touches_it() {
+        let mondays = |first, last| month_mondays(date(first), date(last)).collect::<Vec<_>>();
+        // December 2026 starts on a Tuesday, in a week that began in November.
+        assert_eq!(
+            mondays("2026-12-01", "2026-12-31"),
+            [
+                "2026-11-30",
+                "2026-12-07",
+                "2026-12-14",
+                "2026-12-21",
+                "2026-12-28"
+            ]
+            .map(date)
+        );
+        assert_eq!(mondays("2027-02-01", "2027-02-28").len(), 4);
+        assert_eq!(mondays("2026-08-01", "2026-08-31").len(), 6);
     }
 
     #[test]
