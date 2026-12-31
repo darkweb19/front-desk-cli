@@ -1,7 +1,6 @@
 import {
   FileDown,
   FileSearch,
-  MoreHorizontal,
   Search,
   Send,
   SlidersHorizontal,
@@ -30,7 +29,9 @@ import { PaginatedList } from "./PaginatedList";
 import { PathField } from "./Fields";
 import { LocalReportImport } from "./LocalReportImport";
 import { ShiftDetail } from "./ShiftDetail";
-import { countsLabel, publicationBadge, rowFromDetail, shiftKey } from "../history/shiftRecords";
+import { ShiftRow, type ShiftRowActions } from "./ShiftRow";
+import { uiScale } from "../uiScale";
+import { rowFromDetail, shiftKey } from "../history/shiftRecords";
 import { useShiftDetail } from "../history/useShiftDetail";
 
 interface HistoryMenuState {
@@ -103,13 +104,8 @@ export function History({ active }: { active: boolean }) {
     opener: HTMLElement | null,
     importedOnly: boolean,
   ) {
-    // Coordinates from pointer events and getBoundingClientRect are in the
-    // visual viewport, while a menu inside the CSS-zoomed app is positioned in
-    // its unscaled layout space. Normalize both before clamping so a menu
-    // opened near the right or bottom edge stays reachable at larger sizes.
-    const scale = Number.parseFloat(
-      getComputedStyle(document.documentElement).getPropertyValue("--frontdesk-ui-scale"),
-    ) || 1;
+    // Keep a menu opened near the right or bottom edge reachable at larger sizes.
+    const scale = uiScale();
     const viewportWidth = window.innerWidth / scale;
     const viewportHeight = window.innerHeight / scale;
     const menuWidth = 252;
@@ -123,29 +119,19 @@ export function History({ active }: { active: boolean }) {
     });
   }
 
-  function openContextMenu(
-    event: ReactMouseEvent<HTMLElement>,
-    shift: Shift,
-    opener: HTMLElement,
-    importedOnly: boolean,
-  ) {
+  function openContextMenu(event: ReactMouseEvent<HTMLElement>, row: HistoryRow, opener: HTMLElement) {
     event.preventDefault();
     event.stopPropagation();
-    openMenuAt(shift, event.clientX, event.clientY, opener, importedOnly);
+    openMenuAt(row.shift, event.clientX, event.clientY, opener, isImportedOnly(row));
   }
 
-  function openKeyboardMenu(
-    event: ReactKeyboardEvent<HTMLElement>,
-    shift: Shift,
-    opener: HTMLElement,
-    importedOnly: boolean,
-  ) {
+  function openKeyboardMenu(event: ReactKeyboardEvent<HTMLElement>, row: HistoryRow, opener: HTMLElement) {
     if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) {
       return;
     }
     event.preventDefault();
     const bounds = opener.getBoundingClientRect();
-    openMenuAt(shift, bounds.left + 12, bounds.bottom - 4, opener, importedOnly);
+    openMenuAt(row.shift, bounds.left + 12, bounds.bottom - 4, opener, isImportedOnly(row));
   }
 
   function closeMenu(restoreFocus = true) {
@@ -189,6 +175,19 @@ export function History({ active }: { active: boolean }) {
       document.removeEventListener("keydown", navigateMenu);
     };
   }, [menu]);
+
+  const rowActions: ShiftRowActions = {
+    selected: selection.shift,
+    menuShift: menu?.shift ?? null,
+    disabled: busy,
+    onSelect: selectShift,
+    onContextMenu: openContextMenu,
+    onMenuKey: openKeyboardMenu,
+    onMenuButton: (row, opener) => {
+      const bounds = opener.getBoundingClientRect();
+      openMenuAt(row.shift, bounds.right, bounds.bottom, opener, isImportedOnly(row));
+    },
+  };
 
   function updateRow(detail: HistoryDetail) {
     setPage((current) =>
@@ -510,48 +509,9 @@ export function History({ active }: { active: boolean }) {
               disabled={busy} resetKey={`${JSON.stringify(applied)}/${searchVersion}`}
               onPreviousPage={() => void search(applied, Math.max(0, page.offset - 6))}
               onNextPage={() => void search(applied, page.offset + 6)}
-              renderItem={(row) => (<li
-                  key={`${row.shift.date}/${row.shift.code}`}
-                  className="history-card"
-                  onContextMenu={(event) => openContextMenu(event, row.shift, event.currentTarget, isImportedOnly(row))}
-                >
-                  <button
-                    className={`history-row ${selection.shift && sameShift(selection.shift, row.shift) ? "selected" : ""}`}
-                    data-shift={shiftKey(row.shift)}
-                    onClick={() => selectShift(row.shift)}
-                    aria-current={selection.shift && sameShift(selection.shift, row.shift) ? "true" : undefined}
-                    onContextMenu={(event) => openContextMenu(event, row.shift, event.currentTarget, isImportedOnly(row))}
-                    onKeyDown={(event) => openKeyboardMenu(event, row.shift, event.currentTarget, isImportedOnly(row))}
-                    aria-haspopup="menu"
-                    aria-expanded={menu?.shift && sameShift(menu.shift, row.shift) ? "true" : undefined}
-                    disabled={busy}
-                  >
-                    <strong>{shiftName(row.shift)}</strong>
-                    <span className="history-row-counts">{countsLabel(row)}</span>
-                    <span className={`status-badge ${publicationBadge(row).tone}`}>
-                      {publicationBadge(row).label}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-button history-actions-trigger"
-                    aria-label={`Actions for ${shiftName(row.shift)}`}
-                    aria-haspopup="menu"
-                    aria-expanded={menu?.shift && sameShift(menu.shift, row.shift) ? "true" : undefined}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      const bounds = event.currentTarget.getBoundingClientRect();
-                      openMenuAt(row.shift, bounds.right, bounds.bottom, event.currentTarget, isImportedOnly(row));
-                    }}
-                    onContextMenu={(event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                    }}
-                    disabled={busy}
-                  >
-                    <MoreHorizontal size={17} aria-hidden="true" />
-                  </button>
-                </li>)} />
+              renderItem={(row) => (
+                <ShiftRow key={shiftKey(row.shift)} row={row} name={shiftName(row.shift)} showSource actions={rowActions} />
+              )} />
           ) : (
             <div className="empty-state compact">
               <h3>
