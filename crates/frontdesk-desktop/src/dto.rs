@@ -121,3 +121,12 @@ pub(crate) struct HistoryDetailView {
     pub(crate) publications: Vec<PublicationJobView>,
     pub(crate) imported_reports: Vec<frontdesk_core::history::ImportedReport>,
 }
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ShiftReportView {
+    pub(crate) status: &'static str,
+    pub(crate) file_name: Option<String>,
+    pub(crate) reason: Option<String>,
+    pub(crate) incomplete: bool,
+}

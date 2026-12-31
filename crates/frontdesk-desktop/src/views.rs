@@ -1,7 +1,8 @@
 use crate::dto::{
-    ActivityView, HistoryDetailView, NoteView, PublicationJobView, ShiftView, TemplateView,
+    ActivityView, HistoryDetailView, NoteView, PublicationJobView, ShiftReportView, ShiftView,
+    TemplateView,
 };
-use frontdesk_core::history::HistoryDetail;
+use frontdesk_core::history::{HistoryDetail, ShiftReportLookup};
 use frontdesk_core::publication::{JobStatus, PublicationStage};
 use frontdesk_core::{Activity, Shift, ShiftLog};
 
@@ -86,4 +87,30 @@ pub(crate) fn history_detail_view(shift: Shift, detail: HistoryDetail) -> Histor
         publications: jobs_view(detail.publications),
         imported_reports: detail.imported_reports,
     }
+}
+
+pub(crate) fn shift_report_view(lookup: ShiftReportLookup) -> ShiftReportView {
+    let mut view = ShiftReportView {
+        status: "unneeded",
+        file_name: None,
+        reason: None,
+        incomplete: false,
+    };
+    match lookup {
+        ShiftReportLookup::Unneeded => {}
+        ShiftReportLookup::Imported { file_name } => {
+            view.status = "imported";
+            view.file_name = Some(file_name);
+        }
+        ShiftReportLookup::Missing { incomplete } => {
+            view.status = "missing";
+            view.incomplete = incomplete;
+        }
+        ShiftReportLookup::Unreadable { file_name, reason } => {
+            view.status = "unreadable";
+            view.file_name = Some(file_name);
+            view.reason = Some(reason);
+        }
+    }
+    view
 }

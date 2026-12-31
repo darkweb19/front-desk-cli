@@ -1,14 +1,15 @@
 use std::path::PathBuf;
 
 use crate::commands::HISTORY_PAGE_SIZE;
-use crate::dto::{HistoryDetailView, HistoryPageView, HistoryRowView, ShiftKey};
+use crate::commands::local_reports::default_report_roots;
+use crate::dto::{HistoryDetailView, HistoryPageView, HistoryRowView, ShiftKey, ShiftReportView};
 use crate::reports_session::{ReportAction, ReportsSession};
 use crate::runtime::blocking;
 use crate::state::AppState;
-use crate::views::history_detail_view;
+use crate::views::{history_detail_view, shift_report_view};
 use frontdesk_core::ShiftLog;
 use frontdesk_core::history::{HistoryPage, HistoryQuery, PublicationFilter};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 #[tauri::command]
 pub(crate) async fn search_history(
@@ -67,6 +68,47 @@ pub(crate) async fn get_history_detail(
         Ok(history_detail_view(shift, detail))
     })
     .await
+}
+
+/// Import the report of a shift History has nothing to show for, so that
+/// selecting it is enough to see what happened.
+#[tauri::command]
+pub(crate) async fn load_shift_report(
+    shift: ShiftKey,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<ShiftReportView, String> {
+    let shift = shift.parse()?;
+    let path = state.database_path.clone();
+    let default_roots = default_report_roots(&app);
+    blocking(move || import_shift_report(path, shift, default_roots)).await
+}
+
+fn import_shift_report(
+    database_path: PathBuf,
+    shift: frontdesk_core::Shift,
+    default_roots: Vec<PathBuf>,
+) -> Result<ShiftReportView, String> {
+    let mut log = ShiftLog::open(&database_path)
+        .map_err(|error| format!("Could not open shift history: {error}"))?;
+    let folder = log
+        .shift_guards(shift)
+        .map_err(|error| format!("Could not load the shift's Word folder: {error}"))?
+        .word_folder;
+    // Without any standard folder, most places a report lands go unsearched.
+    let unsearched = default_roots.is_empty();
+    let roots: Vec<PathBuf> = Some(PathBuf::from(folder))
+        .filter(|folder| folder.is_absolute())
+        .into_iter()
+        .chain(default_roots)
+        .collect();
+    let spool_root = database_path.with_file_name("publication");
+    let mut view = shift_report_view(
+        log.import_shift_report(shift, &spool_root, &roots)
+            .map_err(|error| format!("Could not load the shift's report: {error}"))?,
+    );
+    view.incomplete |= view.status == "missing" && unsearched;
+    Ok(view)
 }
 
 /// Run a report action for a shift selected from History.
@@ -173,6 +215,50 @@ fn parse_publication_filter(value: &str) -> Result<PublicationFilter, String> {
 mod tests {
     use super::*;
     use std::io::Read;
+
+    #[test]
+    fn a_shift_report_is_loaded_from_its_saved_word_folder() {
+        let directory = tempfile::tempdir().unwrap();
+        let database_path = directory.path().join("frontdesk.sqlite3");
+        let shift = frontdesk_core::Shift::parse("2026-08-14", 1).unwrap();
+        let folder = directory.path().join("word");
+        std::fs::create_dir(&folder).unwrap();
+        let mut log = ShiftLog::open(&database_path).unwrap();
+        let preset = log
+            .create_guard_profile("Sample profile")
+            .and_then(|profile| {
+                let details = log.shift_guards(shift)?.details;
+                log.save_profile_guard_preset(
+                    None,
+                    profile.id,
+                    "Sample preset",
+                    &details,
+                    folder.to_str().unwrap(),
+                )
+            })
+            .unwrap();
+        log.save_shift_guards(shift, &preset.details, Some(preset.id))
+            .unwrap();
+
+        let load = || import_shift_report(database_path.clone(), shift, Vec::new()).unwrap();
+        let missing = load();
+        assert_eq!(missing.status, "missing");
+        assert!(missing.incomplete);
+
+        let source = ShiftLog::open(directory.path().join("other.sqlite3")).unwrap();
+        source.add_note(shift, "Sample handover").unwrap();
+        drop(source);
+        let mut session = ReportsSession::new(directory.path().join("other.sqlite3"), shift);
+        session.refresh_snapshot().unwrap();
+        session
+            .perform(ReportAction::ExportWord(folder.clone()))
+            .unwrap();
+
+        let imported = load();
+        assert_eq!(imported.status, "imported");
+        assert_eq!(imported.file_name.as_deref(), Some("202608141.docx"));
+        assert_eq!(load().status, "unneeded");
+    }
 
     #[test]
     fn historical_report_action_exports_the_captured_shift() {

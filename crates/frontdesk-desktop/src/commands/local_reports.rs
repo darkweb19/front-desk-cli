@@ -14,6 +14,19 @@ pub(crate) struct LocalReportSearch {
     incomplete: bool,
 }
 
+/// Where a report is looked for when no folder is given.
+pub(crate) fn default_report_roots(app: &AppHandle) -> Vec<PathBuf> {
+    let paths = app.path();
+    [
+        paths.desktop_dir(),
+        paths.document_dir(),
+        paths.download_dir(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
 #[tauri::command]
 pub(crate) async fn find_local_reports(
     name: String,
@@ -27,15 +40,7 @@ pub(crate) async fn find_local_reports(
         }
         vec![folder]
     } else {
-        let paths = app.path();
-        [
-            paths.desktop_dir(),
-            paths.document_dir(),
-            paths.download_dir(),
-        ]
-        .into_iter()
-        .flatten()
-        .collect()
+        default_report_roots(&app)
     };
 
     blocking(move || {
