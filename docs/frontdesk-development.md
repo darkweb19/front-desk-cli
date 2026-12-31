@@ -164,7 +164,7 @@ Selecting a shift in History that has no saved activities, notes, or imported re
 1. Files recorded by the shift's publication jobs, newest job first: the publication queue's Word copy, then the archived Word file, then the published PDF.
 2. Only if none of those exists, the shift's saved Word folder, then Desktop, Documents, and Downloads with their subfolders, for `YYYYMMDDN.docx` or `YYYYMMDDN.pdf`. A Word file is preferred over a PDF, and the most recently modified copy is used.
 
-The report text is split into timed activities and handover notes, plus guard, relieved, relieved by, shift times, and weather. The split is shown in the same format as a shift logged in FrontDesk. The original text stays under **Original text of** the file name. PDF reports and Word reports that do not follow the shift report layout are shown as plain text, because their line breaks do not show where an activity starts.
+The report text is split into timed activities and handover notes, plus guard, relieved, relieved by, shift times, and weather. The split is shown in the same format as a shift logged in FrontDesk. The original text stays under **Original text of** the file name. PDF reports are shown as plain text, because their line breaks do not show where an activity starts. So are Word reports that do not follow the shift report layout.
 
 The split records are derived from the stored text each time and are read-only. They never become activities or notes of the shift, and they never preview, export, or publish a report. Source files are never changed. Lookup, reading, and splitting stay in `frontdesk-core`.
 
