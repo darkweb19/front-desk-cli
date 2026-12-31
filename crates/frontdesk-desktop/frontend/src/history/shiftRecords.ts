@@ -108,16 +108,18 @@ function counted(activities: number, notes: number) {
   return `${activities} ${activities === 1 ? "activity" : "activities"} · ${notes} ${notes === 1 ? "note" : "notes"}`;
 }
 
-export function countsLabel(row: HistoryRow): string {
+/** `showSource` also says when the counts were read from a report file. */
+export function countsLabel(row: HistoryRow, showSource = true): string {
   if (row.activityCount || row.noteCount) return counted(row.activityCount, row.noteCount);
   if (row.reportActivityCount || row.reportNoteCount) {
-    return `${counted(row.reportActivityCount, row.reportNoteCount)} · from report file`;
+    const counts = counted(row.reportActivityCount, row.reportNoteCount);
+    return showSource ? `${counts} · from report file` : counts;
   }
   return row.importedCount || row.publicationCount ? "Report file" : "No records";
 }
 
 export function publicationBadge(row: HistoryRow): { label: string; tone: "published" | "pending" | "none" } {
-  if (!row.publicationCount) return { label: "Not published", tone: "none" };
+  if (!row.publicationCount) return { label: "Unpublished", tone: "none" };
   const tone = row.publishedCount >= row.publicationCount ? "published" : "pending";
   const name = tone === "published" ? "Published" : "Pending";
   return {

@@ -83,12 +83,13 @@ test("a report that could not be split is marked so its text is shown", () => {
 test("row counts say where the records come from", () => {
   assert.equal(countsLabel(row({ activityCount: 4, noteCount: 1 })), "4 activities · 1 note");
   assert.equal(countsLabel(row({ importedCount: 1, reportActivityCount: 1 })), "1 activity · 0 notes · from report file");
+  assert.equal(countsLabel(row({ importedCount: 1, reportActivityCount: 1 }), false), "1 activity · 0 notes");
   assert.equal(countsLabel(row({ publicationCount: 1 })), "Report file");
   assert.equal(countsLabel(row({ importedCount: 1 })), "Report file");
 });
 
 test("the publication badge gives counts only for several jobs", () => {
-  assert.deepEqual(publicationBadge(row()), { label: "Not published", tone: "none" });
+  assert.deepEqual(publicationBadge(row()), { label: "Unpublished", tone: "none" });
   assert.deepEqual(publicationBadge(row({ publicationCount: 1, publishedCount: 1 })), { label: "Published", tone: "published" });
   assert.deepEqual(publicationBadge(row({ publicationCount: 1 })), { label: "Pending", tone: "pending" });
   assert.deepEqual(publicationBadge(row({ publicationCount: 2, publishedCount: 1 })), { label: "Pending · 1 of 2", tone: "pending" });
