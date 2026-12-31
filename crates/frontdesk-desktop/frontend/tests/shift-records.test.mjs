@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { countsLabel, lookupState, needsLookup, publicationBadge, rowFromDetail, shiftRecords } from "../src/history/shiftRecords.ts";
+
+const shift = { date: "2026-01-05", code: 3 };
+
+function detail(extra = {}) {
+  return { shift, activities: [], notes: [], publications: [], importedReports: [], ...extra };
+}
+
+function records(extra = {}) {
+  return {
+    guard: null, relieved: null, relievedBy: null, startTime: null, endTime: null, weather: null,
+    activities: [], notes: [], ...extra,
+  };
+}
+
+function report(id, fileName, value) {
+  return { id, fileName, text: "Sample report text", records: value };
+}
+
+function row(extra = {}) {
+  return {
+    shift, activityCount: 0, noteCount: 0, publicationCount: 0, publishedCount: 0,
+    importedCount: 0, reportActivityCount: 0, reportNoteCount: 0, ...extra,
+  };
+}
+
+test("only a shift with no records and no imported report is looked up", () => {
+  assert.equal(needsLookup(detail()), true);
+  assert.equal(needsLookup(detail({ activities: [{ id: 1, time: "08:00", message: "Sample round" }] })), false);
+  assert.equal(needsLookup(detail({ notes: [{ id: 1, message: "Sample note" }] })), false);
+  assert.equal(needsLookup(detail({ importedReports: [report(1, "a.docx", null)] })), false);
+});
+
+test("a found or unneeded report reloads the shift, and other results are shown", () => {
+  const result = { fileName: "a.docx", reason: "Sample reason", incomplete: true };
+  assert.equal(lookupState({ ...result, status: "imported" }), null);
+  assert.equal(lookupState({ ...result, status: "unneeded" }), null);
+  assert.deepEqual(lookupState({ ...result, status: "missing" }), { kind: "missing", incomplete: true });
+  assert.deepEqual(lookupState({ ...result, status: "unreadable" }), {
+    kind: "unreadable", fileName: "a.docx", reason: "Sample reason",
+  });
+});
+
+test("saved records fill the sections even when a report was imported", () => {
+  const shown = shiftRecords(detail({
+    notes: [{ id: 7, message: "Saved note" }],
+    importedReports: [report(1, "a.docx", records({ guard: "Guard A", notes: ["Report note"] }))],
+  }));
+  assert.equal(shown.source, "saved");
+  assert.deepEqual(shown.notes.map((note) => note.message), ["Saved note"]);
+  assert.deepEqual(shown.facts, []);
+});
+
+test("the newest report with records supplies them", () => {
+  const shown = shiftRecords(detail({
+    importedReports: [
+      report(3, "newest.pdf", null),
+      report(2, "newer.docx", records({
+        guard: "Guard A", startTime: "07:00", endTime: "15:00",
+        activities: [{ time: "08:30", message: "Sample lobby inspection\nSecond line" }],
+      })),
+      report(1, "older.docx", records({ guard: "Guard B" })),
+    ],
+  }));
+  assert.equal(shown.fileName, "newer.docx");
+  assert.equal(shown.unsplit, false);
+  assert.deepEqual(shown.facts, [
+    { label: "Guard", value: "Guard A" },
+    { label: "Shift time", value: "07:00–15:00" },
+  ]);
+  assert.equal(shown.activities[0].message, "Sample lobby inspection\nSecond line");
+});
+
+test("a report that could not be split is marked so its text is shown", () => {
+  const shown = shiftRecords(detail({ importedReports: [report(1, "a.docx", null)] }));
+  assert.equal(shown.unsplit, true);
+  assert.equal(shown.fileName, "a.docx");
+  assert.equal(shiftRecords(detail()).source, "none");
+});
+
+test("row counts say where the records come from", () => {
+  assert.equal(countsLabel(row({ activityCount: 4, noteCount: 1 })), "4 activities · 1 note");
+  assert.equal(countsLabel(row({ importedCount: 1, reportActivityCount: 1 })), "1 activity · 0 notes · from report file");
+  assert.equal(countsLabel(row({ publicationCount: 1 })), "Report file");
+  assert.equal(countsLabel(row({ importedCount: 1 })), "Report file");
+});
+
+test("the publication badge gives counts only for several jobs", () => {
+  assert.deepEqual(publicationBadge(row()), { label: "Not published", tone: "none" });
+  assert.deepEqual(publicationBadge(row({ publicationCount: 1, publishedCount: 1 })), { label: "Published", tone: "published" });
+  assert.deepEqual(publicationBadge(row({ publicationCount: 1 })), { label: "Pending", tone: "pending" });
+  assert.deepEqual(publicationBadge(row({ publicationCount: 2, publishedCount: 1 })), { label: "Pending · 1 of 2", tone: "pending" });
+});
+
+test("a loaded shift brings its row up to date", () => {
+  const next = rowFromDetail(row({ publicationCount: 1 }), detail({
+    importedReports: [report(1, "a.docx", records({ notes: ["Sample note"] }))],
+    publications: [{ id: 1, fileName: "a.docx", stage: "Published and archived", canRetry: false }],
+  }));
+  assert.equal(next.importedCount, 1);
+  assert.equal(next.reportNoteCount, 1);
+  assert.equal(next.publishedCount, 1);
+});
