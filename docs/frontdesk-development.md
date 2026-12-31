@@ -151,11 +151,48 @@ cargo run --locked -p frontdesk-cli -- --history-shift 2026-08-15 2
 
 ### Bring an existing Word or PDF into History
 
-Open **History → Find local report** and enter a filename such as `202612093.docx` or `202612093.pdf`. Enter `202612093` to check for both formats. FrontDesk searches subfolders of the operating system’s Desktop, Documents, and Downloads folders. Select **Choose folder** to search another location, such as a local archive.
+For a shift that History doesn't list, open **History → Find local report** and enter a filename such as `202612093.docx` or `202612093.pdf`. Enter `202612093` to check for both formats. FrontDesk searches subfolders of the operating system’s Desktop, Documents, and Downloads folders. Select **Choose folder** to search another location, such as a local archive.
 
 Choose the correct path when multiple copies match. **Import selected report** reads the chosen file, assigns the text to the date and shift code in its filename, and opens that shift in History. History search includes imported filenames and text. Identical extracted text from the same report filename is imported once. Changed text can appear as a separate imported report. FrontDesk backups include the imported text.
 
 PDFs need an embedded text layer. For scanned files, run OCR in your PDF application before importing. Imports are limited to 16 MiB per file and 20 documents per shift. Use **Reports → Publish → Bulk Word** when you want to publish existing Word files.
+
+### Import a shift's report automatically
+
+Selecting a shift in History that has no saved activities, notes, or imported reports starts a lookup for that shift's report. No dialog or filename is needed. The lookup order is:
+
+1. Files recorded by the shift's publication jobs, newest job first: the publication queue's Word copy, then the archived Word file, then the published PDF.
+2. Only if none of those exists, the shift's saved Word folder, then Desktop, Documents, and Downloads with their subfolders, for `YYYYMMDDN.docx` or `YYYYMMDDN.pdf`. A Word file is preferred over a PDF, and the most recently modified copy is used.
+
+The report text is split into timed activities and handover notes, plus guard, relieved, relieved by, shift times, and weather. The split is shown in the same format as a shift logged in FrontDesk. The original text stays under **Original text of** the file name. PDF reports and Word reports that do not follow the shift report layout are shown as plain text, because their line breaks do not show where an activity starts.
+
+The split records are derived from the stored text each time and are read-only. They never become activities or notes of the shift, and they never preview, export, or publish a report. Source files are never changed. Lookup, reading, and splitting stay in `frontdesk-core`.
+
+If nothing is found, or the file cannot be read, the pane says so and offers **Look again** and **Find it manually**. The second opens the Find local report dialog. A search that found nothing is not repeated until the app restarts or **Look again** is chosen. Only shifts already listed in History are covered. Importing the same file again when only its spacing differs counts as already imported.
+
+The CLI's `--history-shift` prints an imported report's activities and notes when the shift has none of its own. The CLI does not look for or import files.
+
+Check this by hand with an isolated data folder. History lists a shift without records only when it has a publication job, so publish a sample report first. Use a sample made from the template, not a real report. Publication needs LibreOffice.
+
+```sh
+export FRONTDESK_DATA_DIR="$(mktemp -d)"
+export WORD_DIR="$(mktemp -d)"
+mkdir "$WORD_DIR/reports" "$WORD_DIR/archive"
+cp /path/to/sample-report.docx "$WORD_DIR/202608152.docx"
+```
+
+Open the desktop app with the same `FRONTDESK_DATA_DIR`. In **Reports → Publish**, set the two folders under **Destinations**, then publish the file from **Bulk Word**. Open **History** and select 2026-08-15 / Shift 2. Its activities, notes, and an **Original text of 202608152.docx** section should appear without any dialog. Then check the CLI.
+
+```sh
+cargo run --locked -p frontdesk-cli -- --history-shift 2026-08-15 2
+```
+
+The CLI should print the imported activities and notes. Then remove both temporary folders and unset the variables.
+
+```sh
+rm -rf "$FRONTDESK_DATA_DIR" "$WORD_DIR"
+unset FRONTDESK_DATA_DIR WORD_DIR
+```
 
 ## Build the legacy Go CLI
 
