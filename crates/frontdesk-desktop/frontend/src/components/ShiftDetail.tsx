@@ -37,24 +37,67 @@ function OriginalText({ report, open }: { report: ImportedReport; open: boolean 
   );
 }
 
-function ReportLookup() {
+function lookupMessage(lookup: Exclude<Lookup, { kind: "idle" | "loading" }>) {
+  if (lookup.kind === "missing") {
+    return {
+      title: "No report file found for this shift",
+      lines: [
+        "Checked Desktop, Documents, and Downloads.",
+        ...(lookup.incomplete ? ["Part of those folders could not be read, so the file may have been missed."] : []),
+      ],
+    };
+  }
+  if (lookup.kind === "unreadable") {
+    return {
+      title: lookup.fileName ? `Could not read ${lookup.fileName}` : "Could not read the report file",
+      lines: lookup.reason ? [lookup.reason] : [],
+    };
+  }
+  return { title: "Could not look for this shift's report", lines: [lookup.reason] };
+}
+
+function ReportLookup({ lookup, onLookAgain, onFindManually }: {
+  lookup: Lookup;
+  onLookAgain: () => void;
+  onFindManually: () => void;
+}) {
+  if (lookup.kind === "idle") return null;
+  const message = lookup.kind === "loading" ? null : lookupMessage(lookup);
   return (
     <section>
       <h3>Activities</h3>
-      <p className="detail-empty" role="status">Looking for this shift's report…</p>
-      <div className="lookup-skeleton" aria-hidden="true">
-        <span />
-        <span />
-        <span />
+      <div role="status" className={message ? `lookup-result ${lookup.kind}` : undefined}>
+        {message ? (
+          <>
+            <p className="lookup-title">{message.title}</p>
+            {message.lines.map((line) => <p className="detail-empty" key={line}>{line}</p>)}
+          </>
+        ) : (
+          <p className="detail-empty">Looking for this shift's report…</p>
+        )}
       </div>
+      {message ? (
+        <div className="lookup-actions">
+          <button type="button" className="button small" onClick={onLookAgain}>Look again</button>
+          <button type="button" className="button small" onClick={onFindManually}>Find it manually</button>
+        </div>
+      ) : (
+        <div className="lookup-skeleton" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </div>
+      )}
     </section>
   );
 }
 
-function DetailBody({ detail, records, lookup }: {
+function DetailBody({ detail, records, lookup, onLookAgain, onFindManually }: {
   detail: HistoryDetail;
   records: ShiftRecords;
   lookup: Lookup;
+  onLookAgain: () => void;
+  onFindManually: () => void;
 }) {
   return (
     <>
@@ -68,7 +111,7 @@ function DetailBody({ detail, records, lookup }: {
           ))}
         </dl>
       )}
-      {lookup.kind !== "idle" && <ReportLookup />}
+      <ReportLookup lookup={lookup} onLookAgain={onLookAgain} onFindManually={onFindManually} />
       {lookup.kind === "idle" && !records.unsplit && (
         <>
           <RecordSection title="Activities" count={records.activities.length} empty="No activities.">
@@ -107,12 +150,14 @@ function DetailBody({ detail, records, lookup }: {
   );
 }
 
-export function ShiftDetail({ shift, detail, lookup, headingRef, onBack }: {
+export function ShiftDetail({ shift, detail, lookup, headingRef, onBack, onLookAgain, onFindManually }: {
   shift: Shift | null;
   detail: HistoryDetail | null;
   lookup: Lookup;
   headingRef: Ref<HTMLHeadingElement>;
   onBack: () => void;
+  onLookAgain: () => void;
+  onFindManually: () => void;
 }) {
   const pane = useRef<HTMLElement>(null);
   const records = detail ? shiftRecords(detail) : null;
@@ -135,7 +180,8 @@ export function ShiftDetail({ shift, detail, lookup, headingRef, onBack }: {
           </p>
         </div>
       </div>
-      {detail && records && <DetailBody key={key} detail={detail} records={records} lookup={lookup} />}
+      {detail && records && <DetailBody key={key} detail={detail} records={records} lookup={lookup}
+          onLookAgain={onLookAgain} onFindManually={onFindManually} />}
     </section>
   );
 }

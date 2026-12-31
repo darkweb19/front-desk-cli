@@ -21,6 +21,8 @@ export function useShiftDetail({ active, onLoaded, onError }: {
   // Only the latest request may change what the pane shows.
   const request = useRef(0);
   const running = useRef(new Map<string, Promise<ShiftReportResult>>());
+  // Shifts with no report file are not searched for again until asked.
+  const missing = useRef(new Map<string, Lookup>());
 
   function show(next: HistoryDetail) {
     request.current += 1;
@@ -54,10 +56,17 @@ export function useShiftDetail({ active, onLoaded, onError }: {
   }
 
   async function lookUp(target: Shift, token: number) {
+    const key = shiftKey(target);
+    const known = missing.current.get(key);
+    if (known) {
+      setLookup(known);
+      return;
+    }
     setLookup({ kind: "loading" });
     try {
       const state = lookupState(await loadReport(target));
       if (state) {
+        if (state.kind === "missing") missing.current.set(key, state);
         if (token === request.current) setLookup(state);
         return;
       }
@@ -91,6 +100,12 @@ export function useShiftDetail({ active, onLoaded, onError }: {
     if (needsLookup(next)) await lookUp(target, token);
   }
 
+  function lookAgain() {
+    if (!shift) return;
+    missing.current.delete(shiftKey(shift));
+    void lookUp(shift, ++request.current);
+  }
+
   // Leaving History drops what is still on its way. Coming back asks again.
   const unfinished = shift && (!detail || lookup.kind === "loading") ? shift : null;
   const resume = useRef(unfinished);
@@ -103,5 +118,5 @@ export function useShiftDetail({ active, onLoaded, onError }: {
     };
   }, [active]);
 
-  return { shift, detail, lookup, select, show, clear, refresh };
+  return { shift, detail, lookup, select, lookAgain, show, clear, refresh };
 }

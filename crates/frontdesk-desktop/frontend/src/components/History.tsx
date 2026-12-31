@@ -561,6 +561,12 @@ export function History({ active }: { active: boolean }) {
           lookup={selection.lookup}
           headingRef={detailHeadingRef}
           onBack={selection.clear}
+          onLookAgain={() => {
+            // The button goes away while the search runs.
+            detailHeadingRef.current?.focus();
+            selection.lookAgain();
+          }}
+          onFindManually={() => setImportOpen(true)}
         />
       </div>
       {menu && (

@@ -113,6 +113,39 @@
   min-width: 0;
 }
 
+.lookup-result {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-panel);
+  overflow-wrap: anywhere;
+}
+
+.lookup-result.unreadable,
+.lookup-result.failed {
+  border-style: solid;
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.lookup-result.unreadable p,
+.lookup-result.failed p {
+  color: var(--danger);
+}
+
+.lookup-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.lookup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
 .lookup-skeleton {
   display: grid;
   gap: 10px;
