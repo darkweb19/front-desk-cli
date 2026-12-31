@@ -5,7 +5,7 @@ use rusqlite::{Connection, TransactionBehavior, params};
 use crate::local_reports::{ReadReport, read_report};
 use crate::{Shift, ShiftLog};
 
-use super::HistoryError;
+use super::{HistoryError, ReportRecords, records};
 
 pub(crate) const MAX_IMPORTS_PER_SHIFT: usize = 20;
 
@@ -15,6 +15,19 @@ pub struct ImportedReport {
     pub id: i64,
     pub file_name: String,
     pub text: String,
+    /// `None` when the text cannot be shown as activities and notes.
+    pub records: Option<ReportRecords>,
+}
+
+impl ImportedReport {
+    pub(super) fn read_records(file_name: &str, text: &str) -> Option<ReportRecords> {
+        // PDF text follows the page layout: wrapped lines cut header values short
+        // and can leave a time from a sentence alone on a line.
+        let pdf = Path::new(file_name)
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"));
+        if pdf { None } else { records::parse(text) }
+    }
 }
 
 pub struct ReportImport {
@@ -93,10 +106,13 @@ pub(super) fn reports_for_shift(
          WHERE shift_date = ?1 AND shift_code = ?2 ORDER BY id DESC",
     )?;
     let reports = statement.query_map(params![shift.date().to_string(), shift.code()], |row| {
+        let file_name: String = row.get(1)?;
+        let text: String = row.get(2)?;
         Ok(ImportedReport {
             id: row.get(0)?,
-            file_name: row.get(1)?,
-            text: row.get(2)?,
+            records: ImportedReport::read_records(&file_name, &text),
+            file_name,
+            text,
         })
     })?;
     Ok(reports.collect::<Result<_, _>>()?)

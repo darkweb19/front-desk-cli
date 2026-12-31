@@ -406,4 +406,22 @@ mod tests {
         assert!(records.activities[6].message.ends_with("to Guard C."));
         assert_eq!(records.notes, ["Sample note one", "Sample note two"]);
     }
+
+    #[test]
+    fn a_pdf_of_a_report_is_shown_as_text_rather_than_guessed_records() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut log = ShiftLog::open(directory.path().join("frontdesk.sqlite3")).unwrap();
+        let shift = Shift::parse("2026-08-15", 2).unwrap();
+        let at = shift.parse_activity_time("09:00").unwrap();
+        log.record_at(shift, at, "Sample lobby inspection").unwrap();
+        let snapshot =
+            ReportSnapshot::load_with_weather(&mut log, shift, || "Test weather".to_owned())
+                .unwrap();
+        let pdf = snapshot.export_pdf(directory.path()).unwrap();
+        log.import_local_report(&pdf).unwrap();
+
+        let report = &log.history_detail(shift).unwrap().imported_reports[0];
+        assert!(report.text.contains("Sample lobby inspection"));
+        assert_eq!(report.records, None);
+    }
 }
