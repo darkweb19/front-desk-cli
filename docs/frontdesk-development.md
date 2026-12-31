@@ -139,7 +139,11 @@ A published job with a pending archive retries only the archive. An existing des
 
 Open **History** from the Shift Log header. Enter text from an activity or handover note, or narrow results by date range, shift code, and publication status. Date endpoints are inclusive. Select a result to read its chronological activities, handover notes, and publication jobs. History keeps the active shift selected in the main window.
 
-The CLI can search and open the same stored history.
+History opens on the current week, from Monday through Sunday in the America/Toronto calendar, and lists every shift of that week grouped by day, newest day first. The buttons above the list open this week, last week, 2 weeks ago, or 3 weeks ago. The arrows beside them move one week at a time and continue past those four weeks while older shifts exist. **Choose week** opens a calendar that lists the weeks of a month with the number of shifts in each; choose a row to open that week. Opening a week selects its newest shift, so its records or its Word report show without another click. In a narrow window, where one pane shows at a time, the list appears first and no shift is selected. Returning to History reloads the open week. **Search & filters** searches all weeks and shows paged results in place of the week list. **Clear search** returns to the open week.
+
+Shifts dated in a future week can be opened with the later arrow or in the calendar. A future week without shifts cannot be opened.
+
+The CLI can search and open the same stored history. It has no week option; use `--history` with `--from` and `--through` to search a range.
 
 ```sh
 cargo run --locked -p frontdesk-cli -- --history "service entrance" --from 2026-08-01 --through 2026-08-31 --code 2
@@ -153,7 +157,7 @@ cargo run --locked -p frontdesk-cli -- --history-shift 2026-08-15 2
 
 For a shift that History doesn't list, open **History → Find local report** and enter a filename such as `202612093.docx` or `202612093.pdf`. Enter `202612093` to check for both formats. FrontDesk searches subfolders of the operating system’s Desktop, Documents, and Downloads folders. Select **Choose folder** to search another location, such as a local archive.
 
-Choose the correct path when multiple copies match. **Import selected report** reads the chosen file, assigns the text to the date and shift code in its filename, and opens that shift in History. History search includes imported filenames and text. Identical extracted text from the same report filename is imported once. Changed text can appear as a separate imported report. FrontDesk backups include the imported text.
+Choose the correct path when multiple copies match. **Import selected report** reads the chosen file, assigns the text to the date and shift code in its filename, then opens the week of that shift in History and selects the shift. History search includes imported filenames and text. Identical extracted text from the same report filename is imported once. Changed text can appear as a separate imported report. FrontDesk backups include the imported text.
 
 PDFs need an embedded text layer. For scanned files, run OCR in your PDF application before importing. Imports are limited to 16 MiB per file and 20 documents per shift. Use **Reports → Publish → Bulk Word** when you want to publish existing Word files.
 
@@ -181,7 +185,7 @@ mkdir "$WORD_DIR/reports" "$WORD_DIR/archive"
 cp /path/to/sample-report.docx "$WORD_DIR/202608152.docx"
 ```
 
-Open the desktop app with the same `FRONTDESK_DATA_DIR`. In **Reports → Publish**, set the two folders under **Destinations**, then publish the file from **Bulk Word**. Open **History** and select 2026-08-15 / Shift 2. Its activities, notes, and an **Original text of 202608152.docx** section should appear without any dialog. Then check the CLI.
+Open the desktop app with the same `FRONTDESK_DATA_DIR`. In **Reports → Publish**, set the two folders under **Destinations**, then publish the file from **Bulk Word**. Open **History**, choose the week of 2026-08-10 with **Choose week**, and check that 2026-08-15 / Shift 2 is selected. Its activities, notes, and an **Original text of 202608152.docx** section should appear without any dialog. Then check the CLI.
 
 ```sh
 cargo run --locked -p frontdesk-cli -- --history-shift 2026-08-15 2
@@ -192,6 +196,38 @@ The CLI should print the imported activities and notes. Then remove both tempora
 ```sh
 rm -rf "$FRONTDESK_DATA_DIR" "$WORD_DIR"
 unset FRONTDESK_DATA_DIR WORD_DIR
+```
+
+### Check browsing History by week
+
+Use an isolated data folder and create shifts with the CLI. Two shifts fall in the week that crosses the new year, and one shift falls in the following week. Replace `YYYY-MM-DD` with a date in the week after the current one.
+
+```sh
+export FRONTDESK_DATA_DIR="$(mktemp -d)"
+cargo run --locked -p frontdesk-cli -- --shift 2025-12-31 2
+cargo run --locked -p frontdesk-cli -- --add-at 09:00 "Sample round"
+cargo run --locked -p frontdesk-cli -- --shift 2026-01-02 2
+cargo run --locked -p frontdesk-cli -- --add-at 09:00 "Sample round"
+cargo run --locked -p frontdesk-cli -- --shift YYYY-MM-DD 2
+cargo run --locked -p frontdesk-cli -- --add-at 09:00 "Sample round"
+```
+
+Open the desktop app with the same `FRONTDESK_DATA_DIR`. Open **History** and check that it opens on the current week. Then check these cases:
+
+1. Choose the week of 2025-12-29 with **Choose week**. Its two shifts should appear under 2026-01-02 first and 2025-12-31 second. The 2026-01-02 shift should be selected.
+2. Choose the week of 2025-12-22, which has no shifts. It should open with an empty list and no selected shift.
+3. Open the week in which the third shift falls with the later arrow or **Choose week**. It should show that shift and select it. Then check that the week after it, which has no shifts, cannot be opened.
+4. Open the calendar for the month of the 2025-12-31 shift. Its row for the week of 2025-12-29 should show two shifts.
+5. Select **Search & filters**, search for "Sample round", and check that results from more than one week appear. Select **Clear search** and check that the open week returns.
+6. Open another section of the desktop app and return to History. The open week should reload.
+7. Narrow the window to a narrow width. The list should show first, and no shift should be selected.
+8. Open a week with the keyboard and check that focus stays on the control you used.
+
+Then remove the temporary folder and unset the variable.
+
+```sh
+rm -rf "$FRONTDESK_DATA_DIR"
+unset FRONTDESK_DATA_DIR
 ```
 
 ## Build the legacy Go CLI
