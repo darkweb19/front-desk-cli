@@ -175,9 +175,12 @@ export function ShiftDetail({ shift, detail, lookup, headingRef, onBack, onLookA
       <div className="section-heading">
         <div>
           <h2 ref={headingRef} tabIndex={-1}>{shift ? shiftName(shift) : "Shift details"}</h2>
-          <p>
-            {records ? sourceLine(records) : shift ? "Loading shift…" : "Select a shift from the results."}
-          </p>
+          {/* Nothing is known about the source until the search ends. */}
+          {lookup.kind !== "loading" && (
+            <p>
+              {records ? sourceLine(records) : shift ? "Loading shift…" : "Select a shift from the results."}
+            </p>
+          )}
         </div>
       </div>
       {detail && records && <DetailBody key={key} detail={detail} records={records} lookup={lookup}
