@@ -123,6 +123,7 @@ pub(crate) struct WeekSpanView {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HistoryWeekView {
+    pub(crate) today: String,
     pub(crate) week: WeekSpanView,
     pub(crate) recent: Vec<WeekSpanView>,
     pub(crate) earlier: Option<String>,

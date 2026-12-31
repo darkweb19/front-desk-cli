@@ -298,6 +298,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(week).unwrap(),
             serde_json::json!({
+                "today": "2026-12-31",
                 "week": span("2026-12-28", "2027-01-03", 0),
                 "recent": [
                     span("2026-12-07", "2026-12-13", 3),

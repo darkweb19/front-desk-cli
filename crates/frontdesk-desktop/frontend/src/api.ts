@@ -114,6 +114,8 @@ export interface WeekSpan {
   weeksAgo: number;
 }
 export interface HistoryWeek {
+  /** The Toronto date the weeks are counted from. */
+  today: string;
   week: WeekSpan;
   /** Three weeks ago through this week, oldest first. */
   recent: WeekSpan[];

@@ -30,6 +30,8 @@ pub struct WeekSpan {
 /// Every shift of one week, with the weeks that can be reached from it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HistoryWeek {
+    /// The Toronto date the weeks are counted from.
+    pub today: NaiveDate,
     pub week: WeekSpan,
     /// The last four weeks, oldest first and ending with this week.
     pub recent: Vec<WeekSpan>,
@@ -163,6 +165,7 @@ impl ShiftLog {
         transaction.commit()?;
 
         Ok(HistoryWeek {
+            today,
             week,
             recent: recent_weeks(this_monday),
             earlier: earlier_week(week, earliest),

@@ -61,7 +61,7 @@ export function WeekShiftList({ week, loading, concealed, sectionRef, actions, o
             )}
             {groupByDay(week.rows).map((day) => (
               <div className="week-day" key={day.date}>
-                <h3 id={`history-day-${day.date}`}>{dayName(day.date)}</h3>
+                <h3 id={`history-day-${day.date}`}>{dayName(day.date)}{day.date === week.today && " · Today"}</h3>
                 <ul aria-labelledby={`history-day-${day.date}`}>
                   {day.rows.map((row) => (
                     <ShiftRow key={shiftKey(row.shift)} row={row} name={`Shift ${row.shift.code}`}

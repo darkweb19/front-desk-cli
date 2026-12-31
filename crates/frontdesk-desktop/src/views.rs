@@ -98,6 +98,7 @@ impl From<WeekSpan> for WeekSpanView {
 
 pub(crate) fn history_week_view(week: HistoryWeek) -> HistoryWeekView {
     HistoryWeekView {
+        today: week.today.to_string(),
         week: week.week.into(),
         recent: week.recent.into_iter().map(WeekSpanView::from).collect(),
         earlier: week.earlier.map(|date| date.to_string()),
