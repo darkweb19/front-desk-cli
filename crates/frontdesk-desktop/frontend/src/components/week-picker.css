@@ -1,0 +1,163 @@
+/* The month calendar for choosing a week. */
+.week-picker {
+  --week-row-height: 36px;
+  position: fixed;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  width: 356px;
+  overflow: auto;
+  padding: 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 14px 34px rgb(10 28 24 / 18%);
+}
+
+.week-picker:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: -3px;
+}
+
+.week-picker > * {
+  flex: none;
+}
+
+.week-picker-month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+
+.week-picker-month .icon-button {
+  width: 32px;
+  height: 32px;
+  color: var(--ink);
+}
+
+.week-picker-month .icon-button[aria-disabled] {
+  background: transparent;
+  cursor: default;
+  opacity: 0.4;
+}
+
+.week-picker-columns,
+.week-row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 34px)) minmax(34px, 1fr);
+  align-items: center;
+  padding: 0 6px;
+  text-align: center;
+}
+
+.week-picker-columns {
+  padding-bottom: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.week-picker-columns span:last-child,
+.week-count {
+  text-align: right;
+}
+
+/* Room for five weeks, so loading and errors do not resize the calendar. */
+.week-picker-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: calc(var(--week-row-height) * 5 + 8px);
+}
+
+.week-row {
+  height: var(--week-row-height);
+  flex: none;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.week-row:hover:not(:disabled) {
+  background: var(--surface-soft);
+}
+
+.week-row[aria-pressed="true"] {
+  background: var(--mint-soft);
+  box-shadow: inset 3px 0 0 var(--mint-dark);
+}
+
+.week-row:focus-visible {
+  outline-offset: -3px;
+}
+
+.week-row:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.week-row .outside,
+.week-count {
+  color: var(--muted);
+}
+
+.week-count {
+  font-size: 12px;
+}
+
+.week-row[aria-pressed="true"] span {
+  color: var(--ink);
+}
+
+.week-row[aria-pressed="true"] .outside {
+  opacity: 0.8;
+}
+
+.week-picker-message {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.week-picker-message[role="alert"] {
+  color: var(--danger);
+}
+
+.week-picker-hint {
+  margin: 10px 6px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@media (max-height: 500px) {
+  .week-picker {
+    --week-row-height: 26px;
+    padding: 8px;
+  }
+
+  .week-picker-month {
+    margin-bottom: 2px;
+  }
+
+  .week-picker-columns {
+    padding-bottom: 2px;
+  }
+
+  .week-picker-hint {
+    display: none;
+  }
+}

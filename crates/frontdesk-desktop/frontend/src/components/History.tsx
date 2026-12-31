@@ -561,7 +561,7 @@ export function History({ active }: { active: boolean }) {
         </div>
       )}
       {!results && weeks.week && (
-        <WeekBar week={weeks.week} recordOpen={Boolean(selection.shift)} onOpen={chooseWeek} />
+        <WeekBar week={weeks.week} active={active} recordOpen={Boolean(selection.shift)} onOpen={chooseWeek} />
       )}
       <div className={`history-layout ${results ? "" : "week-view"} ${selection.shift ? "has-detail" : ""}`}>
         {results ? (
