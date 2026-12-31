@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  dayName, groupByDay, monthName, newestShift, shiftsLabel, weekDays, weekName, weekRange, weekTitle,
+} from "../src/history/weeks.ts";
+
+const row = (date, code) => ({ shift: { date, code } });
+
+test("dates are read by their parts, whatever the computer's time zone", () => {
+  const before = process.env.TZ;
+  try {
+    for (const zone of ["Pacific/Kiritimati", "Pacific/Pago_Pago", "America/Toronto"]) {
+      process.env.TZ = zone;
+      assert.equal(dayName("2026-12-31"), "Thu, Dec 31");
+      assert.equal(dayName("2027-01-01"), "Fri, Jan 1");
+      assert.equal(weekRange("2026-03-02", "2026-03-08"), "Mar 2–8");
+    }
+  } finally {
+    if (before === undefined) delete process.env.TZ;
+    else process.env.TZ = before;
+  }
+});
+
+test("a range names the second month only when the week crosses into it", () => {
+  assert.equal(weekRange("2026-12-07", "2026-12-13"), "Dec 7–13");
+  assert.equal(weekRange("2026-12-28", "2027-01-03"), "Dec 28–Jan 3");
+  assert.equal(weekTitle({ start: "2026-11-02", end: "2026-11-08", weeksAgo: 8 }), "Nov 2 – 8");
+  assert.equal(weekTitle({ start: "2025-11-03", end: "2025-11-09", weeksAgo: 60 }), "Nov 3 – 9, 2025");
+});
+
+test("weeks are named by how far they are from this one", () => {
+  assert.deepEqual([0, 1, 2, 3, 8, -1, -3].map(weekName), [
+    "This week", "Last week", "2 weeks ago", "3 weeks ago", "8 weeks ago", "Next week", "In 3 weeks",
+  ]);
+  assert.equal(shiftsLabel(1), "1 shift");
+  assert.equal(shiftsLabel(0), "0 shifts");
+});
+
+test("a month row lists seven days and marks the other month's", () => {
+  assert.equal(monthName("2026-11"), "November 2026");
+  const days = weekDays("2026-12-28", "2026-12");
+  assert.deepEqual(days.map((day) => day.day), [28, 29, 30, 31, 1, 2, 3]);
+  assert.deepEqual(days.map((day) => day.inMonth), [true, true, true, true, false, false, false]);
+});
+
+test("rows are grouped by day in the order given", () => {
+  const rows = [row("2027-01-01", 1), row("2027-01-01", 2), row("2026-12-31", 2)];
+  assert.deepEqual(groupByDay(rows).map((day) => [day.date, day.rows.length]), [["2027-01-01", 2], ["2026-12-31", 1]]);
+  assert.deepEqual(groupByDay([]), []);
+});
+
+test("the newest shift is the highest code of the newest day", () => {
+  const rows = [row("2027-01-01", 1), row("2027-01-01", 3), row("2026-12-31", 9)];
+  assert.deepEqual(newestShift(rows), { date: "2027-01-01", code: 3 });
+  assert.equal(newestShift([]), null);
+});
