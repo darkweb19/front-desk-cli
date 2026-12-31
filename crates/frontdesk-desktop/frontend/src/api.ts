@@ -107,6 +107,32 @@ export interface HistoryRow {
   reportActivityCount: number;
   reportNoteCount: number;
 }
+export interface WeekSpan {
+  start: string;
+  end: string;
+  /** 0 is this week; negative is a future week. */
+  weeksAgo: number;
+}
+export interface HistoryWeek {
+  week: WeekSpan;
+  /** Three weeks ago through this week, oldest first. */
+  recent: WeekSpan[];
+  earlier: string | null;
+  later: string | null;
+  /** Newest day first, then ascending shift code. */
+  rows: HistoryRow[];
+}
+export interface MonthWeek extends WeekSpan {
+  shiftCount: number;
+  /** False only for a future week with no shifts. */
+  available: boolean;
+}
+export interface HistoryMonth {
+  month: string;
+  previous: string | null;
+  next: string | null;
+  weeks: MonthWeek[];
+}
 export interface HistoryPage {
   rows: HistoryRow[];
   hasMore: boolean;
@@ -269,6 +295,8 @@ export const api = {
     invoke<string>("retry_publication_job", { shift, id }),
   searchHistory: (filters: HistoryFilters, offset: number) =>
     invoke<HistoryPage>("search_history", { ...filters, offset }),
+  historyWeek: (date: string | null) => invoke<HistoryWeek>("load_history_week", { date }),
+  historyWeeks: (month: string | null) => invoke<HistoryMonth>("list_history_weeks", { month }),
   findLocalReports: (name: string, folder: string | null) =>
     invoke<{ paths: string[]; incomplete: boolean }>("find_local_reports", { name, folder }),
   importLocalReport: (path: string) =>

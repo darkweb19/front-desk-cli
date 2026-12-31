@@ -100,6 +100,21 @@ export function useShiftDetail({ active, onLoaded, onError }: {
     if (needsLookup(next)) await lookUp(target, token);
   }
 
+  /** Read the open shift's records again without changing what the pane is doing. */
+  async function reload() {
+    // A shift that is still loading or being looked up will show fresh records.
+    if (!shift || !detail || lookup.kind === "loading") return;
+    const token = request.current;
+    try {
+      const next = await api.historyDetail(shift);
+      if (token !== request.current) return;
+      setDetail(next);
+      if (!needsLookup(next)) setLookup(idle);
+    } catch (err) {
+      if (token === request.current) onError(errorText(err));
+    }
+  }
+
   function lookAgain() {
     if (!shift) return;
     missing.current.delete(shiftKey(shift));
@@ -118,5 +133,5 @@ export function useShiftDetail({ active, onLoaded, onError }: {
     };
   }, [active]);
 
-  return { shift, detail, lookup, select, lookAgain, show, clear, refresh };
+  return { shift, detail, lookup, select, reload, lookAgain, show, clear, refresh };
 }
