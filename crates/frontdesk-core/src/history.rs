@@ -1,8 +1,10 @@
 //! Shift history from saved log records, publication jobs, and imported reports.
 
 mod imported;
+pub mod records;
 pub(crate) use imported::MAX_IMPORTS_PER_SHIFT;
 pub use imported::{ImportedReport, ReportImport};
+pub use records::{ReportActivity, ReportRecords};
 
 use std::collections::BTreeMap;
 use std::path::Path;
