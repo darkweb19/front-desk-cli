@@ -608,7 +608,8 @@ mod tests {
                 .unwrap();
             log.connection
                 .execute_batch(
-                    "ALTER TABLE guard_preset DROP COLUMN start_time;
+                    "DROP TABLE shift_weather;
+                     ALTER TABLE guard_preset DROP COLUMN start_time;
                      ALTER TABLE guard_preset DROP COLUMN end_time;
                      ALTER TABLE shift_guards DROP COLUMN start_time;
                      ALTER TABLE shift_guards DROP COLUMN end_time;
@@ -737,7 +738,8 @@ mod tests {
                 .unwrap();
             log.connection
                 .execute_batch(
-                    "DROP INDEX guard_preset_profile;
+                    "DROP TABLE shift_weather;
+                     DROP INDEX guard_preset_profile;
                      UPDATE guard_preset SET profile_id = NULL;
                      ALTER TABLE guard_preset DROP COLUMN profile_id;
                      ALTER TABLE guard_preset DROP COLUMN name;
@@ -784,7 +786,8 @@ mod tests {
             log.record(shift, "Sample activity").unwrap();
             log.connection
                 .execute_batch(
-                    "DROP TABLE imported_report; DROP TABLE shift_guards; DROP TABLE guard_preset;
+                    "DROP TABLE shift_weather;
+                     DROP TABLE imported_report; DROP TABLE shift_guards; DROP TABLE guard_preset;
                      DROP TABLE guard_profile; PRAGMA user_version = 5;",
                 )
                 .unwrap();

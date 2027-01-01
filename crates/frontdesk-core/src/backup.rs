@@ -18,7 +18,7 @@ use crate::{Shift, ShiftLog, schema, store};
 const FORMAT: i64 = 1;
 const APPLICATION_ID: i64 = 0x4652_4442; // FRDB
 const BACKUP: &str = "backup";
-const TABLES: [&str; 12] = [
+const TABLES: [&str; 13] = [
     "activity",
     "handover_note",
     "activity_template",
@@ -31,6 +31,7 @@ const TABLES: [&str; 12] = [
     "guard_preset",
     "shift_guards",
     "imported_report",
+    "shift_weather",
 ];
 
 #[derive(Debug, Error)]
@@ -172,7 +173,9 @@ pub fn restore(database: &Path, source: &Path) -> Result<(), BackupError> {
     if !jobs.is_empty() && family != std::env::consts::FAMILY {
         return Err(BackupError::IncompatibleJobs);
     }
-    tx.execute("DELETE FROM main.selected_shift", [])?;
+    // Opening a report saves the weather even when nothing is logged, so weather
+    // alone says nothing about a shift and must not stop a restore.
+    tx.execute_batch("DELETE FROM main.selected_shift; DELETE FROM main.shift_weather;")?;
     copy_records(&tx, "backup", "main")?;
 
     let spool = database.with_file_name("publication");
@@ -293,7 +296,8 @@ fn validate_backup(connection: &Connection) -> Result<String, BackupError> {
         "SELECT shift_date, shift_code, occurred_ms, submillis_ns FROM backup.activity
          UNION ALL SELECT shift_date, shift_code, occurred_ms, submillis_ns FROM backup.handover_note
          UNION ALL SELECT shift_date, shift_code, 0, 0 FROM backup.selected_shift
-         UNION ALL SELECT shift_date, shift_code, 0, 0 FROM backup.shift_guards",
+         UNION ALL SELECT shift_date, shift_code, 0, 0 FROM backup.shift_guards
+         UNION ALL SELECT shift_date, shift_code, 0, 0 FROM backup.shift_weather",
     )?;
     let mut records = records.query([])?;
     while let Some(row) = records.next()? {
@@ -303,6 +307,18 @@ fn validate_backup(connection: &Connection) -> Result<String, BackupError> {
         )
         .map_err(|_| BackupError::Invalid)?;
         store::decode_timestamp(row.get(2)?, row.get(3)?).map_err(|_| BackupError::Invalid)?;
+    }
+    let mut weather = connection.prepare("SELECT weather FROM backup.shift_weather")?;
+    let mut weather = weather.query([])?;
+    while let Some(row) = weather.next()? {
+        let observation: String = row.get(0)?;
+        if observation.trim().is_empty()
+            || observation
+                .chars()
+                .any(crate::guards::invalid_field_character)
+        {
+            return Err(BackupError::Invalid);
+        }
     }
     let mut drafts =
         connection.prepare("SELECT shift_date, shift_code, content FROM backup.shift_draft")?;
@@ -611,7 +627,8 @@ mod tests {
         let connection = Connection::open(&backup).unwrap();
         connection
             .execute_batch(
-                "DROP TABLE imported_report; DROP TABLE shift_guards; DROP TABLE guard_preset;
+                "DROP TABLE shift_weather;
+                 DROP TABLE imported_report; DROP TABLE shift_guards; DROP TABLE guard_preset;
                  DROP TABLE guard_profile;
                  DROP TABLE shift_draft; PRAGMA user_version = 4;",
             )
@@ -675,7 +692,8 @@ mod tests {
         Connection::open(&backup)
             .unwrap()
             .execute_batch(
-                "DROP INDEX guard_preset_profile;
+                "DROP TABLE shift_weather;
+                 DROP INDEX guard_preset_profile;
                  UPDATE guard_preset SET profile_id = NULL;
                  ALTER TABLE guard_preset DROP COLUMN profile_id;
                  ALTER TABLE guard_preset DROP COLUMN name;
@@ -707,6 +725,106 @@ mod tests {
         assert_eq!(profiles.len(), 1);
         assert_eq!(profiles[0].id, restored_preset.profile_id);
         assert_eq!(profiles[0].name, "Casey Example");
+    }
+
+    #[test]
+    fn upgrades_and_restores_version_nine_records() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("source.sqlite3");
+        let backup = directory.path().join("saved.frontdesk-backup");
+        let target = directory.path().join("target.sqlite3");
+        let shift = Shift::parse("2026-08-15", 2).unwrap();
+        let details = crate::GuardDetails {
+            on_duty: "Casey Example".into(),
+            relieved: "Jordan Example".into(),
+            relieving: "Taylor Example".into(),
+            start_time: "07:00".into(),
+            end_time: "15:00".into(),
+        };
+        let mut log = ShiftLog::open(&source).unwrap();
+        let activity = log.record(shift, "Sample activity").unwrap();
+        let note = log.add_note(shift, "Sample note").unwrap();
+        let guards = log.save_shift_guards(shift, &details, None).unwrap();
+        log.connection
+            .execute(
+                "INSERT INTO imported_report (shift_date, shift_code, file_name, text)
+                 VALUES ('2026-08-15', 2, '202608152.docx', 'Sample imported text')",
+                [],
+            )
+            .unwrap();
+        let word = directory.path().join("202608152.docx");
+        fs::write(&word, b"Sample report").unwrap();
+        let job = PublicationQueue::new(&log, source.with_file_name("publication"))
+            .enqueue_word(&word, directory.path(), directory.path())
+            .unwrap();
+        drop(log);
+        export(&source, &backup).unwrap();
+        for database in [&source, &backup] {
+            Connection::open(database)
+                .unwrap()
+                .execute_batch("DROP TABLE shift_weather; PRAGMA user_version = 9;")
+                .unwrap();
+        }
+
+        restore(&target, &backup).unwrap();
+        for database in [&source, &target] {
+            let log = ShiftLog::open(database).unwrap();
+            assert_eq!(
+                log.activities(shift).unwrap(),
+                std::slice::from_ref(&activity)
+            );
+            assert_eq!(log.notes(shift).unwrap(), std::slice::from_ref(&note));
+            assert_eq!(log.shift_guards(shift).unwrap(), guards);
+            let detail = log.history_detail(shift).unwrap();
+            assert_eq!(detail.imported_reports[0].text, "Sample imported text");
+            assert_eq!(detail.publications[0].id, job);
+            let observations: i64 = log
+                .connection
+                .query_row("SELECT count(*) FROM shift_weather", [], |row| row.get(0))
+                .unwrap();
+            assert_eq!(observations, 0);
+        }
+    }
+
+    #[test]
+    fn weather_without_records_does_not_stop_a_restore() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("source.sqlite3");
+        let backup = directory.path().join("saved.frontdesk-backup");
+        let target = directory.path().join("target.sqlite3");
+        let shift = Shift::parse("2026-08-15", 2).unwrap();
+        let save = |database: &Path, values: &str| {
+            let log = ShiftLog::open(database).unwrap();
+            log.connection
+                .execute_batch(&format!("INSERT INTO shift_weather VALUES {values}"))
+                .unwrap();
+            log
+        };
+        let log = save(&source, "('2026-08-15', 2, 'Clear / 20 °C')");
+        log.add_note(shift, "Sample note").unwrap();
+        drop(log);
+        export(&source, &backup).unwrap();
+
+        // A report was opened in the new installation before the restore.
+        drop(save(
+            &target,
+            "('2026-08-15', 2, 'Rain / 5 °C'), ('2026-08-16', 2, 'Snow / -2 °C')",
+        ));
+        restore(&target, &backup).unwrap();
+        let weather: String = ShiftLog::open(&target)
+            .unwrap()
+            .connection
+            .query_row(
+                "SELECT group_concat(shift_date || ' ' || weather) FROM shift_weather",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(weather, "2026-08-15 Clear / 20 °C");
+        assert!(matches!(
+            restore(&target, &backup),
+            Err(BackupError::NotEmpty)
+        ));
     }
 
     #[test]

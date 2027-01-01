@@ -200,7 +200,8 @@ mod tests {
             log.record(shift, "existing").unwrap();
             log.connection
                 .execute_batch(
-                    "DROP TABLE imported_report; DROP TABLE shift_guards; DROP TABLE guard_preset;
+                    "DROP TABLE shift_weather;
+                     DROP TABLE imported_report; DROP TABLE shift_guards; DROP TABLE guard_preset;
                      DROP TABLE guard_profile;
                      DROP TABLE shift_draft; PRAGMA user_version = 4;",
                 )

@@ -4,7 +4,7 @@ use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 
 use crate::Error;
 
-pub(crate) const CURRENT_VERSION: i64 = 9;
+pub(crate) const CURRENT_VERSION: i64 = 10;
 
 pub(super) fn migrate(connection: &mut Connection) -> Result<(), Error> {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -41,7 +41,7 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<(), Error> {
         4 => {
             transaction.execute_batch(DRAFT_SCHEMA)?;
         }
-        5 | 6 | 7 | 8 | CURRENT_VERSION => {}
+        5 | 6 | 7 | 8 | 9 | CURRENT_VERSION => {}
         _ => return Err(Error::SchemaVersion(version)),
     }
     if version < 6 {
@@ -55,6 +55,9 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<(), Error> {
     }
     if version < 9 {
         transaction.execute_batch(SHIFT_TIMES_SCHEMA)?;
+    }
+    if version < 10 {
+        transaction.execute_batch(SHIFT_WEATHER_SCHEMA)?;
     }
     if version < CURRENT_VERSION {
         transaction.pragma_update(None, "user_version", CURRENT_VERSION)?;
@@ -172,6 +175,15 @@ ALTER TABLE shift_guards ADD COLUMN start_time TEXT NOT NULL DEFAULT '07:00'
     CHECK (start_time GLOB '[0-2][0-9]:[0-5][0-9]');
 ALTER TABLE shift_guards ADD COLUMN end_time TEXT NOT NULL DEFAULT '15:00'
     CHECK (end_time GLOB '[0-2][0-9]:[0-5][0-9]');
+";
+
+const SHIFT_WEATHER_SCHEMA: &str = "
+CREATE TABLE shift_weather (
+    shift_date TEXT NOT NULL,
+    shift_code INTEGER NOT NULL CHECK (shift_code BETWEEN 0 AND 9),
+    weather TEXT NOT NULL CHECK (length(weather) BETWEEN 1 AND 200),
+    PRIMARY KEY (shift_date, shift_code)
+) STRICT;
 ";
 
 fn migrate_guard_profiles(transaction: &Transaction<'_>) -> Result<(), Error> {
