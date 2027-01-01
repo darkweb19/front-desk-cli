@@ -67,8 +67,8 @@ test("the newest report with records supplies them", () => {
   assert.equal(shown.fileName, "newer.docx");
   assert.equal(shown.unsplit, false);
   assert.deepEqual(shown.facts, [
-    { label: "Guard", value: "Guard A" },
-    { label: "Shift time", value: "07:00–15:00" },
+    { label: "Guard", value: "Guard A", missing: false },
+    { label: "Shift time", value: "07:00–15:00", missing: false },
   ]);
   assert.equal(shown.activities[0].message, "Sample lobby inspection\nSecond line");
 });
@@ -103,4 +103,71 @@ test("a loaded shift brings its row up to date", () => {
   assert.equal(next.importedCount, 1);
   assert.equal(next.reportNoteCount, 1);
   assert.equal(next.publishedCount, 1);
+});
+
+function ownDetails(extra = {}) {
+  return {
+    guard: null, relieved: null, relievedBy: null, startTime: null, endTime: null,
+    address: null, weather: null, ...extra,
+  };
+}
+
+const saved = { activities: [{ id: 1, time: "08:00", message: "Sample round" }] };
+
+test("a saved shift with all its details shows them in order, with the address", () => {
+  const shown = shiftRecords(detail({
+    ...saved,
+    details: ownDetails({
+      guard: "Guard A", relieved: "Guard B", relievedBy: "Guard C",
+      startTime: "07:00", endTime: "15:00", address: "1 Sample Street", weather: "Sample weather",
+    }),
+  }));
+  assert.equal(shown.source, "saved");
+  assert.deepEqual(shown.facts, [
+    { label: "Guard", value: "Guard A", missing: false },
+    { label: "Relieved", value: "Guard B", missing: false },
+    { label: "Relieved by", value: "Guard C", missing: false },
+    { label: "Shift time", value: "07:00–15:00", missing: false },
+    { label: "Weather", value: "Sample weather", missing: false },
+    { label: "Address", value: "1 Sample Street", missing: false },
+  ]);
+});
+
+test("a saved shift with nothing set shows placeholders and leaves out a missing address", () => {
+  const shown = shiftRecords(detail({ ...saved, details: ownDetails() }));
+  assert.deepEqual(shown.facts, [
+    { label: "Guard", value: "Not set", missing: true },
+    { label: "Relieved", value: "Not set", missing: true },
+    { label: "Relieved by", value: "Not set", missing: true },
+    { label: "Shift time", value: "Not set", missing: true },
+    { label: "Weather", value: "Not recorded", missing: true },
+  ]);
+});
+
+test("a saved shift with only one of its two times shows the shift time as not set", () => {
+  const onlyStart = shiftRecords(detail({ ...saved, details: ownDetails({ startTime: "07:00" }) }));
+  assert.deepEqual(onlyStart.facts.find((fact) => fact.label === "Shift time"), {
+    label: "Shift time", value: "Not set", missing: true,
+  });
+  const onlyEnd = shiftRecords(detail({ ...saved, details: ownDetails({ endTime: "15:00" }) }));
+  assert.equal(onlyEnd.facts.find((fact) => fact.label === "Shift time").value, "Not set");
+});
+
+test("a saved shift without details has no facts", () => {
+  assert.deepEqual(shiftRecords(detail({ ...saved, details: null })).facts, []);
+  assert.deepEqual(shiftRecords(detail({ ...saved })).facts, []);
+});
+
+test("an imported report shows its address, and leaves out what it does not state", () => {
+  const withAddress = shiftRecords(detail({
+    importedReports: [report(1, "a.docx", records({ guard: "Guard A", address: "1 Sample Street" }))],
+  }));
+  assert.deepEqual(withAddress.facts, [
+    { label: "Guard", value: "Guard A", missing: false },
+    { label: "Address", value: "1 Sample Street", missing: false },
+  ]);
+  const withoutAddress = shiftRecords(detail({
+    importedReports: [report(1, "a.docx", records({ guard: "Guard A", weather: null }))],
+  }));
+  assert.deepEqual(withoutAddress.facts, [{ label: "Guard", value: "Guard A", missing: false }]);
 });

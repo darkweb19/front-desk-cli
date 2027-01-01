@@ -1,4 +1,4 @@
-import type { HistoryDetail, HistoryRow, ImportedReport, Shift, ShiftReportResult } from "../api";
+import type { HistoryDetail, HistoryRow, ReportRecords, Shift, ShiftDetails, ShiftReportResult } from "../api";
 
 export type Lookup =
   | { kind: "idle" }
@@ -29,28 +29,58 @@ export function lookupState(result: ShiftReportResult): Lookup | null {
   return null;
 }
 
+export interface ShiftFact {
+  label: string;
+  value: string;
+  /** True when the value is a placeholder for something the shift does not have. */
+  missing: boolean;
+}
+
 export interface ShiftRecords {
   source: "saved" | "report" | "none";
   /** The file the pane's records come from, when they come from a report. */
   fileName: string | null;
   /** True when the only thing to show is report text that has no records. */
   unsplit: boolean;
-  facts: { label: string; value: string }[];
+  facts: ShiftFact[];
   activities: { key: string; time: string; message: string }[];
   notes: { key: string; message: string }[];
 }
 
-function facts(report: ImportedReport | undefined) {
-  const records = report?.records;
-  if (!records) return [];
-  const times = [records.startTime, records.endTime].filter(Boolean).join("–");
-  return [
-    ["Guard", records.guard],
-    ["Relieved", records.relieved],
-    ["Relieved by", records.relievedBy],
-    ["Shift time", times],
-    ["Weather", records.weather],
-  ].flatMap(([label, value]) => (label && value ? [{ label, value }] : []));
+type FactFields = Pick<ShiftDetails, "guard" | "relieved" | "relievedBy" | "startTime" | "endTime" | "weather" | "address">;
+
+/**
+ * The details card for a shift, in one order for both kinds of shift. A shift's
+ * own details show "Not set" or "Not recorded" for what is missing. An imported
+ * report leaves out what it does not state.
+ */
+function factsFor(fields: FactFields | null | undefined, ownDetails: boolean): ShiftFact[] {
+  if (!fields) return [];
+  const { guard, relieved, relievedBy, startTime, endTime, weather, address } = fields;
+  const times = ownDetails
+    ? startTime && endTime ? `${startTime}–${endTime}` : null
+    : [startTime, endTime].filter(Boolean).join("–") || null;
+  const rows: [string, string | null, string | null][] = [
+    ["Guard", guard, "Not set"],
+    ["Relieved", relieved, "Not set"],
+    ["Relieved by", relievedBy, "Not set"],
+    ["Shift time", times, "Not set"],
+    ["Weather", weather, "Not recorded"],
+    ["Address", address, null],
+  ];
+  return rows.flatMap(([label, value, placeholder]): ShiftFact[] => {
+    if (value) return [{ label, value, missing: false }];
+    if (!ownDetails || placeholder === null) return [];
+    return [{ label, value: placeholder, missing: true }];
+  });
+}
+
+function reportFacts(records: ReportRecords | null | undefined): ShiftFact[] {
+  return factsFor(records, false);
+}
+
+function savedFacts(details: ShiftDetails | null): ShiftFact[] {
+  return factsFor(details, true);
 }
 
 /**
@@ -64,7 +94,7 @@ export function shiftRecords(detail: HistoryDetail): ShiftRecords {
       source: "saved",
       fileName: null,
       unsplit: false,
-      facts: [],
+      facts: savedFacts(detail.details),
       activities: detail.activities.map(({ id, time, message }) => ({ key: `saved-${id}`, time, message })),
       notes: detail.notes.map(({ id, message }) => ({ key: `saved-${id}`, message })),
     };
@@ -75,7 +105,7 @@ export function shiftRecords(detail: HistoryDetail): ShiftRecords {
     source: shown ? "report" : "none",
     fileName: shown?.fileName ?? null,
     unsplit: Boolean(shown) && !report,
-    facts: facts(report),
+    facts: reportFacts(report?.records),
     activities: report?.records?.activities.map((activity, index) => ({ key: `report-${index}`, ...activity })) ?? [],
     notes: report?.records?.notes.map((message, index) => ({ key: `report-${index}`, message })) ?? [],
   };

@@ -63,6 +63,14 @@
   user-select: text;
 }
 
+.detail-facts > div {
+  min-width: 0;
+}
+
+.detail-facts > div.wide {
+  grid-column: 1 / -1;
+}
+
 .detail-facts dt {
   color: var(--muted);
   font-size: 11px;
@@ -72,6 +80,12 @@
   margin: 2px 0 0;
   font-size: 13px;
   font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.detail-facts dd.missing {
+  color: var(--muted);
+  font-weight: 400;
 }
 
 .record-list {

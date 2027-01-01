@@ -103,10 +103,10 @@ function DetailBody({ detail, records, lookup, onLookAgain, onFindManually }: {
     <>
       {records.facts.length > 0 && (
         <dl className="detail-facts">
-          {records.facts.map(({ label, value }) => (
-            <div key={label}>
+          {records.facts.map(({ label, value, missing }) => (
+            <div key={label} className={label === "Address" ? "wide" : undefined}>
               <dt>{label}</dt>
-              <dd>{value}</dd>
+              <dd className={missing ? "missing" : undefined}>{value}</dd>
             </div>
           ))}
         </dl>
