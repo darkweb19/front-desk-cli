@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { countsLabel, lookupState, needsLookup, publicationBadge, rowFromDetail, shiftRecords } from "../src/history/shiftRecords.ts";
+import {
+  countsLabel, isEmptyRow, lookupState, needsLookup, publicationBadge, rowFromDetail, shiftRecords,
+} from "../src/history/shiftRecords.ts";
 
 const shift = { date: "2026-01-05", code: 3 };
 
@@ -86,6 +88,13 @@ test("row counts say where the records come from", () => {
   assert.equal(countsLabel(row({ importedCount: 1, reportActivityCount: 1 }), false), "1 activity · 0 notes");
   assert.equal(countsLabel(row({ publicationCount: 1 })), "Report file");
   assert.equal(countsLabel(row({ importedCount: 1 })), "Report file");
+});
+
+test("a row is empty only when nothing was recorded, imported, or published", () => {
+  assert.equal(isEmptyRow(row()), true);
+  for (const count of ["activityCount", "noteCount", "publicationCount", "importedCount"]) {
+    assert.equal(isEmptyRow(row({ [count]: 1 })), false, count);
+  }
 });
 
 test("the publication badge gives counts only for several jobs", () => {

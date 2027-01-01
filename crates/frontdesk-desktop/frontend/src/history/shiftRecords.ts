@@ -134,6 +134,11 @@ export function rowFromDetail(row: HistoryRow, detail: HistoryDetail): HistoryRo
   };
 }
 
+/** A listed shift with nothing recorded, imported, or published. */
+export function isEmptyRow(row: HistoryRow): boolean {
+  return !row.activityCount && !row.noteCount && !row.publicationCount && !row.importedCount;
+}
+
 function counted(activities: number, notes: number) {
   return `${activities} ${activities === 1 ? "activity" : "activities"} · ${notes} ${notes === 1 ? "note" : "notes"}`;
 }

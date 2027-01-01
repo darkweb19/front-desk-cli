@@ -49,8 +49,24 @@ test("rows are grouped by day in the order given", () => {
   assert.deepEqual(groupByDay([]), []);
 });
 
+const recorded = (date, code, counts = { activityCount: 1 }) => ({ ...row(date, code), ...counts });
+
 test("the newest shift is the highest code of the newest day", () => {
-  const rows = [row("2027-01-01", 1), row("2027-01-01", 3), row("2026-12-31", 9)];
+  const rows = [recorded("2027-01-01", 1), recorded("2027-01-01", 3), recorded("2026-12-31", 9)];
   assert.deepEqual(newestShift(rows), { date: "2027-01-01", code: 3 });
   assert.equal(newestShift([]), null);
+});
+
+test("a shift without records is never the newest one", () => {
+  const empty = { activityCount: 0, noteCount: 0, publicationCount: 0, importedCount: 0 };
+  const rows = [
+    { ...row("2027-01-01", 1), ...empty },
+    recorded("2026-12-31", 1, { ...empty, noteCount: 1 }),
+    { ...row("2026-12-31", 3), ...empty },
+  ];
+  assert.deepEqual(newestShift(rows), { date: "2026-12-31", code: 1 });
+  for (const counts of [{ publicationCount: 1 }, { importedCount: 1 }]) {
+    assert.deepEqual(newestShift([recorded("2027-01-01", 2, { ...empty, ...counts })]), { date: "2027-01-01", code: 2 });
+  }
+  assert.equal(newestShift([{ ...row("2027-01-01", 1), ...empty }]), null);
 });

@@ -1,5 +1,7 @@
 // Display rules for History by week. The host decides what a week is, which
 // weeks exist and how many shifts they hold; this only words and groups them.
+import type { HistoryRow, Shift } from "../api";
+import { isEmptyRow } from "./shiftRecords.ts";
 
 const months = [
   "January", "February", "March", "April", "May", "June",
@@ -75,10 +77,15 @@ export function groupByDay<T extends { shift: { date: string } }>(rows: T[]): { 
   return days;
 }
 
-/** The latest shift of a week: the newest day, then the highest shift code. */
-export function newestShift<T extends { date: string; code: number }>(rows: { shift: T }[]): T | null {
-  let newest: T | null = null;
-  for (const { shift } of rows) {
+/**
+ * The latest shift of a week that has records: the newest day, then the highest
+ * shift code. History opens no other shift by itself.
+ */
+export function newestShift(rows: HistoryRow[]): Shift | null {
+  let newest: Shift | null = null;
+  for (const row of rows) {
+    const { shift } = row;
+    if (isEmptyRow(row)) continue;
     if (!newest || shift.date > newest.date || (shift.date === newest.date && shift.code > newest.code)) {
       newest = shift;
     }
