@@ -1,11 +1,12 @@
 //! Finding and importing the report of a shift that History has nothing to show for.
 
 use std::cmp::Reverse;
+use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 
 use crate::local_reports::{LocalReportError, ReadReport, find_shift_reports, read_report_as};
 use crate::publication::{PublicationQueue, RecordedReport};
@@ -84,8 +85,9 @@ fn preferred_order(mut paths: Vec<PathBuf>) -> impl Iterator<Item = RecordedRepo
 
 impl ShiftLog {
     /// Import the report of a shift with nothing saved or imported. Files that
-    /// publication recorded are tried first, then `search_roots` are searched
-    /// for the shift's report name. Source files are left as they are.
+    /// publication recorded are tried first, then the shift's saved Word folder,
+    /// `search_roots`, and the guard presets' Word folders are searched for the
+    /// shift's report name. Source files are left as they are.
     pub fn import_shift_report(
         &mut self,
         shift: Shift,
@@ -140,12 +142,46 @@ impl ShiftLog {
         }
         let shifts: Vec<_> = missing.iter().map(|lookup| lookup.shift).collect();
         let mut incomplete = false;
-        let searches = find_shift_reports(&shifts, search_roots);
+        let searches = find_shift_reports(&shifts, &self.report_folders(&shifts, search_roots)?);
         for (lookup, search) in missing.iter_mut().zip(searches) {
             incomplete |= search.incomplete;
             lookup.read_first(preferred_order(search.paths));
         }
         Ok(incomplete)
+    }
+
+    /// The folders to search for the reports of `shifts`: the Word folders saved
+    /// with them, then `search_roots`, then those of the guard presets. Only a
+    /// preset can point to the folder of a shift nothing was saved for. A search
+    /// drops the folders past its limit, so the likeliest come first.
+    fn report_folders(
+        &self,
+        shifts: &[Shift],
+        search_roots: &[PathBuf],
+    ) -> Result<Vec<PathBuf>, HistoryError> {
+        let mut folders = Vec::new();
+        let mut saved = self.connection.prepare(
+            "SELECT word_folder FROM shift_guards WHERE shift_date = ?1 AND shift_code = ?2",
+        )?;
+        for shift in shifts {
+            let folder = saved
+                .query_row(params![shift.date().to_string(), shift.code()], |row| {
+                    row.get::<_, String>(0)
+                })
+                .optional()?;
+            folders.extend(folder.map(PathBuf::from));
+        }
+        folders.extend_from_slice(search_roots);
+        let mut presets = self
+            .connection
+            .prepare("SELECT word_folder FROM guard_preset ORDER BY id")?;
+        for folder in presets.query_map([], |row| row.get::<_, String>(0))? {
+            folders.push(PathBuf::from(folder?));
+        }
+        // A preset without a folder of its own saves an empty one.
+        let mut seen = HashSet::new();
+        folders.retain(|folder| folder.is_absolute() && seen.insert(folder.clone()));
+        Ok(folders)
     }
 
     fn has_history_content(&self, shift: Shift) -> Result<bool, HistoryError> {
@@ -156,5 +192,53 @@ impl ShiftLog {
             params![shift.date().to_string(), shift.code()],
             |row| row.get(0),
         )?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::GuardDetails;
+
+    #[test]
+    fn a_search_covers_the_shift_folders_then_the_roots_then_every_preset_folder() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut log = ShiftLog::open(directory.path().join("frontdesk.sqlite3")).unwrap();
+        let folder = |name: &str| directory.path().join(name);
+        let details = |name: &str| GuardDetails {
+            on_duty: name.into(),
+            relieved: "Jordan Example".into(),
+            relieving: "Taylor Example".into(),
+            start_time: "07:00".into(),
+            end_time: "15:00".into(),
+        };
+        let preset = |log: &ShiftLog, name: &str, word_folder: &str| {
+            log.save_guard_preset(None, &details(name), word_folder)
+                .unwrap()
+        };
+        let first = preset(&log, "Casey Example", folder("shift").to_str().unwrap());
+        preset(&log, "Riley Example", folder("preset").to_str().unwrap());
+        preset(&log, "Avery Example", folder("documents").to_str().unwrap());
+        preset(&log, "Morgan Example", "");
+        let shift = Shift::parse("2026-12-09", 3).unwrap();
+        log.save_shift_guards(shift, &first.details, Some(first.id))
+            .unwrap();
+        let empty = Shift::parse("2026-12-10", 1).unwrap();
+
+        let roots = [
+            folder("desktop"),
+            folder("documents"),
+            PathBuf::from("relative"),
+            folder("desktop"),
+        ];
+        assert_eq!(
+            log.report_folders(&[empty, shift], &roots).unwrap(),
+            ["shift", "desktop", "documents", "preset"].map(folder)
+        );
+        // Without a folder saved for the shift, a preset's comes after the roots.
+        assert_eq!(
+            log.report_folders(&[empty], &roots).unwrap(),
+            ["desktop", "documents", "shift", "preset"].map(folder)
+        );
     }
 }

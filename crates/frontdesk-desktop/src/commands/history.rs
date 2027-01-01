@@ -119,20 +119,11 @@ fn import_shift_report(
 ) -> Result<ShiftReportView, String> {
     let mut log = ShiftLog::open(&database_path)
         .map_err(|error| format!("Could not open shift history: {error}"))?;
-    let folder = log
-        .shift_guards(shift)
-        .map_err(|error| format!("Could not load the shift's Word folder: {error}"))?
-        .word_folder;
     // Without any standard folder, most places a report lands go unsearched.
     let unsearched = default_roots.is_empty();
-    let roots: Vec<PathBuf> = Some(PathBuf::from(folder))
-        .filter(|folder| folder.is_absolute())
-        .into_iter()
-        .chain(default_roots)
-        .collect();
     let spool_root = database_path.with_file_name("publication");
     let mut view = shift_report_view(
-        log.import_shift_report(shift, &spool_root, &roots)
+        log.import_shift_report(shift, &spool_root, &default_roots)
             .map_err(|error| format!("Could not load the shift's report: {error}"))?,
     );
     view.incomplete |= view.status == "missing" && unsearched;

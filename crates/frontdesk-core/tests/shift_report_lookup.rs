@@ -5,7 +5,7 @@ use std::time::{Duration, SystemTime};
 
 use frontdesk_core::history::ShiftReportLookup;
 use frontdesk_core::publication::PublicationQueue;
-use frontdesk_core::{Shift, ShiftLog};
+use frontdesk_core::{GuardDetails, Shift, ShiftLog};
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
@@ -170,4 +170,25 @@ fn reports_that_nothing_can_read_and_missing_reports_are_told_apart() {
     assert_eq!(file_name, NAME);
     assert!(reason.contains("Word archive"), "{reason}");
     assert!(fixture.imported_texts().is_empty());
+}
+
+#[test]
+fn a_report_in_another_guards_preset_folder_is_found() {
+    let mut fixture = Fixture::new();
+    let folder = fixture.path("night-reports");
+    write_report(&folder.join("december").join(NAME), "Preset folder file");
+    let details = GuardDetails {
+        on_duty: "Casey Example".into(),
+        relieved: "Jordan Example".into(),
+        relieving: "Taylor Example".into(),
+        start_time: "07:00".into(),
+        end_time: "15:00".into(),
+    };
+    fixture
+        .log
+        .save_guard_preset(None, &details, folder.to_str().unwrap())
+        .unwrap();
+
+    assert_eq!(fixture.import(&["desktop"]), imported());
+    assert_eq!(fixture.imported_texts(), ["Preset folder file"]);
 }
