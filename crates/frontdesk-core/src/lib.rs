@@ -7,6 +7,7 @@ mod guards;
 pub mod history;
 mod legacy;
 pub mod local_reports;
+mod native_path;
 pub mod pdf;
 pub mod publication;
 pub mod publisher;

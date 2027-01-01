@@ -7,6 +7,7 @@ use rusqlite::{OptionalExtension, params};
 use thiserror::Error;
 
 use crate::file_install::install_new_file;
+use crate::native_path::{decode_path, encode_path};
 use crate::pdf::{LibreOffice, PdfError};
 use crate::publisher::ReportName;
 use crate::reporting::{ExportError, ReportSnapshot};
@@ -516,8 +517,8 @@ impl<'a> PublicationQueue<'a> {
             name,
             spool_name,
             stage: PublicationStage::try_from(stage)?,
-            report_root: decode_path(report_root)?,
-            archive_root: decode_path(archive_root)?,
+            report_root: decode_path(report_root).ok_or(PublicationError::InvalidJob)?,
+            archive_root: decode_path(archive_root).ok_or(PublicationError::InvalidJob)?,
             archive_name,
         })
     }
@@ -653,49 +654,6 @@ fn files_match(expected: &Path, actual: &Path) -> io::Result<bool> {
         remaining -= count as u64;
     }
     Ok(actual.metadata()?.len() == metadata.len())
-}
-
-// Queue paths are local to the machine. Keep native path units losslessly.
-#[cfg(unix)]
-fn encode_path(path: &Path) -> Vec<u8> {
-    use std::os::unix::ffi::OsStrExt;
-    path.as_os_str().as_bytes().to_vec()
-}
-
-#[cfg(unix)]
-fn decode_path(data: Vec<u8>) -> Result<PathBuf, PublicationError> {
-    use std::os::unix::ffi::OsStringExt;
-    let path = PathBuf::from(std::ffi::OsString::from_vec(data));
-    if !path.is_absolute() {
-        return Err(PublicationError::InvalidJob);
-    }
-    Ok(path)
-}
-
-#[cfg(windows)]
-fn encode_path(path: &Path) -> Vec<u8> {
-    use std::os::windows::ffi::OsStrExt;
-    path.as_os_str()
-        .encode_wide()
-        .flat_map(u16::to_le_bytes)
-        .collect()
-}
-
-#[cfg(windows)]
-fn decode_path(data: Vec<u8>) -> Result<PathBuf, PublicationError> {
-    use std::os::windows::ffi::OsStringExt;
-    let units = data.chunks_exact(2);
-    if !units.remainder().is_empty() {
-        return Err(PublicationError::InvalidJob);
-    }
-    let units: Vec<_> = units
-        .map(|bytes| u16::from_le_bytes([bytes[0], bytes[1]]))
-        .collect();
-    let path = PathBuf::from(std::ffi::OsString::from_wide(&units));
-    if !path.is_absolute() {
-        return Err(PublicationError::InvalidJob);
-    }
-    Ok(path)
 }
 
 #[cfg(test)]
