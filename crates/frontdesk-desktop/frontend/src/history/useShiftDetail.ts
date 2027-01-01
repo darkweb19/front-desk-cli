@@ -121,6 +121,15 @@ export function useShiftDetail({ active, onLoaded, onError }: {
     void lookUp(shift, ++request.current);
   }
 
+  /** Looking for the week's Word reports may have changed what some shifts have to show. */
+  function afterWeekLookup(changed: Shift[], unreadable: Shift[]) {
+    // What was missing before may be there now.
+    for (const target of [...changed, ...unreadable]) missing.current.delete(shiftKey(target));
+    if (!shift) return;
+    if (changed.some((target) => sameShift(target, shift))) void reload();
+    else if (lookup.kind === "missing" && unreadable.some((target) => sameShift(target, shift))) lookAgain();
+  }
+
   // Leaving History drops what is still on its way. Coming back asks again.
   const unfinished = shift && (!detail || lookup.kind === "loading") ? shift : null;
   const resume = useRef(unfinished);
@@ -133,5 +142,5 @@ export function useShiftDetail({ active, onLoaded, onError }: {
     };
   }, [active]);
 
-  return { shift, detail, lookup, select, reload, lookAgain, show, clear, refresh };
+  return { shift, detail, lookup, select, reload, afterWeekLookup, lookAgain, show, clear, refresh };
 }

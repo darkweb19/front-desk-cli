@@ -24,6 +24,7 @@ import {
   type HistoryRow,
   type HistoryWeek,
   type Shift,
+  type WeekReports,
 } from "../api";
 import { Modal } from "./Modal";
 import { PaginatedList } from "./PaginatedList";
@@ -100,7 +101,7 @@ export function History({ active }: { active: boolean }) {
   const resultsRef = useRef<HTMLElement>(null);
   const headingRef = useRef<HTMLElement>(null);
   useRoom(headingRef);
-  const weeks = useHistoryWeek();
+  const weeks = useHistoryWeek({ onReports: showReports, onError: setError });
   const selection = useShiftDetail({
     active,
     onLoaded: updateRow,
@@ -243,6 +244,19 @@ export function History({ active }: { active: boolean }) {
     const newest = newestShift(next.rows);
     if (newest && activeRef.current) void open.select(newest);
     else open.clear();
+  }
+
+  /**
+   * The open week's Word reports were looked for. The pane catches up, and a
+   * two-pane window that had nothing to open takes what has turned up.
+   */
+  function showReports({ week, changed, unreadable }: WeekReports, before: HistoryWeek) {
+    const open = selectionRef.current;
+    open.afterWeekLookup(changed, unreadable);
+    if (open.shift || newestShift(before.rows) || !activeRef.current || searching.current) return;
+    if (window.matchMedia(onePane).matches) return;
+    const newest = newestShift(week.rows);
+    if (newest) void open.select(newest);
   }
 
   async function openWeek(date: string | null, refresh = false) {
