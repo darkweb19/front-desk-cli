@@ -7,6 +7,7 @@ use std::borrow::Cow;
 use std::collections::HashSet;
 use std::io::{Cursor, Read, Seek, Write};
 use std::ops::Range;
+use std::sync::OnceLock;
 
 use chrono::{NaiveDate, NaiveTime, TimeDelta};
 use quick_xml::{
@@ -37,6 +38,7 @@ pub(crate) const TEMPLATE_ACTIVITY_ROWS: usize = 24;
 const FIRST_ACTIVITY_ROW: usize = 3;
 const START_HANDOVER_ROW: usize = 1;
 const FIXED_ACTIVITY_ROW: usize = 2;
+const ADDRESS_LABEL: &str = "Site Address:";
 const START_TIME_LABEL: &str = "Shift Start time:";
 const END_TIME_LABEL: &str = "Shift End time:";
 const HEADER_TIME_FORMAT: &str = "%H%M";
@@ -135,6 +137,26 @@ pub(crate) fn template_guard_details() -> Result<GuardDetails, ReportError> {
     let tree = XmlTree::parse(xml)?;
     let structure = Structure::validate(&tree, TEMPLATE_ACTIVITY_ROWS)?;
     structure.header_guards(&tree)
+}
+
+/// The site address printed in the header of every report.
+pub(crate) fn template_site_address() -> Result<String, ReportError> {
+    static ADDRESS: OnceLock<String> = OnceLock::new();
+    if let Some(address) = ADDRESS.get() {
+        return Ok(address.clone());
+    }
+    let mut archive = ZipArchive::new(Cursor::new(TEMPLATE))?;
+    let mut document = String::new();
+    archive.by_name(DOCUMENT)?.read_to_string(&mut document)?;
+    let tree = XmlTree::parse(&document)?;
+    let row = tree
+        .child(0, "w:body")
+        .and_then(|body| tree.child(body, "w:tbl"))
+        .and_then(|table| tree.child(table, "w:tr"))
+        .ok_or_else(|| template_error("header row not found"))?;
+    let cell = child_with_label(&tree, row, "w:tc", ADDRESS_LABEL)?;
+    let address = value_after_label(&tree, cell, ADDRESS_LABEL)?;
+    Ok(ADDRESS.get_or_init(|| address).clone())
 }
 
 fn template_error(message: impl Into<String>) -> ReportError {

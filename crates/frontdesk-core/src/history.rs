@@ -1,9 +1,11 @@
 //! Shift history from saved log records, publication jobs, and imported reports.
 
+mod details;
 mod imported;
 mod lookup;
 pub mod records;
 mod weeks;
+pub use details::ShiftDetails;
 pub(crate) use imported::MAX_IMPORTS_PER_SHIFT;
 pub use imported::{ImportedReport, ReportImport};
 pub use lookup::ShiftReportLookup;

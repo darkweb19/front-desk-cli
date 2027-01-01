@@ -38,11 +38,7 @@ pub struct ReportActivity {
 /// without any activity in it, so that callers can show the text itself.
 pub fn parse(text: &str) -> Option<ReportRecords> {
     let lines: Vec<&str> = text.split('\n').collect();
-    let (heading, tabbed) = lines.iter().enumerate().find_map(|(index, line)| {
-        let line = line.to_ascii_lowercase();
-        let at = line.find(ACTIVITY_HEADING)?;
-        Some((index, line[..at].contains('\t')))
-    })?;
+    let (heading, tabbed) = activity_heading(&lines)?;
 
     let body = &lines[heading + 1..];
     let note_heading = body
@@ -72,6 +68,24 @@ pub fn parse(text: &str) -> Option<ReportRecords> {
     };
     read_header(&lines[..heading], &mut records);
     Some(records)
+}
+
+/// The weather stated above the activity table, whether or not it has entries.
+pub(crate) fn header_weather(text: &str) -> Option<String> {
+    let lines: Vec<&str> = text.split('\n').collect();
+    let (heading, _) = activity_heading(&lines)?;
+    let mut records = ReportRecords::default();
+    read_header(&lines[..heading], &mut records);
+    records.weather
+}
+
+/// The line that heads the activity table, and whether its cells are tabbed.
+fn activity_heading(lines: &[&str]) -> Option<(usize, bool)> {
+    lines.iter().enumerate().find_map(|(index, line)| {
+        let line = line.to_ascii_lowercase();
+        let at = line.find(ACTIVITY_HEADING)?;
+        Some((index, line[..at].contains('\t')))
+    })
 }
 
 fn activities(lines: &[&str], tabbed: bool) -> Vec<ReportActivity> {
@@ -377,6 +391,14 @@ mod tests {
         )
         .unwrap();
         assert_eq!(records.address.as_deref(), Some("1 Sample Road"));
+    }
+
+    #[test]
+    fn header_weather_is_read_without_any_activity() {
+        let text = "Weather Condition: Clear\nTime\tDescription of Duties Performed\n";
+        assert_eq!(parse(text), None);
+        assert_eq!(header_weather(text).as_deref(), Some("Clear"));
+        assert_eq!(header_weather("Weather Condition: Clear"), None);
     }
 
     #[test]
