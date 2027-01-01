@@ -139,6 +139,14 @@ export function isEmptyRow(row: HistoryRow): boolean {
   return !row.activityCount && !row.noteCount && !row.publicationCount && !row.importedCount;
 }
 
+/** What an empty shift's row says in place of record counts. */
+export function emptyShiftLabel(shift: Shift, today: string, looking: boolean, unreadable: Shift[]): string {
+  if (looking) return "Looking for report…";
+  if (unreadable.some((other) => shiftKey(other) === shiftKey(shift))) return "Report can't be read";
+  // Today's report may not be written yet.
+  return shift.date === today ? "No report yet" : "No report found";
+}
+
 function counted(activities: number, notes: number) {
   return `${activities} ${activities === 1 ? "activity" : "activities"} · ${notes} ${notes === 1 ? "note" : "notes"}`;
 }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  countsLabel, isEmptyRow, lookupState, needsLookup, publicationBadge, rowFromDetail, shiftRecords,
+  countsLabel, emptyShiftLabel, isEmptyRow, lookupState, needsLookup, publicationBadge, rowFromDetail, shiftRecords,
 } from "../src/history/shiftRecords.ts";
 
 const shift = { date: "2026-01-05", code: 3 };
@@ -95,6 +95,16 @@ test("a row is empty only when nothing was recorded, imported, or published", ()
   for (const count of ["activityCount", "noteCount", "publicationCount", "importedCount"]) {
     assert.equal(isEmptyRow(row({ [count]: 1 })), false, count);
   }
+});
+
+test("an empty row says whether its report is being looked for, unreadable, or not there", () => {
+  const today = "2027-01-01";
+  const now = { date: today, code: 1 };
+  const earlier = { date: "2026-12-31", code: 3 };
+  assert.equal(emptyShiftLabel(now, today, true, [now]), "Looking for report…");
+  assert.equal(emptyShiftLabel(now, today, false, [now]), "Report can't be read");
+  assert.equal(emptyShiftLabel(now, today, false, [earlier]), "No report yet");
+  assert.equal(emptyShiftLabel(earlier, today, false, [{ date: earlier.date, code: 2 }]), "No report found");
 });
 
 test("the publication badge gives counts only for several jobs", () => {

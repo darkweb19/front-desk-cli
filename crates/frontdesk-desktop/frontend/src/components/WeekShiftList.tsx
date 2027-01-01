@@ -1,14 +1,17 @@
 import { useLayoutEffect, useRef, type Ref } from "react";
-import type { HistoryWeek } from "../api";
-import { shiftKey } from "../history/shiftRecords";
+import type { HistoryWeek, Shift } from "../api";
+import { emptyShiftLabel, isEmptyRow, shiftKey } from "../history/shiftRecords";
 import { dayName, groupByDay, shiftsLabel, weekName, weekTitle } from "../history/weeks";
 import { ShiftRow, type ShiftRowActions } from "./ShiftRow";
 import "./week-list.css";
 
 /** Every shift of the open week in one scrolling list, grouped by day. */
-export function WeekShiftList({ week, loading, concealed, sectionRef, actions, onThisWeek, onRetry }: {
+export function WeekShiftList({ week, loading, looking, unreadable, concealed, sectionRef, actions, onThisWeek, onRetry }: {
   week: HistoryWeek | null;
   loading: boolean;
+  /** The week's Word reports are being looked for. */
+  looking: boolean;
+  unreadable: Shift[];
   /** The list is not on screen, so it must get its scroll position back later. */
   concealed: boolean;
   sectionRef: Ref<HTMLElement>;
@@ -65,7 +68,9 @@ export function WeekShiftList({ week, loading, concealed, sectionRef, actions, o
                 <ul aria-labelledby={`history-day-${day.date}`}>
                   {day.rows.map((row) => (
                     <ShiftRow key={shiftKey(row.shift)} row={row} name={`Shift ${row.shift.code}`}
-                      showSource={false} actions={actions} />
+                      showSource={false} actions={actions}
+                      emptyText={isEmptyRow(row)
+                        ? emptyShiftLabel(row.shift, week.today, looking, unreadable) : undefined} />
                   ))}
                 </ul>
               </div>

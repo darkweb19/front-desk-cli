@@ -607,7 +607,8 @@ export function History({ active }: { active: boolean }) {
             )}
           </section>
         ) : (
-          <WeekShiftList week={weeks.week} loading={weeks.loading} concealed={!active || Boolean(selection.shift)}
+          <WeekShiftList week={weeks.week} loading={weeks.loading} looking={weeks.looking}
+            unreadable={weeks.unreadable} concealed={!active || Boolean(selection.shift)}
             sectionRef={resultsRef} actions={rowActions} onThisWeek={() => chooseWeek(null)}
             onRetry={() => chooseWeek(weeks.current())} />
         )}

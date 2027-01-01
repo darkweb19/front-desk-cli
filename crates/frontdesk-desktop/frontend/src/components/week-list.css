@@ -75,6 +75,22 @@
   line-height: 16px;
 }
 
+/* A shift with no records is listed quietly. With no badge, its text takes that room. */
+.week-day .no-records .history-row strong {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.week-day .no-records .history-row-counts {
+  grid-column: 2 / -1;
+}
+
+/* Muted text is too faint on the tinted background. */
+.week-day .no-records .history-row:hover strong,
+.week-day .no-records .history-row.selected strong {
+  color: var(--ink);
+}
+
 /* 30px stays a 24px target at the smallest text size. */
 .week-day .history-actions-trigger {
   right: 5px;
@@ -110,6 +126,11 @@
 
   .week-day .history-row-counts {
     display: none;
+  }
+
+  /* Without a badge, this is all an empty row says. */
+  .week-day .no-records .history-row-counts {
+    display: block;
   }
 }
 
