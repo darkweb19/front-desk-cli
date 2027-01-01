@@ -2,17 +2,24 @@ use std::fs::File;
 use std::io::{self, Cursor, Seek, Write};
 use std::path::{Path, PathBuf};
 
+use chrono::{DateTime, Days, LocalResult, NaiveDateTime, TimeDelta, TimeZone, Utc};
+use chrono_tz::America::Toronto;
+use rusqlite::params;
 use tempfile::NamedTempFile;
 use thiserror::Error;
 
 use crate::file_install::install_new_file;
+use crate::guards::invalid_field_character;
 use crate::pdf::{PdfError, render_word_pdf};
 use crate::publisher::ReportName;
 use crate::report::{ReportError, render_docx_with_guards};
+use crate::shift::parse_clock_time;
 use crate::weather;
 use crate::{Activity, Error, Note, Shift, ShiftGuards, ShiftLog};
 
 pub const WEATHER_UNAVAILABLE: &str = "Weather unavailable";
+/// The longest observation the `shift_weather` table accepts.
+const MAX_SAVED_WEATHER: usize = 200;
 
 /// Activities and handover notes read from one SQLite snapshot.
 pub struct ReportSnapshot {
@@ -73,11 +80,21 @@ impl ReportSnapshot {
 
     /// Load report data and attach a weather value produced after the database
     /// snapshot is committed. The fetcher parameter also lets tests use a
-    /// deterministic offline value.
+    /// deterministic offline value. While the shift is current, the value is
+    /// also kept with it for History.
     pub fn load_with_weather(
         log: &mut ShiftLog,
         shift: Shift,
         fetch_weather: impl FnOnce() -> String,
+    ) -> Result<Self, Error> {
+        Self::load_at(log, shift, fetch_weather, Utc::now)
+    }
+
+    fn load_at(
+        log: &mut ShiftLog,
+        shift: Shift,
+        fetch_weather: impl FnOnce() -> String,
+        now: impl FnOnce() -> DateTime<Utc>,
     ) -> Result<Self, Error> {
         let transaction = log.connection.unchecked_transaction()?;
         let activities = log.activities(shift)?;
@@ -85,6 +102,15 @@ impl ReportSnapshot {
         let guards = log.shift_guards(shift)?;
         transaction.commit()?;
         let weather = fetch_weather();
+        if let Some(observation) = weather_to_save(shift, &guards, &weather, now()) {
+            // The report does not depend on this copy, and the core has no
+            // logger, so a failed save is deliberately ignored.
+            let _ = log.connection.execute(
+                "INSERT INTO shift_weather (shift_date, shift_code, weather) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (shift_date, shift_code) DO UPDATE SET weather = excluded.weather",
+                params![shift.date().to_string(), shift.code(), observation],
+            );
+        }
         Ok(Self {
             shift,
             activities,
@@ -202,6 +228,58 @@ fn install(source_path: &Path, destination: PathBuf) -> Result<PathBuf, ExportEr
     Ok(destination)
 }
 
+/// The observation to keep with a shift, if `weather` is a real one fetched
+/// while the shift was current at `now`.
+fn weather_to_save<'a>(
+    shift: Shift,
+    guards: &ShiftGuards,
+    weather: &'a str,
+    now: DateTime<Utc>,
+) -> Option<&'a str> {
+    let weather = weather.trim();
+    // A backup holding anything else here would be refused on restore.
+    (is_observation(weather)
+        && weather.chars().count() <= MAX_SAVED_WEATHER
+        && !weather.chars().any(invalid_field_character)
+        && is_current(shift, guards, now))
+    .then_some(weather)
+}
+
+/// Whether a weather value says anything about the weather.
+pub(crate) fn is_observation(weather: &str) -> bool {
+    let weather = weather.trim();
+    !weather.is_empty() && !weather.eq_ignore_ascii_case(WEATHER_UNAVAILABLE)
+}
+
+/// A shift is current on its own Toronto date. One whose saved hours run
+/// overnight stays current until two hours after it ends the next day.
+fn is_current(shift: Shift, guards: &ShiftGuards, now: DateTime<Utc>) -> bool {
+    let today = now.with_timezone(&Toronto).date_naive();
+    if today == shift.date() {
+        return true;
+    }
+    let times = (
+        parse_clock_time(&guards.details.start_time),
+        parse_clock_time(&guards.details.end_time),
+    );
+    let (true, (Ok(start), Ok(end))) = (guards.saved, times) else {
+        return false;
+    };
+    end < start
+        && shift.date().checked_add_days(Days::new(1)) == Some(today)
+        && toronto_instant(today.and_time(end)).is_some_and(|end| now <= end + TimeDelta::hours(2))
+}
+
+/// A Toronto clock time as an instant. A time repeated when clocks go back is
+/// taken the second time, and one skipped when they go forward an hour later.
+fn toronto_instant(local: NaiveDateTime) -> Option<DateTime<Utc>> {
+    let resolved = match Toronto.from_local_datetime(&local) {
+        LocalResult::None => Toronto.from_local_datetime(&(local + TimeDelta::hours(1))),
+        resolved => resolved,
+    };
+    resolved.latest().map(|time| time.to_utc())
+}
+
 fn weather_or_unavailable<E>(fetch_weather: impl FnOnce() -> Result<String, E>) -> String {
     fetch_weather().unwrap_or_else(|_| WEATHER_UNAVAILABLE.to_owned())
 }
@@ -210,6 +288,7 @@ fn weather_or_unavailable<E>(fetch_weather: impl FnOnce() -> Result<String, E>) 
 mod tests {
     use super::*;
     use chrono::NaiveDate;
+    use rusqlite::OptionalExtension;
 
     fn pdf_fixture(page_count: usize) -> Vec<u8> {
         let mut bytes = b"%PDF-1.7\n".to_vec();
@@ -419,6 +498,137 @@ mod tests {
         details.end_time = "19:00".into();
         log.save_shift_guards(shift, &details, None).unwrap();
         assert!(!snapshot.matches_saved_data(&mut log).unwrap());
+    }
+
+    fn instant(text: &str) -> DateTime<Utc> {
+        DateTime::parse_from_rfc3339(text).unwrap().to_utc()
+    }
+
+    fn guards(start: &str, end: &str, saved: bool) -> ShiftGuards {
+        ShiftGuards {
+            details: crate::GuardDetails {
+                on_duty: "Casey Example".into(),
+                relieved: "Jordan Example".into(),
+                relieving: "Taylor Example".into(),
+                start_time: start.into(),
+                end_time: end.into(),
+            },
+            preset_id: None,
+            word_folder: String::new(),
+            saved,
+        }
+    }
+
+    #[test]
+    fn weather_is_kept_only_while_the_shift_is_current() {
+        let day = guards("07:00", "15:00", true);
+        let night = guards("23:00", "07:00", true);
+        for (date, guards, now, current) in [
+            // The Toronto date decides, not the UTC one.
+            ("2026-08-15", &day, "2026-08-15T00:00:00-04:00", true),
+            ("2026-08-15", &day, "2026-08-16T03:59:00Z", true),
+            ("2026-08-15", &day, "2026-08-14T23:59:00-04:00", false),
+            ("2026-08-15", &day, "2026-08-16T00:30:00-04:00", false),
+            ("2026-08-15", &night, "2026-08-16T09:00:00-04:00", true),
+            ("2026-08-15", &night, "2026-08-16T09:01:00-04:00", false),
+            ("2026-08-15", &night, "2026-08-17T06:00:00-04:00", false),
+            // Hours that were never saved do not keep a shift open.
+            (
+                "2026-08-15",
+                &guards("23:00", "07:00", false),
+                "2026-08-16T01:00:00-04:00",
+                false,
+            ),
+            // Clocks go forward: 02:30 does not exist and counts as 03:30.
+            (
+                "2026-03-07",
+                &guards("18:00", "02:30", true),
+                "2026-03-08T05:30:00-04:00",
+                true,
+            ),
+            (
+                "2026-03-07",
+                &guards("18:00", "02:30", true),
+                "2026-03-08T05:31:00-04:00",
+                false,
+            ),
+            // Clocks go back: the second 01:30 ends the shift.
+            (
+                "2026-10-31",
+                &guards("18:00", "01:30", true),
+                "2026-11-01T03:30:00-05:00",
+                true,
+            ),
+            (
+                "2026-10-31",
+                &guards("18:00", "01:30", true),
+                "2026-11-01T03:31:00-05:00",
+                false,
+            ),
+        ] {
+            let shift = Shift::parse(date, 2).unwrap();
+            assert_eq!(
+                weather_to_save(shift, guards, "Clear / 20 °C", instant(now)),
+                current.then_some("Clear / 20 °C"),
+                "{date} {now}"
+            );
+        }
+        let shift = Shift::parse("2026-08-15", 2).unwrap();
+        let now = instant("2026-08-15T12:00:00-04:00");
+        let too_long = "x".repeat(MAX_SAVED_WEATHER + 1);
+        for weather in ["", "  ", WEATHER_UNAVAILABLE, "Clear\n20 °C", &too_long] {
+            assert_eq!(weather_to_save(shift, &day, weather, now), None);
+        }
+    }
+
+    #[test]
+    fn loading_a_current_report_keeps_the_latest_real_observation() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut log = ShiftLog::open(directory.path().join("frontdesk.sqlite3")).unwrap();
+        let shift = Shift::parse("2026-08-15", 2).unwrap();
+        let today = || instant("2026-08-15T12:00:00-04:00");
+        let tomorrow = || instant("2026-08-16T12:00:00-04:00");
+        let saved = |log: &ShiftLog| {
+            log.connection
+                .query_row("SELECT weather FROM shift_weather", [], |row| {
+                    row.get::<_, String>(0)
+                })
+                .optional()
+                .unwrap()
+        };
+        let mut load = |weather: &str, now: fn() -> DateTime<Utc>| {
+            let snapshot =
+                ReportSnapshot::load_at(&mut log, shift, || weather.to_owned(), now).unwrap();
+            assert_eq!(snapshot.weather, weather);
+            assert!(snapshot.matches_saved_data(&mut log).unwrap());
+            saved(&log)
+        };
+
+        // A day shift's report made the next day says nothing about the shift.
+        assert_eq!(load("Rain / 5 °C", tomorrow), None);
+        assert_eq!(load(WEATHER_UNAVAILABLE, today), None);
+        assert_eq!(
+            load("Clear / 20 °C", today).as_deref(),
+            Some("Clear / 20 °C")
+        );
+        assert_eq!(
+            load("Cloudy / 18 °C", today).as_deref(),
+            Some("Cloudy / 18 °C")
+        );
+        for (weather, now) in [
+            (WEATHER_UNAVAILABLE, today as fn() -> _),
+            ("Snow / -2 °C", tomorrow),
+        ] {
+            assert_eq!(load(weather, now).as_deref(), Some("Cloudy / 18 °C"));
+        }
+
+        // A save that fails leaves the report as it was.
+        log.connection
+            .execute_batch("DROP TABLE shift_weather")
+            .unwrap();
+        let snapshot =
+            ReportSnapshot::load_at(&mut log, shift, || "Clear".to_owned(), today).unwrap();
+        assert_eq!(snapshot.weather, "Clear");
     }
 
     #[test]
