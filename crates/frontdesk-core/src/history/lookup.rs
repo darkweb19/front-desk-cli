@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::params;
 
-use crate::local_reports::{LocalReportError, find_reports, read_report_as};
+use crate::local_reports::{LocalReportError, ReadReport, find_shift_reports, read_report_as};
 use crate::publication::{PublicationQueue, RecordedReport};
 use crate::{Shift, ShiftLog};
 
@@ -31,6 +31,57 @@ pub enum ShiftReportLookup {
     },
 }
 
+/// A search for one shift's report, and what came of it.
+struct Lookup {
+    shift: Shift,
+    /// The first file that read as the shift's report.
+    found: Option<(PathBuf, ReadReport)>,
+    /// The first file that exists but did not read.
+    unreadable: Option<(String, LocalReportError)>,
+}
+
+impl Lookup {
+    fn new(shift: Shift) -> Self {
+        Self {
+            shift,
+            found: None,
+            unreadable: None,
+        }
+    }
+
+    /// Read `candidates` in order until one is the shift's report.
+    fn read_first(&mut self, candidates: impl IntoIterator<Item = RecordedReport>) {
+        for RecordedReport { path, file_name } in candidates {
+            match read_report_as(&path, &file_name) {
+                Ok(report) if report.shift == self.shift => {
+                    self.found = Some((path, report));
+                    return;
+                }
+                Ok(_) => {}
+                Err(LocalReportError::Io(error)) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => {
+                    self.unreadable.get_or_insert((file_name, error));
+                }
+            }
+        }
+    }
+}
+
+/// Word files before PDFs, and the most recently modified of each first.
+fn preferred_order(mut paths: Vec<PathBuf>) -> impl Iterator<Item = RecordedReport> {
+    paths.sort_by_cached_key(|path| {
+        let pdf = path
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"));
+        let modified = fs::metadata(path).and_then(|file| file.modified()).ok();
+        (pdf, Reverse(modified))
+    });
+    paths.into_iter().filter_map(|path| {
+        let file_name = path.file_name()?.to_str()?.to_owned();
+        Some(RecordedReport { path, file_name })
+    })
+}
+
 impl ShiftLog {
     /// Import the report of a shift with nothing saved or imported. Files that
     /// publication recorded are tried first, then `search_roots` are searched
@@ -45,64 +96,56 @@ impl ShiftLog {
             return Ok(ShiftReportLookup::Unneeded);
         }
 
-        let mut unreadable = None;
-        let recorded =
-            PublicationQueue::new(self, spool_root.to_owned()).recorded_reports(shift)?;
-        if let Some(found) = self.import_first(shift, recorded, &mut unreadable)? {
-            return Ok(found);
+        let mut lookups = [Lookup::new(shift)];
+        let incomplete = self.look_up_reports(&mut lookups, spool_root, search_roots)?;
+        let [
+            Lookup {
+                found, unreadable, ..
+            },
+        ] = lookups;
+        if let Some((_, report)) = found {
+            let file_name = report.file_name.clone();
+            self.store_local_report(report)?;
+            return Ok(ShiftReportLookup::Imported { file_name });
         }
-
-        let stem = format!("{}{}", shift.date().format("%Y%m%d"), shift.code());
-        let search = find_reports(&stem, search_roots)?;
-        let mut paths = search.paths;
-        paths.sort_by_cached_key(|path| {
-            let pdf = path
-                .extension()
-                .is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"));
-            let modified = fs::metadata(path).and_then(|file| file.modified()).ok();
-            (pdf, Reverse(modified))
-        });
-        let found = paths
-            .into_iter()
-            .filter_map(|path| {
-                let file_name = path.file_name()?.to_str()?.to_owned();
-                Some(RecordedReport { path, file_name })
-            })
-            .collect();
-        if let Some(found) = self.import_first(shift, found, &mut unreadable)? {
-            return Ok(found);
-        }
-
-        Ok(unreadable.unwrap_or(ShiftReportLookup::Missing {
-            incomplete: search.incomplete,
-        }))
+        Ok(match unreadable {
+            Some((file_name, error)) => ShiftReportLookup::Unreadable {
+                file_name,
+                reason: error.to_string(),
+            },
+            None => ShiftReportLookup::Missing { incomplete },
+        })
     }
 
-    /// Store the first candidate that reads, remembering the first that exists
-    /// but does not.
-    fn import_first(
-        &mut self,
-        shift: Shift,
-        candidates: Vec<RecordedReport>,
-        unreadable: &mut Option<ShiftReportLookup>,
-    ) -> Result<Option<ShiftReportLookup>, HistoryError> {
-        for RecordedReport { path, file_name } in candidates {
-            match read_report_as(&path, &file_name) {
-                Ok(report) if report.shift == shift => {
-                    self.store_local_report(report)?;
-                    return Ok(Some(ShiftReportLookup::Imported { file_name }));
-                }
-                Ok(_) => {}
-                Err(LocalReportError::Io(error)) if error.kind() == io::ErrorKind::NotFound => {}
-                Err(error) => {
-                    unreadable.get_or_insert_with(|| ShiftReportLookup::Unreadable {
-                        file_name,
-                        reason: error.to_string(),
-                    });
-                }
-            }
+    /// Try the files that publication recorded for each shift, then search the
+    /// folders once for the shifts still without a report. Nothing is stored.
+    /// Returns whether part of that search could not be read.
+    fn look_up_reports(
+        &self,
+        lookups: &mut [Lookup],
+        spool_root: &Path,
+        search_roots: &[PathBuf],
+    ) -> Result<bool, HistoryError> {
+        let queue = PublicationQueue::new(self, spool_root.to_owned());
+        for lookup in lookups.iter_mut() {
+            lookup.read_first(queue.recorded_reports(lookup.shift)?);
         }
-        Ok(None)
+
+        let mut missing: Vec<_> = lookups
+            .iter_mut()
+            .filter(|lookup| lookup.found.is_none())
+            .collect();
+        if missing.is_empty() {
+            return Ok(false);
+        }
+        let shifts: Vec<_> = missing.iter().map(|lookup| lookup.shift).collect();
+        let mut incomplete = false;
+        let searches = find_shift_reports(&shifts, search_roots);
+        for (lookup, search) in missing.iter_mut().zip(searches) {
+            incomplete |= search.incomplete;
+            lookup.read_first(preferred_order(search.paths));
+        }
+        Ok(incomplete)
     }
 
     fn has_history_content(&self, shift: Shift) -> Result<bool, HistoryError> {

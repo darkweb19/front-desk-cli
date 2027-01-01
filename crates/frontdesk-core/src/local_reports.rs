@@ -3,7 +3,7 @@
 //! Only the exact legacy basename `YYYYMMDDN.docx` or `YYYYMMDDN.pdf` is
 //! accepted. Directory scans are bounded and never recurse through symlinks.
 
-use std::collections::{BTreeSet, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::fs::{self, File};
 use std::io::{self, Cursor, Read};
 use std::path::{Path, PathBuf};
@@ -99,27 +99,83 @@ pub enum LocalReportError {
 /// `incomplete` so callers can explain that results may be partial.
 pub fn find_reports(name: &str, roots: &[PathBuf]) -> Result<ReportSearch, LocalReportError> {
     let lookup = parse_lookup(name)?;
-    let mut result = ReportSearch {
-        paths: Vec::new(),
-        incomplete: roots.len() > MAX_ROOTS,
-    };
+    let mut matches = Matches::default();
+    let incomplete = walk_reports(roots, |stem, kind, entry| {
+        if stem == lookup.stem && lookup.kind.is_none_or(|wanted| wanted == kind) {
+            matches.add(entry.path());
+        }
+    });
+    Ok(matches.into_search(incomplete))
+}
+
+/// Search the roots once for the reports of several shifts, within the limits of
+/// `find_reports`. The results are in the order of `shifts`, and the match limit
+/// applies to each shift.
+pub(crate) fn find_shift_reports(shifts: &[Shift], roots: &[PathBuf]) -> Vec<ReportSearch> {
+    let mut matches: HashMap<String, Matches> = shifts
+        .iter()
+        .map(|&shift| (report_stem(shift), Matches::default()))
+        .collect();
+    let incomplete = walk_reports(roots, |stem, _, entry| {
+        if let Some(matches) = matches.get_mut(stem) {
+            matches.add(entry.path());
+        }
+    });
+    shifts
+        .iter()
+        .map(|&shift| {
+            matches
+                .remove(&report_stem(shift))
+                .unwrap_or_default()
+                .into_search(incomplete)
+        })
+        .collect()
+}
+
+/// The files found for one report, bounded however many copies there are.
+#[derive(Default)]
+struct Matches {
+    paths: BTreeSet<PathBuf>,
+    overflowed: bool,
+}
+
+impl Matches {
+    fn add(&mut self, path: PathBuf) {
+        if self.paths.insert(path) && self.paths.len() > MAX_REPORT_MATCHES {
+            self.paths.pop_last();
+            self.overflowed = true;
+        }
+    }
+
+    fn into_search(self, incomplete: bool) -> ReportSearch {
+        ReportSearch {
+            paths: self.paths.into_iter().collect(),
+            incomplete: incomplete || self.overflowed,
+        }
+    }
+}
+
+/// Walk the roots within the scan limits, passing every report file to `visit`.
+/// Returns whether part of the search could not be inspected.
+fn walk_reports(roots: &[PathBuf], mut visit: impl FnMut(&str, ReportKind, &fs::DirEntry)) -> bool {
+    let mut incomplete = roots.len() > MAX_ROOTS;
     let mut directories = VecDeque::<(PathBuf, usize)>::new();
     let mut seen_roots = HashSet::<PathBuf>::new();
 
     for root in roots.iter().take(MAX_ROOTS) {
         match fs::symlink_metadata(root) {
             Ok(metadata) if metadata.file_type().is_symlink() => {
-                result.incomplete = true;
+                incomplete = true;
                 continue;
             }
             Ok(metadata) if !metadata.is_dir() => {
-                result.incomplete = true;
+                incomplete = true;
                 continue;
             }
             Ok(_) => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
             Err(_) => {
-                result.incomplete = true;
+                incomplete = true;
                 continue;
             }
         }
@@ -129,24 +185,23 @@ pub fn find_reports(name: &str, roots: &[PathBuf]) -> Result<ReportSearch, Local
                 directories.push_back((canonical, 0));
             }
             Ok(_) => {}
-            Err(_) => result.incomplete = true,
+            Err(_) => incomplete = true,
         }
     }
 
     let mut visited_entries = 0usize;
-    let mut seen_files = BTreeSet::<PathBuf>::new();
     'scan: while let Some((directory, depth)) = directories.pop_front() {
         let entries = match fs::read_dir(&directory) {
             Ok(entries) => entries,
             Err(_) => {
-                result.incomplete = true;
+                incomplete = true;
                 continue;
             }
         };
 
         for entry in entries {
             if visited_entries >= MAX_SCAN_ENTRIES {
-                result.incomplete = true;
+                incomplete = true;
                 break 'scan;
             }
             visited_entries += 1;
@@ -154,27 +209,27 @@ pub fn find_reports(name: &str, roots: &[PathBuf]) -> Result<ReportSearch, Local
             let entry = match entry {
                 Ok(entry) => entry,
                 Err(_) => {
-                    result.incomplete = true;
+                    incomplete = true;
                     continue;
                 }
             };
             let file_type = match entry.file_type() {
                 Ok(file_type) => file_type,
                 Err(_) => {
-                    result.incomplete = true;
+                    incomplete = true;
                     continue;
                 }
             };
 
             if file_type.is_symlink() {
-                result.incomplete = true;
+                incomplete = true;
                 continue;
             }
             if file_type.is_dir() {
                 if depth < MAX_SCAN_DEPTH {
                     directories.push_back((entry.path(), depth + 1));
                 } else {
-                    result.incomplete = true;
+                    incomplete = true;
                 }
                 continue;
             }
@@ -188,20 +243,11 @@ pub fn find_reports(name: &str, roots: &[PathBuf]) -> Result<ReportSearch, Local
             let Some((stem, kind)) = parse_report_filename(&file_name) else {
                 continue;
             };
-            if stem != lookup.stem || lookup.kind.is_some_and(|wanted| wanted != kind) {
-                continue;
-            }
-
-            let path = entry.path();
-            if seen_files.insert(path) && seen_files.len() > MAX_REPORT_MATCHES {
-                seen_files.pop_last();
-                result.incomplete = true;
-            }
+            visit(stem, kind, &entry);
         }
     }
 
-    result.paths = seen_files.into_iter().collect();
-    Ok(result)
+    incomplete
 }
 
 /// Return the shift identified by a supported exact report basename.
@@ -305,6 +351,11 @@ fn parse_report_filename(name: &str) -> Option<(&str, ReportKind)> {
     };
     shift_from_stem(stem).ok()?;
     Some((stem, kind))
+}
+
+/// The name, without its extension, of a shift's report.
+fn report_stem(shift: Shift) -> String {
+    format!("{}{}", shift.date().format("%Y%m%d"), shift.code())
 }
 
 fn shift_from_stem(stem: &str) -> Result<Shift, ShiftError> {
@@ -658,6 +709,41 @@ mod tests {
         let result = find_reports("202608152", &[directory.path().to_owned()]).unwrap();
         assert_eq!(result.paths.len(), MAX_REPORT_MATCHES);
         assert!(result.incomplete);
+    }
+
+    #[test]
+    fn one_search_finds_several_shifts_and_limits_each_of_them() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().canonicalize().unwrap();
+        for index in 0..=MAX_REPORT_MATCHES {
+            let folder = root.join(format!("folder-{index:03}"));
+            fs::create_dir(&folder).unwrap();
+            fs::write(folder.join("202608152.pdf"), b"fixture").unwrap();
+        }
+        let word = root.join("202608153.docx");
+        let pdf = root.join("202608153.PDF");
+        for path in [&word, &pdf, &root.join("202608161.docx")] {
+            fs::write(path, b"fixture").unwrap();
+        }
+
+        let shifts = [("2026-08-15", 2), ("2026-08-15", 3), ("2026-08-15", 1)]
+            .map(|(date, code)| Shift::parse(date, code).unwrap());
+        let found = find_shift_reports(&shifts, std::slice::from_ref(&root));
+        assert_eq!(found.len(), 3);
+        assert_eq!(found[0].paths.len(), MAX_REPORT_MATCHES);
+        assert!(found[0].incomplete);
+        assert_eq!(found[1].paths, [pdf, word]);
+        assert!(!found[1].incomplete);
+        assert!(found[2].paths.is_empty());
+        assert!(!found[2].incomplete);
+
+        // A folder that cannot be searched leaves every shift's search partial.
+        let blocked = [root.clone(), root.join("202608161.docx")];
+        assert!(
+            find_shift_reports(&shifts, &blocked)
+                .iter()
+                .all(|search| search.incomplete)
+        );
     }
 
     #[test]
