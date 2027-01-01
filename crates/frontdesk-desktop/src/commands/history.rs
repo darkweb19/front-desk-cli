@@ -1,15 +1,20 @@
 use std::path::PathBuf;
 
+use chrono::NaiveDate;
+
 use crate::commands::HISTORY_PAGE_SIZE;
 use crate::commands::local_reports::default_report_roots;
 use crate::dto::{
     HistoryDetailView, HistoryMonthView, HistoryPageView, HistoryRowView, HistoryWeekView,
-    ShiftKey, ShiftReportView,
+    ShiftKey, ShiftReportView, WeekReportsView,
 };
 use crate::reports_session::{ReportAction, ReportsSession};
 use crate::runtime::blocking;
 use crate::state::AppState;
-use crate::views::{history_detail_view, history_month_view, history_week_view, shift_report_view};
+use crate::views::{
+    history_detail_view, history_month_view, history_week_view, shift_report_view,
+    week_reports_view,
+};
 use frontdesk_core::history::{HistoryPage, HistoryQuery, PublicationFilter};
 use frontdesk_core::{Shift, ShiftLog};
 use tauri::{AppHandle, State};
@@ -58,6 +63,41 @@ pub(crate) async fn load_history_week(
         Ok(history_week_view(week))
     })
     .await
+}
+
+/// Import what the shifts of a week have in Word, so that History shows it
+/// without any of them being selected.
+#[tauri::command]
+pub(crate) async fn load_week_reports(
+    date: Option<String>,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<WeekReportsView, String> {
+    let path = state.database_path.clone();
+    let default_roots = default_report_roots(&app);
+    blocking(move || {
+        let today = Shift::current().date();
+        import_week_reports(path, date.as_deref(), today, default_roots)
+    })
+    .await
+}
+
+fn import_week_reports(
+    database_path: PathBuf,
+    date: Option<&str>,
+    today: NaiveDate,
+    default_roots: Vec<PathBuf>,
+) -> Result<WeekReportsView, String> {
+    let mut log = ShiftLog::open(&database_path)
+        .map_err(|error| format!("Could not open shift history: {error}"))?;
+    let spool_root = database_path.with_file_name("publication");
+    let mut view = week_reports_view(
+        log.import_week_reports(date, today, &spool_root, &default_roots)
+            .map_err(|error| format!("Could not load the week's reports: {error}"))?,
+    );
+    // Without any standard folder, most places a report lands go unsearched.
+    view.incomplete |= default_roots.is_empty();
+    Ok(view)
 }
 
 #[tauri::command]
@@ -233,7 +273,7 @@ fn parse_publication_filter(value: &str) -> Result<PublicationFilter, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Read;
+    use std::io::{Read, Write};
 
     #[test]
     fn a_shift_report_is_loaded_from_its_saved_word_folder() {
@@ -411,6 +451,49 @@ mod tests {
                 "available": true,
             })
         );
+    }
+
+    #[test]
+    fn week_reports_use_the_field_names_the_ui_reads() {
+        let directory = tempfile::tempdir().unwrap();
+        let database_path = directory.path().join("frontdesk.sqlite3");
+        let folder = directory.path().join("word");
+        std::fs::create_dir(&folder).unwrap();
+        let file = std::fs::File::create(folder.join("202612313.docx")).unwrap();
+        let mut docx = zip::ZipWriter::new(file);
+        docx.start_file(
+            "word/document.xml",
+            zip::write::SimpleFileOptions::default(),
+        )
+        .unwrap();
+        docx.write_all(
+            br#"<w:document xmlns:w="urn:word"><w:body><w:p><w:r><w:t>Sample report</w:t></w:r></w:p></w:body></w:document>"#,
+        )
+        .unwrap();
+        docx.finish().unwrap();
+        std::fs::write(folder.join("202612311.docx"), b"broken").unwrap();
+        let today = Shift::parse("2027-01-01", 2).unwrap().date();
+
+        let view = import_week_reports(database_path.clone(), None, today, vec![folder]).unwrap();
+        let value = serde_json::to_value(view).unwrap();
+        let mut keys: Vec<_> = value.as_object().unwrap().keys().collect();
+        keys.sort();
+        assert_eq!(keys, ["changed", "incomplete", "unreadable", "week"]);
+        assert_eq!(
+            value["changed"],
+            serde_json::json!([{ "date": "2026-12-31", "code": 3 }])
+        );
+        assert_eq!(
+            value["unreadable"],
+            serde_json::json!([{ "date": "2026-12-31", "code": 1 }])
+        );
+        assert_eq!(value["incomplete"], false);
+        assert_eq!(value["week"]["week"]["start"], "2026-12-28");
+        assert_eq!(value["week"]["shiftCount"], 1);
+
+        // With no standard folder to search, the search is partial.
+        let view = import_week_reports(database_path, None, today, Vec::new()).unwrap();
+        assert!(view.incomplete);
     }
 
     #[test]

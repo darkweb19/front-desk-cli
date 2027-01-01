@@ -1,10 +1,11 @@
 use crate::dto::{
     ActivityView, HistoryDetailView, HistoryMonthView, HistoryRowView, HistoryWeekView,
-    MonthWeekView, NoteView, PublicationJobView, ShiftReportView, ShiftView, TemplateView,
-    WeekSpanView,
+    MonthWeekView, NoteView, PublicationJobView, ShiftKey, ShiftReportView, ShiftView,
+    TemplateView, WeekReportsView, WeekSpanView,
 };
 use frontdesk_core::history::{
-    HistoryDetail, HistoryMonth, HistoryRow, HistoryWeek, ShiftDetails, ShiftReportLookup, WeekSpan,
+    HistoryDetail, HistoryMonth, HistoryRow, HistoryWeek, ShiftDetails, ShiftReportLookup,
+    WeekReports, WeekSpan,
 };
 use frontdesk_core::publication::{JobStatus, PublicationStage};
 use frontdesk_core::{Activity, Shift, ShiftLog};
@@ -105,6 +106,15 @@ pub(crate) fn history_week_view(week: HistoryWeek) -> HistoryWeekView {
         later: week.later.map(|date| date.to_string()),
         rows: week.rows.into_iter().map(HistoryRowView::from).collect(),
         shift_count: week.shift_count,
+    }
+}
+
+pub(crate) fn week_reports_view(reports: WeekReports) -> WeekReportsView {
+    WeekReportsView {
+        week: history_week_view(reports.week),
+        changed: reports.changed.into_iter().map(ShiftKey::from).collect(),
+        unreadable: reports.unreadable.into_iter().map(ShiftKey::from).collect(),
+        incomplete: reports.incomplete,
     }
 }
 

@@ -134,6 +134,15 @@ pub(crate) struct HistoryWeekView {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub(crate) struct WeekReportsView {
+    pub(crate) week: HistoryWeekView,
+    pub(crate) changed: Vec<ShiftKey>,
+    pub(crate) unreadable: Vec<ShiftKey>,
+    pub(crate) incomplete: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct MonthWeekView {
     #[serde(flatten)]
     pub(crate) span: WeekSpanView,
