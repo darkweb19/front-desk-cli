@@ -121,8 +121,21 @@ export interface HistoryWeek {
   recent: WeekSpan[];
   earlier: string | null;
   later: string | null;
+  /** Shifts of the week with records. `rows` also lists regular shifts that have none. */
+  shiftCount: number;
   /** Newest day first, then ascending shift code. */
   rows: HistoryRow[];
+}
+/** What a search of the open week's Word reports found. */
+export interface WeekReports {
+  /** The same week, read after the imports. */
+  week: HistoryWeek;
+  /** Shifts whose report was imported or updated. */
+  changed: Shift[];
+  /** Shifts without records whose report file could not be read. */
+  unreadable: Shift[];
+  /** Part of the searched folders could not be read. */
+  incomplete: boolean;
 }
 export interface MonthWeek extends WeekSpan {
   shiftCount: number;
@@ -309,6 +322,8 @@ export const api = {
   searchHistory: (filters: HistoryFilters, offset: number) =>
     invoke<HistoryPage>("search_history", { ...filters, offset }),
   historyWeek: (date: string | null) => invoke<HistoryWeek>("load_history_week", { date }),
+  // Slow: may search folders for the week's Word reports.
+  weekReports: (date: string | null) => invoke<WeekReports>("load_week_reports", { date }),
   historyWeeks: (month: string | null) => invoke<HistoryMonth>("list_history_weeks", { month }),
   findLocalReports: (name: string, folder: string | null) =>
     invoke<{ paths: string[]; incomplete: boolean }>("find_local_reports", { name, folder }),
