@@ -160,12 +160,11 @@ pub fn restore(database: &Path, source: &Path) -> Result<(), BackupError> {
              UNION ALL SELECT 1 FROM shift_draft
              UNION ALL SELECT 1 FROM guard_profile
              UNION ALL SELECT 1 FROM guard_preset UNION ALL SELECT 1 FROM shift_guards
-             UNION ALL SELECT 1 FROM imported_report
          )",
         [],
         |row| row.get(0),
     )?;
-    if has_records {
+    if has_records || has_reports_to_keep(&tx)? {
         return Err(BackupError::NotEmpty);
     }
 
@@ -175,8 +174,12 @@ pub fn restore(database: &Path, source: &Path) -> Result<(), BackupError> {
         return Err(BackupError::IncompatibleJobs);
     }
     // Opening a report saves the weather even when nothing is logged, so weather
-    // alone says nothing about a shift and must not stop a restore.
-    tx.execute_batch("DELETE FROM main.selected_shift; DELETE FROM main.shift_weather;")?;
+    // alone says nothing about a shift and must not stop a restore. Any imports
+    // still here can be made again.
+    tx.execute_batch(
+        "DELETE FROM main.selected_shift; DELETE FROM main.shift_weather;
+         DELETE FROM main.imported_report;",
+    )?;
     copy_records(&tx, "backup", "main")?;
     // A path from another kind of system names no file here.
     if family != std::env::consts::FAMILY {
@@ -213,6 +216,25 @@ pub fn restore(database: &Path, source: &Path) -> Result<(), BackupError> {
         let _ = folder.keep();
     }
     Ok(())
+}
+
+/// History imports reports by itself. One of those whose file is still where it
+/// was read from can be imported again; any other is a record to keep.
+fn has_reports_to_keep(connection: &Connection) -> rusqlite::Result<bool> {
+    let mut statement =
+        connection.prepare("SELECT automatic, source_path FROM main.imported_report")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let automatic: bool = row.get(0)?;
+        let source: Option<Vec<u8>> = row.get(1)?;
+        let file_remains = source.and_then(decode_path).is_some_and(|source| {
+            fs::symlink_metadata(source).is_ok_and(|metadata| metadata.is_file())
+        });
+        if !(automatic && file_remains) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn private_directory(prefix: &str) -> tempfile::Builder<'_, '_> {
@@ -510,6 +532,7 @@ mod tests {
 
     use chrono::DateTime;
 
+    use crate::history::ShiftReportLookup;
     use crate::native_path::encode_path;
     use crate::publication::PublicationQueue;
     use crate::reporting::ReportSnapshot;
@@ -874,6 +897,62 @@ mod tests {
             restore(&directory.path().join("target.sqlite3"), &backup),
             Err(BackupError::Invalid)
         ));
+    }
+
+    #[test]
+    fn a_restore_replaces_only_reports_that_can_be_imported_again() {
+        let directory = tempfile::tempdir().unwrap();
+        let backup = backup_with_an_import(directory.path());
+        // A new installation in which History has already imported a report.
+        let new_install = |name: &str| {
+            let folder = directory.path().join(name);
+            fs::create_dir(&folder).unwrap();
+            let word = folder.join("202608151.docx");
+            fs::copy(directory.path().join("202608152.docx"), &word).unwrap();
+            let database = folder.join("frontdesk.sqlite3");
+            let mut log = ShiftLog::open(&database).unwrap();
+            let found = log
+                .import_shift_report(
+                    Shift::parse("2026-08-15", 1).unwrap(),
+                    &folder.join("publication"),
+                    std::slice::from_ref(&folder),
+                )
+                .unwrap();
+            assert!(matches!(found, ShiftReportLookup::Imported { .. }));
+            (database, word, log)
+        };
+        let imported = |database: &Path| -> String {
+            ShiftLog::open(database)
+                .unwrap()
+                .connection
+                .query_row(
+                    "SELECT group_concat(shift_code) FROM imported_report",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap()
+        };
+
+        let (database, ..) = new_install("found");
+        restore(&database, &backup).unwrap();
+        // Only the report from the backup remains.
+        assert_eq!(imported(&database), "2");
+
+        let (database, word, _) = new_install("gone");
+        fs::remove_file(word).unwrap();
+        assert!(matches!(
+            restore(&database, &backup),
+            Err(BackupError::NotEmpty)
+        ));
+        assert_eq!(imported(&database), "1");
+
+        let (database, word, mut log) = new_install("chosen");
+        log.import_local_report(&word).unwrap();
+        assert!(matches!(
+            restore(&database, &backup),
+            Err(BackupError::NotEmpty)
+        ));
+        assert_eq!(imported(&database), "1");
     }
 
     #[test]
