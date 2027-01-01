@@ -13,7 +13,7 @@ use crate::publication::{PublicationQueue, RecordedReport};
 use crate::{Shift, ShiftLog};
 
 use super::HistoryError;
-use super::imported::ImportKind;
+use super::imported::{ImportKind, has_history_content};
 
 /// What came of looking for a shift's report.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -34,16 +34,16 @@ pub enum ShiftReportLookup {
 }
 
 /// A search for one shift's report, and what came of it.
-struct Lookup {
-    shift: Shift,
+pub(super) struct Lookup {
+    pub(super) shift: Shift,
     /// The first file that read as the shift's report.
-    found: Option<(PathBuf, ReadReport)>,
+    pub(super) found: Option<(PathBuf, ReadReport)>,
     /// The first file that exists but did not read.
-    unreadable: Option<(String, LocalReportError)>,
+    pub(super) unreadable: Option<(String, LocalReportError)>,
 }
 
 impl Lookup {
-    fn new(shift: Shift) -> Self {
+    pub(super) fn new(shift: Shift) -> Self {
         Self {
             shift,
             found: None,
@@ -95,7 +95,7 @@ impl ShiftLog {
         spool_root: &Path,
         search_roots: &[PathBuf],
     ) -> Result<ShiftReportLookup, HistoryError> {
-        if self.has_history_content(shift)? {
+        if has_history_content(&self.connection, shift)? {
             return Ok(ShiftReportLookup::Unneeded);
         }
 
@@ -108,8 +108,12 @@ impl ShiftLog {
         ] = lookups;
         if let Some((source, report)) = found {
             let file_name = report.file_name.clone();
-            self.store_local_report(report, &source, ImportKind::Found)?;
-            return Ok(ShiftReportLookup::Imported { file_name });
+            let stored = self.store_local_report(report, &source, ImportKind::Found)?;
+            return Ok(if stored {
+                ShiftReportLookup::Imported { file_name }
+            } else {
+                ShiftReportLookup::Unneeded
+            });
         }
         Ok(match unreadable {
             Some((file_name, error)) => ShiftReportLookup::Unreadable {
@@ -123,7 +127,7 @@ impl ShiftLog {
     /// Try the files that publication recorded for each shift, then search the
     /// folders once for the shifts still without a report. Nothing is stored.
     /// Returns whether part of that search could not be read.
-    fn look_up_reports(
+    pub(super) fn look_up_reports(
         &self,
         lookups: &mut [Lookup],
         spool_root: &Path,
@@ -183,16 +187,6 @@ impl ShiftLog {
         let mut seen = HashSet::new();
         folders.retain(|folder| folder.is_absolute() && seen.insert(folder.clone()));
         Ok(folders)
-    }
-
-    fn has_history_content(&self, shift: Shift) -> Result<bool, HistoryError> {
-        Ok(self.connection.query_row(
-            "SELECT EXISTS(SELECT 1 FROM activity WHERE shift_date = ?1 AND shift_code = ?2)
-                 OR EXISTS(SELECT 1 FROM handover_note WHERE shift_date = ?1 AND shift_code = ?2)
-                 OR EXISTS(SELECT 1 FROM imported_report WHERE shift_date = ?1 AND shift_code = ?2)",
-            params![shift.date().to_string(), shift.code()],
-            |row| row.get(0),
-        )?)
     }
 }
 

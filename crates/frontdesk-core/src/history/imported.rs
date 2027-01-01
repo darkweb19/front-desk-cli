@@ -65,7 +65,8 @@ impl ShiftLog {
     }
 
     /// Store a report read from `source`, unless the shift already holds the
-    /// same one. Returns whether it was added.
+    /// same one. A report FrontDesk found is not stored for a shift that has
+    /// something to show by now. Returns whether it was added.
     pub(super) fn store_local_report(
         &mut self,
         report: ReadReport,
@@ -80,6 +81,10 @@ impl ShiftLog {
         let tx = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        // A shift can gain records while its report is looked for and read.
+        if kind == ImportKind::Found && has_history_content(&tx, report.shift)? {
+            return Ok(false);
+        }
         let (count, duplicate) = {
             let mut statement = tx.prepare(
                 "SELECT id, text, file_name = ?3 COLLATE NOCASE
@@ -141,6 +146,17 @@ impl ShiftLog {
         tx.commit()?;
         Ok(duplicate.is_none())
     }
+}
+
+/// Whether the shift has saved activities or notes, or an imported report.
+pub(super) fn has_history_content(connection: &Connection, shift: Shift) -> rusqlite::Result<bool> {
+    connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM activity WHERE shift_date = ?1 AND shift_code = ?2)
+             OR EXISTS(SELECT 1 FROM handover_note WHERE shift_date = ?1 AND shift_code = ?2)
+             OR EXISTS(SELECT 1 FROM imported_report WHERE shift_date = ?1 AND shift_code = ?2)",
+        params![shift.date().to_string(), shift.code()],
+        |row| row.get(0),
+    )
 }
 
 pub(super) fn newest_records(
@@ -267,7 +283,25 @@ mod tests {
     }
 
     #[test]
-    fn version_ten_imports_are_kept_and_learn_their_file_when_it_is_found() {
+    fn a_found_report_is_not_stored_for_a_shift_that_has_gained_records() {
+        let (directory, mut log) = log();
+        let path = directory.path().join("202608152.docx");
+        log.add_note(Shift::parse("2026-08-15", 2).unwrap(), "Typed note")
+            .unwrap();
+
+        assert!(
+            !log.store_local_report(report("Sample text"), &path, ImportKind::Found)
+                .unwrap()
+        );
+        assert!(sources(&log).is_empty());
+        assert!(
+            log.store_local_report(report("Sample text"), &path, ImportKind::Chosen)
+                .unwrap()
+        );
+    }
+
+    #[test]
+    fn version_ten_imports_are_kept_and_learn_their_file_when_chosen() {
         let directory = tempfile::tempdir().unwrap();
         let database = directory.path().join("history.sqlite3");
         let schema = |log: &ShiftLog| -> String {
@@ -302,7 +336,7 @@ mod tests {
 
         let source = directory.path().join("202608152.docx");
         assert!(
-            !log.store_local_report(report("Sample text"), &source, ImportKind::Found)
+            !log.store_local_report(report("Sample text"), &source, ImportKind::Chosen)
                 .unwrap()
         );
         assert_eq!(sources(&log), [(Some(source), false)]);

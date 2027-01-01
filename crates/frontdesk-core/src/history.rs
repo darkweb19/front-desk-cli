@@ -4,12 +4,14 @@ mod details;
 mod imported;
 mod lookup;
 pub mod records;
+mod week_import;
 mod weeks;
 pub use details::ShiftDetails;
 pub(crate) use imported::MAX_IMPORTS_PER_SHIFT;
 pub use imported::{ImportedReport, ReportImport};
 pub use lookup::ShiftReportLookup;
 pub use records::{ReportActivity, ReportRecords};
+pub use week_import::WeekReports;
 pub use weeks::{HistoryMonth, HistoryWeek, MonthWeek, WeekSpan};
 
 use std::collections::BTreeMap;
