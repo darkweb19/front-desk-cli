@@ -37,12 +37,13 @@ function OriginalText({ report, open }: { report: ImportedReport; open: boolean 
   );
 }
 
-function lookupMessage(lookup: Exclude<Lookup, { kind: "idle" | "loading" }>) {
+function lookupMessage(lookup: Exclude<Lookup, { kind: "idle" | "loading" }>, isToday: boolean) {
   if (lookup.kind === "missing") {
     return {
-      title: "No report file found for this shift",
+      // Today's report may not be written yet.
+      title: isToday ? "No report file found for this shift yet" : "No report file found for this shift",
       lines: [
-        "Checked Desktop, Documents, and Downloads.",
+        "Checked Desktop, Documents, Downloads, and the saved Word folders.",
         ...(lookup.incomplete ? ["Part of those folders could not be read, so the file may have been missed."] : []),
       ],
     };
@@ -56,13 +57,14 @@ function lookupMessage(lookup: Exclude<Lookup, { kind: "idle" | "loading" }>) {
   return { title: "Could not look for this shift's report", lines: [lookup.reason] };
 }
 
-function ReportLookup({ lookup, onLookAgain, onFindManually }: {
+function ReportLookup({ lookup, isToday, onLookAgain, onFindManually }: {
   lookup: Lookup;
+  isToday: boolean;
   onLookAgain: () => void;
   onFindManually: () => void;
 }) {
   if (lookup.kind === "idle") return null;
-  const message = lookup.kind === "loading" ? null : lookupMessage(lookup);
+  const message = lookup.kind === "loading" ? null : lookupMessage(lookup, isToday);
   return (
     <section>
       <h3>Activities</h3>
@@ -92,10 +94,11 @@ function ReportLookup({ lookup, onLookAgain, onFindManually }: {
   );
 }
 
-function DetailBody({ detail, records, lookup, onLookAgain, onFindManually }: {
+function DetailBody({ detail, records, lookup, isToday, onLookAgain, onFindManually }: {
   detail: HistoryDetail;
   records: ShiftRecords;
   lookup: Lookup;
+  isToday: boolean;
   onLookAgain: () => void;
   onFindManually: () => void;
 }) {
@@ -111,7 +114,7 @@ function DetailBody({ detail, records, lookup, onLookAgain, onFindManually }: {
           ))}
         </dl>
       )}
-      <ReportLookup lookup={lookup} onLookAgain={onLookAgain} onFindManually={onFindManually} />
+      <ReportLookup lookup={lookup} isToday={isToday} onLookAgain={onLookAgain} onFindManually={onFindManually} />
       {lookup.kind === "idle" && !records.unsplit && (
         <>
           <RecordSection title="Activities" count={records.activities.length} empty="No activities.">
@@ -150,8 +153,10 @@ function DetailBody({ detail, records, lookup, onLookAgain, onFindManually }: {
   );
 }
 
-export function ShiftDetail({ shift, detail, lookup, headingRef, onBack, onLookAgain, onFindManually }: {
+export function ShiftDetail({ shift, today, detail, lookup, headingRef, onBack, onLookAgain, onFindManually }: {
   shift: Shift | null;
+  /** The Toronto date, once a week has loaded. */
+  today: string | undefined;
   detail: HistoryDetail | null;
   lookup: Lookup;
   headingRef: Ref<HTMLHeadingElement>;
@@ -184,7 +189,7 @@ export function ShiftDetail({ shift, detail, lookup, headingRef, onBack, onLookA
         </div>
       </div>
       {detail && records && <DetailBody key={key} detail={detail} records={records} lookup={lookup}
-          onLookAgain={onLookAgain} onFindManually={onFindManually} />}
+          isToday={shift?.date === today} onLookAgain={onLookAgain} onFindManually={onFindManually} />}
     </section>
   );
 }

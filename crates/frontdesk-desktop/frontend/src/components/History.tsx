@@ -638,6 +638,7 @@ export function History({ active }: { active: boolean }) {
         )}
         <ShiftDetail
           shift={selection.shift}
+          today={weeks.week?.today}
           detail={selection.detail}
           lookup={selection.lookup}
           headingRef={detailHeadingRef}
