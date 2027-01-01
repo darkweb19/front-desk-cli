@@ -152,9 +152,19 @@ export interface ReportRecords {
   relievedBy: string | null;
   startTime: string | null;
   endTime: string | null;
+  address: string | null;
   weather: string | null;
   activities: { time: string; message: string }[];
   notes: string[];
+}
+export interface ShiftDetails {
+  guard: string | null;
+  relieved: string | null;
+  relievedBy: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  address: string | null;
+  weather: string | null;
 }
 export interface ShiftReportResult {
   status: "imported" | "unneeded" | "missing" | "unreadable";
@@ -168,6 +178,7 @@ export interface HistoryDetail {
   notes: Note[];
   publications: PublicationJob[];
   importedReports: ImportedReport[];
+  details: ShiftDetails | null;
 }
 export interface HistoryFilters {
   text: string;
