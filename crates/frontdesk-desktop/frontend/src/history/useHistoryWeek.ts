@@ -37,6 +37,7 @@ export function useHistoryWeek({ onReports, onError }: {
   const latestLoad = useRef<Promise<unknown>>(Promise.resolve());
   // Known at once, unlike `lookingFor`, so a week opened again shares its lookup.
   const lookups = useRef(new Set<string>());
+  const lookupStarted = useRef(-Infinity);
   // Set by cancel(), so that a lookup still on its way changes nothing.
   const dropped = useRef(false);
 
@@ -57,6 +58,7 @@ export function useHistoryWeek({ onReports, onError }: {
     const { start } = next.week;
     if (lookups.current.has(start)) return;
     lookups.current.add(start);
+    lookupStarted.current = performance.now();
     setLookingFor((weeks) => [...weeks, start]);
     // What a lookup finds counts only while its week is the one shown.
     const stillShown = () => !dropped.current && shown.current?.week.start === start;
@@ -121,6 +123,11 @@ export function useHistoryWeek({ onReports, onError }: {
     return shown.current ? weekDate(shown.current.week) : null;
   }
 
+  /** Milliseconds since the week's reports were last looked for. */
+  function lookupAge(): number {
+    return performance.now() - lookupStarted.current;
+  }
+
   /** Drop a load, and a report lookup, that are still on their way. */
   function cancel() {
     request.current += 1;
@@ -142,6 +149,7 @@ export function useHistoryWeek({ onReports, onError }: {
     unreadable,
     load,
     current,
+    lookupAge,
     cancel,
     updateRow,
   };

@@ -65,6 +65,8 @@ const initialFilters: HistoryFilters = {
 
 // The width at which History shows one pane at a time, as in styles.css.
 const onePane = "(max-width: 800px)";
+// Switching back to the window looks for reports again only after this long.
+const focusLookupGap = 30_000;
 
 function isFiltering(filters: HistoryFilters) {
   return Boolean(
@@ -278,6 +280,28 @@ export function History({ active }: { active: boolean }) {
   useEffect(() => {
     if (active && !searching.current) void openWeek(weeks.current(), true);
   }, [active]);
+
+  // A report saved in Word shows up when the guard switches back. The shown week
+  // is asked for by its own date, and what is selected stays selected.
+  async function refreshWeek(date: string) {
+    setError("");
+    try {
+      if (await weeks.load(date)) void selectionRef.current.reload();
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  const onWindowFocus = useRef(() => {});
+  onWindowFocus.current = () => {
+    if (!active || results || busy || !weeks.week || weeks.loading) return;
+    if (weeks.lookupAge() >= focusLookupGap) void refreshWeek(weeks.week.week.start);
+  };
+  useEffect(() => {
+    const listener = () => onWindowFocus.current();
+    window.addEventListener("focus", listener);
+    return () => window.removeEventListener("focus", listener);
+  }, []);
 
   function selectShift(shift: Shift) {
     setError("");
