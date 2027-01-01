@@ -84,15 +84,18 @@ pub(crate) async fn get_history_detail(
 ) -> Result<HistoryDetailView, String> {
     let shift = shift.parse()?;
     let path = state.database_path.clone();
-    blocking(move || {
-        let log = ShiftLog::open(path)
-            .map_err(|error| format!("Could not open shift history: {error}"))?;
-        let detail = log
-            .history_detail(shift)
-            .map_err(|error| format!("Could not load shift details: {error}"))?;
-        Ok(history_detail_view(shift, detail))
-    })
-    .await
+    blocking(move || load_history_detail(path, shift)).await
+}
+
+fn load_history_detail(database_path: PathBuf, shift: Shift) -> Result<HistoryDetailView, String> {
+    let log = ShiftLog::open(&database_path)
+        .map_err(|error| format!("Could not open shift history: {error}"))?;
+    let load_failed = |error| format!("Could not load shift details: {error}");
+    let detail = log.history_detail(shift).map_err(load_failed)?;
+    let details = log
+        .shift_details(shift, &database_path.with_file_name("publication"))
+        .map_err(load_failed)?;
+    Ok(history_detail_view(shift, detail, details))
 }
 
 /// Import the report of a shift History has nothing to show for, so that
@@ -283,6 +286,75 @@ mod tests {
         assert_eq!(imported.status, "imported");
         assert_eq!(imported.file_name.as_deref(), Some("202608141.docx"));
         assert_eq!(load().status, "unneeded");
+    }
+
+    #[test]
+    fn shift_details_and_records_use_the_field_names_the_ui_reads() {
+        let directory = tempfile::tempdir().unwrap();
+        let database_path = directory.path().join("frontdesk.sqlite3");
+        let shift = Shift::parse("2026-08-15", 2).unwrap();
+        let mut log = ShiftLog::open(&database_path).unwrap();
+        let load = || {
+            serde_json::to_value(load_history_detail(database_path.clone(), shift).unwrap())
+                .unwrap()
+        };
+        assert_eq!(load()["details"], serde_json::Value::Null);
+
+        log.add_note(shift, "Sample handover").unwrap();
+        let mut details = load()["details"].clone();
+        assert!(details["address"].is_string());
+        details["address"] = "address".into();
+        assert_eq!(
+            details,
+            serde_json::json!({
+                "guard": null,
+                "relieved": null,
+                "relievedBy": null,
+                "startTime": null,
+                "endTime": null,
+                "address": "address",
+                "weather": null,
+            })
+        );
+
+        log.save_shift_guards(
+            shift,
+            &frontdesk_core::GuardDetails {
+                on_duty: "Casey Example".into(),
+                relieved: "Jordan Example".into(),
+                relieving: "Taylor Example".into(),
+                start_time: "07:00".into(),
+                end_time: "15:00".into(),
+            },
+            None,
+        )
+        .unwrap();
+        let word = directory.path().join("202608152.docx");
+        frontdesk_core::reporting::ReportSnapshot::load_with_weather(&mut log, shift, || {
+            "Clear / 20 °C".to_owned()
+        })
+        .unwrap()
+        .export_word(directory.path())
+        .unwrap();
+        log.import_local_report(&word).unwrap();
+
+        let records = load()["importedReports"][0]["records"].clone();
+        let mut keys: Vec<_> = records.as_object().unwrap().keys().collect();
+        keys.sort();
+        assert_eq!(
+            keys,
+            [
+                "activities",
+                "address",
+                "endTime",
+                "guard",
+                "notes",
+                "relieved",
+                "relievedBy",
+                "startTime",
+                "weather",
+            ]
+        );
     }
 
     #[test]

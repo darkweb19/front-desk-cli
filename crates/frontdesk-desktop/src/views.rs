@@ -4,7 +4,7 @@ use crate::dto::{
     WeekSpanView,
 };
 use frontdesk_core::history::{
-    HistoryDetail, HistoryMonth, HistoryRow, HistoryWeek, ShiftReportLookup, WeekSpan,
+    HistoryDetail, HistoryMonth, HistoryRow, HistoryWeek, ShiftDetails, ShiftReportLookup, WeekSpan,
 };
 use frontdesk_core::publication::{JobStatus, PublicationStage};
 use frontdesk_core::{Activity, Shift, ShiftLog};
@@ -124,7 +124,11 @@ pub(crate) fn history_month_view(month: HistoryMonth) -> HistoryMonthView {
     }
 }
 
-pub(crate) fn history_detail_view(shift: Shift, detail: HistoryDetail) -> HistoryDetailView {
+pub(crate) fn history_detail_view(
+    shift: Shift,
+    detail: HistoryDetail,
+    details: Option<ShiftDetails>,
+) -> HistoryDetailView {
     HistoryDetailView {
         shift: shift.into(),
         activities: detail
@@ -142,6 +146,7 @@ pub(crate) fn history_detail_view(shift: Shift, detail: HistoryDetail) -> Histor
             .collect(),
         publications: jobs_view(detail.publications),
         imported_reports: detail.imported_reports,
+        details,
     }
 }
 

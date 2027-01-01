@@ -157,6 +157,7 @@ pub(crate) struct HistoryDetailView {
     pub(crate) notes: Vec<NoteView>,
     pub(crate) publications: Vec<PublicationJobView>,
     pub(crate) imported_reports: Vec<frontdesk_core::history::ImportedReport>,
+    pub(crate) details: Option<frontdesk_core::history::ShiftDetails>,
 }
 
 #[derive(Clone, Debug, Serialize)]
