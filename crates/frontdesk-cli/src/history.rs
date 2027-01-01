@@ -1,7 +1,7 @@
 use std::io::Write;
 
-use frontdesk_core::Shift;
-use frontdesk_core::history::{HistoryQuery, ImportedReport, PublicationFilter};
+use frontdesk_core::history::{HistoryQuery, ImportedReport, PublicationFilter, ShiftDetails};
+use frontdesk_core::{Shift, default_database_path};
 
 use crate::{Result, open_log};
 
@@ -73,8 +73,13 @@ pub(crate) fn detail(args: &[String], output: &mut dyn Write) -> Result {
         return Err("Use --history-shift YYYY-MM-DD CODE.".into());
     };
     let shift = Shift::parse(date, code.parse()?)?;
-    let detail = open_log()?.history_detail(shift)?;
+    let log = open_log()?;
+    let detail = log.history_detail(shift)?;
+    let spool_root = default_database_path()?.with_file_name("publication");
     writeln!(output, "{shift}")?;
+    if let Some(details) = log.shift_details(shift, &spool_root)? {
+        header(details, output)?;
+    }
     let imported_only = detail.activities.is_empty() && detail.notes.is_empty();
     writeln!(output, "Activities")?;
     for activity in detail.activities {
@@ -97,6 +102,24 @@ pub(crate) fn detail(args: &[String], output: &mut dyn Write) -> Result {
     writeln!(output, "Publication jobs")?;
     for job in detail.publications {
         writeln!(output, "  #{}  {}  {}", job.id, job.file_name, job.stage)?;
+    }
+    Ok(())
+}
+
+fn header(details: ShiftDetails, output: &mut dyn Write) -> Result {
+    let time = match (details.start_time, details.end_time) {
+        (Some(start), Some(end)) => Some(format!("{start} to {end}")),
+        _ => None,
+    };
+    for (label, value, missing) in [
+        ("Guard", details.guard, "Not set"),
+        ("Relieved", details.relieved, "Not set"),
+        ("Relieved by", details.relieved_by, "Not set"),
+        ("Shift time", time, "Not set"),
+        ("Address", details.address, "Not recorded"),
+        ("Weather", details.weather, "Not recorded"),
+    ] {
+        writeln!(output, "{label}: {}", value.as_deref().unwrap_or(missing))?;
     }
     Ok(())
 }

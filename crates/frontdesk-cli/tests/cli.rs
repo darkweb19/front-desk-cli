@@ -3,7 +3,7 @@ use std::process::Command;
 
 use frontdesk_core::local_reports::read_report;
 use frontdesk_core::reporting::ReportSnapshot;
-use frontdesk_core::{Shift, ShiftLog};
+use frontdesk_core::{GuardDetails, Shift, ShiftLog};
 
 #[test]
 fn separate_invocations_record_and_list_the_same_activity() {
@@ -259,6 +259,44 @@ fn history_filters_and_details_leave_the_active_shift_unchanged() {
 }
 
 #[test]
+fn history_details_label_the_header_of_a_logged_shift() {
+    let data = tempfile::tempdir().unwrap();
+    command(&data, &["--shift", "2026-08-15", "2"]);
+    command(&data, &["--note", "Sample handover"]);
+
+    let details = command(&data, &["--history-shift", "2026-08-15", "2"]);
+    for line in [
+        "Guard: Not set",
+        "Relieved: Not set",
+        "Relieved by: Not set",
+        "Shift time: Not set",
+        "Weather: Not recorded",
+    ] {
+        assert!(details.lines().any(|found| found == line), "{details}");
+    }
+    assert!(details.contains("Address: "));
+
+    ShiftLog::open(data.path().join("frontdesk.sqlite3"))
+        .unwrap()
+        .save_shift_guards(
+            Shift::parse("2026-08-15", 2).unwrap(),
+            &GuardDetails {
+                on_duty: "Casey Example".into(),
+                relieved: "Jordan Example".into(),
+                relieving: "Taylor Example".into(),
+                start_time: "23:00".into(),
+                end_time: "07:00".into(),
+            },
+            None,
+        )
+        .unwrap();
+    let details = command(&data, &["--history-shift", "2026-08-15", "2"]);
+    assert!(details.contains("Guard: Casey Example\n"));
+    assert!(details.contains("Relieved by: Taylor Example\n"));
+    assert!(details.contains("Shift time: 23:00 to 07:00\n"));
+}
+
+#[test]
 fn history_details_show_an_imported_report_until_the_shift_has_records() {
     let data = tempfile::tempdir().unwrap();
     let elsewhere = tempfile::tempdir().unwrap();
@@ -282,6 +320,7 @@ fn history_details_show_an_imported_report_until_the_shift_has_records() {
     assert!(details.contains("Imported report 202608152.docx"));
     assert!(details.contains("    09:00  Sample lobby inspection"));
     assert!(details.contains("    Sample handover"));
+    assert!(!details.contains("Guard:"));
 
     command(&data, &["--shift", "2026-08-15", "2"]);
     command(&data, &["--note", "Saved here"]);
