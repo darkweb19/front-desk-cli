@@ -145,7 +145,9 @@ The details card at the top of the pane shows Guard, Relieved, Relieved by, Shif
 - Weather comes from the published Word copy of the shift, then from the observation saved when a report was made while the shift was current, then shows **Not recorded**. An unpublished shift whose reports were all made later, or before FrontDesk saved the weather, shows **Not recorded**.
 - The address comes from the Word template or the imported report.
 
-History opens on the current week, from Monday through Sunday in the America/Toronto calendar, and lists every shift of that week grouped by day, newest day first. The buttons above the list open this week, last week, 2 weeks ago, or 3 weeks ago. The arrows beside them move one week at a time and continue past those four weeks while older shifts exist. **Choose week** opens a calendar that lists the weeks of a month with the number of shifts in each; choose a row to open that week. Opening a week selects its newest shift, so its records or its Word report show without another click. In a narrow window, where one pane shows at a time, the list appears first and no shift is selected. Returning to History reloads the open week. **Search & filters** searches all weeks and shows paged results in place of the week list. **Clear search** returns to the open week.
+History opens on the current week, from Monday through Sunday in the America/Toronto calendar, and lists that week's shifts grouped by day, newest day first. The buttons above the list open this week, last week, 2 weeks ago, or 3 weeks ago. The arrows beside them move one week at a time and continue past those four weeks while older shifts exist. **Choose week** opens a calendar that lists the weeks of a month with the number of shifts in each; choose a row to open that week. Opening a week imports the reports of its empty shifts and selects its newest shift with records, so they show without a click. History never opens an empty shift by itself. In a narrow window, where one pane shows at a time, the list appears first and no shift is selected. Returning to History reloads the open week and reads recent imported reports again. **Search & filters** searches all weeks and shows paged results in place of the week list. **Clear search** returns to the open week.
+
+The core decides which shifts a date always has: 1, 2, and 3 from Monday to Friday, and 4 and 5 on Saturday and Sunday. Each day of the open week up to today lists them, whether or not anything is stored. A shift with nothing stored shows **No report yet** today and **No report found** on earlier days, or **Report can't be read** when its file cannot be opened. A shift with any other number shows when it has records. Days after today get no empty rows, though records dated ahead still show. The week's shift total, the calendar, and search count only shifts with stored records.
 
 Shifts dated in a future week can be opened with the later arrow or in the calendar. A future week without shifts cannot be opened.
 
@@ -161,7 +163,7 @@ cargo run --locked -p frontdesk-cli -- --history-shift 2026-08-15 2
 
 ### Bring an existing Word or PDF into History
 
-For a shift that History doesn't list, open **History → Find local report** and enter a filename such as `202612093.docx` or `202612093.pdf`. Enter `202612093` to check for both formats. FrontDesk searches subfolders of the operating system’s Desktop, Documents, and Downloads folders. Select **Choose folder** to search another location, such as a local archive.
+For a report that History did not find by itself, such as one kept in another folder, open **History → Find local report** and enter a filename such as `202612093.docx` or `202612093.pdf`. Enter `202612093` to check for both formats. FrontDesk searches subfolders of the operating system’s Desktop, Documents, and Downloads folders. Select **Choose folder** to search another location, such as a local archive.
 
 Choose the correct path when multiple copies match. **Import selected report** reads the chosen file, assigns the text to the date and shift code in its filename, then opens the week of that shift in History and selects the shift. History search includes imported filenames and text. Identical extracted text from the same report filename is imported once. Changed text can appear as a separate imported report. FrontDesk backups include the imported text.
 
@@ -169,32 +171,51 @@ PDFs need an embedded text layer. For scanned files, run OCR in your PDF applica
 
 ### Import a shift's report automatically
 
-Selecting a shift in History that has no saved activities, notes, or imported reports starts a lookup for that shift's report. No dialog or filename is needed. The lookup order is:
+Opening a week in History imports the report of each of its listed shifts that has no saved activities, notes, or imported reports, published or not. Selecting such a shift does the same for it alone. No dialog or filename is needed. The lookup order is:
 
 1. Files recorded by the shift's publication jobs, newest job first: the publication queue's Word copy, then the archived Word file, then the published PDF.
-2. Only if none of those exists, the shift's saved Word folder, then Desktop, Documents, and Downloads with their subfolders, for `YYYYMMDDN.docx` or `YYYYMMDDN.pdf`. A Word file is preferred over a PDF, and the most recently modified copy is used.
+2. Only if none of those can be read, a search for `YYYYMMDDN.docx` or `YYYYMMDDN.pdf` in the shift's saved Word folder, then Desktop, Documents, and Downloads, then the Word folder of every guard preset, with their subfolders. A Word file is preferred over a PDF, and the most recently modified copy is used.
+
+One walk of these folders serves all the shifts of the week. It stops at 32 folders, 12 levels of subfolders, 50,000 entries, and 100 copies of one report, and marks a search cut short as partial.
+
+A report is often imported while it is still being written. For seven days after a shift's date, opening its week reads the newest import of the shift again, as long as the shift has no saved activities or notes:
+
+- New text in the same file replaces the stored text, including for a report you imported yourself. Spacing alone does not count.
+- A file that cannot be read leaves the stored text as it is. Word can leave a file empty or missing for a moment while saving.
+- If the file is gone and FrontDesk imported it by itself, or an earlier version imported it without noting its file, FrontDesk looks for a file of the same name in the places above. Different text is added as a newer import, and the earlier one is kept.
+- If the file is gone and you imported it yourself, its text stays.
+
+Anything typed in FrontDesk wins over a report: a shift with saved activities or notes is never looked up or read again. Source files are never changed.
 
 The report text is split into timed activities and handover notes, plus guard, relieved, relieved by, shift times, weather, and address. The split is shown in the same format as a shift logged in FrontDesk. The original text stays under **Original text of** the file name. PDF reports are shown as plain text, because their line breaks do not show where an activity starts. So are Word reports that do not follow the shift report layout.
 
-The split records are derived from the stored text each time and are read-only. They never become activities or notes of the shift, and they never preview, export, or publish a report. Source files are never changed. Lookup, reading, and splitting stay in `frontdesk-core`.
+The split records are derived from the stored text each time and are read-only. They never become activities or notes of the shift, and they never preview, export, or publish a report. Lookup, reading, and splitting stay in `frontdesk-core`.
 
-If nothing is found, or the file cannot be read, the pane says so and offers **Look again** and **Find it manually**. The second opens the Find local report dialog. A search that found nothing is not repeated until the app restarts or **Look again** is chosen. Only shifts already listed in History are covered. Importing the same file again when only its spacing differs counts as already imported.
+If a selected shift's report is not found, or its file cannot be read, the pane says so and offers **Look again** and **Find it manually**. The second opens the Find local report dialog. A selected shift's search that found nothing is not repeated until the app restarts or **Look again** is chosen. Only shifts listed in History are looked up. Importing the same file again when only its spacing differs counts as already imported.
+
+Each import remembers the file it was read from and whether FrontDesk imported it by itself. A restore replaces the reports FrontDesk imported by itself while their files are still there. Any other imported report counts as a record, so the installation is not empty. Backups keep the file paths, and a restore on another kind of operating system drops them.
 
 The CLI's `--history-shift` prints an imported report's activities and notes when the shift has none of its own. The CLI does not look for or import files.
 
-Check this by hand with an isolated data folder. History lists a shift without records only when it has a publication job, so publish a sample report first. Use a sample made from the template, not a real report. Publication needs LibreOffice.
+Check this by hand with an isolated data folder. Use a sample made from the template, not a real report, and name it for shift 1 of a weekday in the past week, such as `YYYYMMDD1.docx`. The app also searches your own Desktop, Documents, and Downloads, so reports there are imported into the temporary database too.
 
 ```sh
 export FRONTDESK_DATA_DIR="$(mktemp -d)"
 export WORD_DIR="$(mktemp -d)"
-mkdir "$WORD_DIR/reports" "$WORD_DIR/archive"
-cp /path/to/sample-report.docx "$WORD_DIR/202608152.docx"
+cp /path/to/sample-report.docx "$WORD_DIR/YYYYMMDD1.docx"
+echo "$WORD_DIR"
 ```
 
-Open the desktop app with the same `FRONTDESK_DATA_DIR`. In **Reports → Publish**, set the two folders under **Destinations**, then publish the file from **Bulk Word**. Open **History**, choose the week of 2026-08-10 with **Choose week**, and check that 2026-08-15 / Shift 2 is selected. Its activities, notes, and an **Original text of 202608152.docx** section should appear without any dialog. Then check the CLI.
+Open the desktop app with the same `FRONTDESK_DATA_DIR`. In **Guard profiles**, create a sample profile and save a preset whose Word folder is the one just printed. Open **History** and check these cases:
+
+1. The week of that date lists shifts 1, 2, and 3 for each weekday through today, shifts 4 and 5 for each weekend day through today, and nothing for later days.
+2. The sample's row shows its counts without being clicked. Select it and check its activities, notes, and **Original text of** section.
+3. Change an activity in the sample in Word and save it. Open another section and return to History. The new text should show, still as one imported report.
+
+Then check the CLI.
 
 ```sh
-cargo run --locked -p frontdesk-cli -- --history-shift 2026-08-15 2
+cargo run --locked -p frontdesk-cli -- --history-shift YYYY-MM-DD 1
 ```
 
 The CLI should print the imported activities and notes. Then remove both temporary folders and unset the variables.
@@ -220,8 +241,8 @@ cargo run --locked -p frontdesk-cli -- --add-at 09:00 "Sample round"
 
 Open the desktop app with the same `FRONTDESK_DATA_DIR`. Open **History** and check that it opens on the current week. Then check these cases:
 
-1. Choose the week of 2025-12-29 with **Choose week**. Its two shifts should appear under 2026-01-02 first and 2025-12-31 second. The 2026-01-02 shift should be selected.
-2. Choose the week of 2025-12-22, which has no shifts. It should open with an empty list and no selected shift.
+1. Choose the week of 2025-12-29 with **Choose week**. Each day should list its regular shifts, newest day first, and the two shifts with records should stand under 2026-01-02 and 2025-12-31. The 2026-01-02 shift should be selected.
+2. Choose the week of 2025-12-22, which has no records. It should list only empty regular shifts, count no shifts, and select none.
 3. Open the week in which the third shift falls with the later arrow or **Choose week**. It should show that shift and select it. Then check that the week after it, which has no shifts, cannot be opened.
 4. Open the calendar for the month of the 2025-12-31 shift. Its row for the week of 2025-12-29 should show two shifts.
 5. Select **Search & filters**, search for "Sample round", and check that results from more than one week appear. Select **Clear search** and check that the open week returns.
