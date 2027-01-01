@@ -36,6 +36,8 @@ pub enum ShiftReportLookup {
 /// A search for one shift's report, and what came of it.
 pub(super) struct Lookup {
     pub(super) shift: Shift,
+    /// When set, only a file of this name will do, ignoring case.
+    pub(super) file_name: Option<String>,
     /// The first file that read as the shift's report.
     pub(super) found: Option<(PathBuf, ReadReport)>,
     /// The first file that exists but did not read.
@@ -46,14 +48,30 @@ impl Lookup {
     pub(super) fn new(shift: Shift) -> Self {
         Self {
             shift,
+            file_name: None,
             found: None,
             unreadable: None,
+        }
+    }
+
+    /// Look only for another copy of the report called `file_name`.
+    pub(super) fn named(shift: Shift, file_name: String) -> Self {
+        Self {
+            file_name: Some(file_name),
+            ..Self::new(shift)
         }
     }
 
     /// Read `candidates` in order until one is the shift's report.
     fn read_first(&mut self, candidates: impl IntoIterator<Item = RecordedReport>) {
         for RecordedReport { path, file_name } in candidates {
+            if self
+                .file_name
+                .as_ref()
+                .is_some_and(|wanted| !wanted.eq_ignore_ascii_case(&file_name))
+            {
+                continue;
+            }
             match read_report_as(&path, &file_name) {
                 Ok(report) if report.shift == self.shift => {
                     self.found = Some((path, report));

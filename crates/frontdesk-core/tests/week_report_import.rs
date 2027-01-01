@@ -213,3 +213,147 @@ fn any_week_can_be_loaded_and_a_partial_search_is_reported() {
         Err(HistoryError::InvalidWeekDate)
     ));
 }
+
+/// Put an import in the database as earlier versions did, with no file recorded.
+fn earlier_import(fixture: &Fixture, date: &str, code: u8, text: &str) {
+    let name = format!("{}{code}.docx", date.replace('-', ""));
+    rusqlite::Connection::open(fixture.path("frontdesk.sqlite3"))
+        .unwrap()
+        .execute(
+            "INSERT INTO imported_report (shift_date, shift_code, file_name, text)
+             VALUES (?1, ?2, ?3, ?4)",
+            rusqlite::params![date, code, name, text],
+        )
+        .unwrap();
+}
+
+#[test]
+fn a_report_imported_half_written_is_replaced_by_the_finished_one() {
+    let mut fixture = Fixture::new();
+    let file = fixture.report("desktop/202612311.docx", "First round");
+    let night = shift("2026-12-31", 1);
+    assert_eq!(fixture.load().changed, [night]);
+
+    // Spacing alone is not a change.
+    write_report(&file, "First   round");
+    assert!(fixture.load().changed.is_empty());
+
+    write_report(&file, "First round and second round");
+    let bytes = fs::read(&file).unwrap();
+    let loaded = fixture.load();
+    assert_eq!(loaded.changed, [night]);
+    assert_eq!(row(&loaded, night).imported_count, 1);
+    assert_eq!(fixture.texts(night), ["First round and second round"]);
+    assert_eq!(fs::read(&file).unwrap(), bytes);
+    assert!(fixture.load().changed.is_empty());
+
+    // Word can leave a file empty or away for a moment while saving.
+    for contents in [Some(&b""[..]), Some(b"broken"), None] {
+        match contents {
+            Some(contents) => fs::write(&file, contents).unwrap(),
+            None => fs::remove_file(&file).unwrap(),
+        }
+        let loaded = fixture.load();
+        assert!(loaded.changed.is_empty() && loaded.unreadable.is_empty());
+        assert_eq!(fixture.texts(night), ["First round and second round"]);
+    }
+}
+
+#[test]
+fn a_report_the_user_chose_follows_its_own_file_only() {
+    let mut fixture = Fixture::new();
+    let chosen = fixture.report("elsewhere/202612311.docx", "Chosen version");
+    let night = shift("2026-12-31", 1);
+    fixture.log.import_local_report(&chosen).unwrap();
+
+    write_report(&chosen, "Chosen version, finished");
+    assert_eq!(fixture.load().changed, [night]);
+    assert_eq!(fixture.texts(night), ["Chosen version, finished"]);
+
+    fs::remove_file(&chosen).unwrap();
+    fixture.report("desktop/202612311.docx", "Another copy");
+    assert!(fixture.load().changed.is_empty());
+    assert_eq!(fixture.texts(night), ["Chosen version, finished"]);
+}
+
+#[test]
+fn a_found_report_that_moved_is_followed_under_the_same_name() {
+    let mut fixture = Fixture::new();
+    let file = fixture.report("desktop/202612311.docx", "First round");
+    let night = shift("2026-12-31", 1);
+    fixture.load();
+    fs::remove_file(file).unwrap();
+
+    // A file of another name for the same shift is not a copy of it.
+    fs::create_dir_all(fixture.path("downloads")).unwrap();
+    fs::write(fixture.path("downloads/202612311.pdf"), b"not a PDF").unwrap();
+    let loaded = fixture.load();
+    assert!(loaded.changed.is_empty() && loaded.unreadable.is_empty());
+
+    fixture.report("downloads/202612311.DOCX", "Both rounds");
+    assert_eq!(fixture.load().changed, [night]);
+    assert_eq!(fixture.texts(night), ["Both rounds", "First round"]);
+    assert!(fixture.load().changed.is_empty());
+}
+
+#[test]
+fn an_import_from_an_earlier_version_gains_the_newer_text_and_keeps_the_old() {
+    let mut fixture = Fixture::new();
+    let night = shift("2026-12-31", 1);
+    let day = shift("2026-12-31", 2);
+    earlier_import(&fixture, "2026-12-31", 1, "Half written");
+    earlier_import(&fixture, "2026-12-31", 2, "Finished already");
+    fixture.report("desktop/202612311.docx", "Written to the end");
+    let same = fixture.report("desktop/202612312.docx", "Finished already");
+
+    assert_eq!(fixture.load().changed, [night]);
+    assert_eq!(fixture.texts(night), ["Written to the end", "Half written"]);
+    assert_eq!(fixture.texts(day), ["Finished already"]);
+    assert!(fixture.load().changed.is_empty());
+
+    // The matching file is now known, and followed like any other.
+    write_report(&same, "Finished, then corrected");
+    assert_eq!(fixture.load().changed, [day]);
+    assert_eq!(fixture.texts(day), ["Finished, then corrected"]);
+}
+
+#[test]
+fn a_shift_with_as_many_imports_as_it_can_hold_keeps_them() {
+    let mut fixture = Fixture::new();
+    let night = shift("2026-12-31", 1);
+    for version in 1..=20 {
+        earlier_import(&fixture, "2026-12-31", 1, &format!("Version {version}"));
+    }
+    fixture.report("desktop/202612311.docx", "One version too many");
+    fixture.report("desktop/202612312.docx", "Another shift");
+
+    let loaded = fixture.load();
+    assert_eq!(loaded.changed, [shift("2026-12-31", 2)]);
+    assert!(loaded.unreadable.is_empty());
+    assert_eq!(fixture.texts(night).len(), 20);
+    assert_eq!(fixture.texts(night)[0], "Version 20");
+}
+
+#[test]
+fn reports_are_read_again_for_a_week_and_while_nothing_is_typed() {
+    let mut fixture = Fixture::new();
+    // Eight and seven days before today.
+    let old = fixture.report("desktop/202612241.docx", "Old round");
+    let recent = fixture.report("desktop/202612251.docx", "Recent round");
+    let typed = fixture.report("desktop/202612252.docx", "Typed round");
+    let week = Some("2026-12-21");
+    assert_eq!(fixture.week(week).changed.len(), 3);
+
+    for file in [&old, &recent, &typed] {
+        write_report(file, "Rewritten");
+    }
+    fixture
+        .log
+        .add_note(shift("2026-12-25", 2), "Typed note")
+        .unwrap();
+
+    assert_eq!(fixture.week(week).changed, [shift("2026-12-25", 1)]);
+    assert_eq!(fixture.texts(shift("2026-12-24", 1)), ["Old round"]);
+    assert_eq!(fixture.texts(shift("2026-12-25", 1)), ["Rewritten"]);
+    assert_eq!(fixture.texts(shift("2026-12-25", 2)), ["Typed round"]);
+}

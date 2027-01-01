@@ -1,9 +1,9 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
 use crate::local_reports::{ReadReport, read_report};
-use crate::native_path::encode_path;
+use crate::native_path::{decode_path, encode_path};
 use crate::{Shift, ShiftLog};
 
 use super::{HistoryError, ReportRecords, records};
@@ -43,6 +43,18 @@ pub(super) enum ImportKind {
     Chosen,
     /// FrontDesk found it for a shift with nothing saved or imported.
     Found,
+    /// FrontDesk found another version of a shift's imported report.
+    Changed,
+}
+
+/// One stored import and what is known of its file.
+pub(super) struct StoredImport {
+    pub(super) id: i64,
+    pub(super) file_name: String,
+    pub(super) text: String,
+    /// `None` for an import that did not record its file.
+    pub(super) source: Option<PathBuf>,
+    pub(super) automatic: bool,
 }
 
 impl ShiftLog {
@@ -66,7 +78,8 @@ impl ShiftLog {
 
     /// Store a report read from `source`, unless the shift already holds the
     /// same one. A report FrontDesk found is not stored for a shift that has
-    /// something to show by now. Returns whether it was added.
+    /// something to show by now, and a changed one not for a shift with saved
+    /// activities or notes. Returns whether it was added.
     pub(super) fn store_local_report(
         &mut self,
         report: ReadReport,
@@ -82,7 +95,12 @@ impl ShiftLog {
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         // A shift can gain records while its report is looked for and read.
-        if kind == ImportKind::Found && has_history_content(&tx, report.shift)? {
+        let overtaken = match kind {
+            ImportKind::Chosen => false,
+            ImportKind::Found => has_history_content(&tx, report.shift)?,
+            ImportKind::Changed => has_saved_records(&tx, report.shift)?,
+        };
+        if overtaken {
             return Ok(false);
         }
         let (count, duplicate) = {
@@ -95,14 +113,7 @@ impl ShiftLog {
             let (mut count, mut duplicate) = (0, None);
             while let Some(row) = rows.next()? {
                 count += 1;
-                // Spacing depends on how the app version that stored the text
-                // laid out tables, so it does not make a report different.
-                if row.get::<_, bool>(2)?
-                    && row
-                        .get::<_, String>(1)?
-                        .split_whitespace()
-                        .eq(report.text.split_whitespace())
-                {
+                if row.get::<_, bool>(2)? && same_text(&row.get::<_, String>(1)?, &report.text) {
                     duplicate = Some(row.get::<_, i64>(0)?);
                 }
             }
@@ -146,32 +157,78 @@ impl ShiftLog {
         tx.commit()?;
         Ok(duplicate.is_none())
     }
+
+    /// Replace the text of one import with what its file holds now. Returns
+    /// `false` for a shift with saved activities or notes, which is left alone.
+    pub(super) fn replace_imported_text(
+        &mut self,
+        id: i64,
+        report: &ReadReport,
+    ) -> Result<bool, HistoryError> {
+        let tx = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if has_saved_records(&tx, report.shift)? {
+            return Ok(false);
+        }
+        tx.execute(
+            "UPDATE imported_report SET text = ?2 WHERE id = ?1",
+            params![id, report.text],
+        )?;
+        tx.commit()?;
+        Ok(true)
+    }
+}
+
+/// Spacing depends on how the app version that stored a text laid out tables,
+/// so it does not make two reports different.
+pub(super) fn same_text(left: &str, right: &str) -> bool {
+    left.split_whitespace().eq(right.split_whitespace())
+}
+
+/// Whether the shift has saved activities or notes, which win over any report.
+pub(super) fn has_saved_records(connection: &Connection, shift: Shift) -> rusqlite::Result<bool> {
+    connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM activity WHERE shift_date = ?1 AND shift_code = ?2)
+             OR EXISTS(SELECT 1 FROM handover_note WHERE shift_date = ?1 AND shift_code = ?2)",
+        params![shift.date().to_string(), shift.code()],
+        |row| row.get(0),
+    )
 }
 
 /// Whether the shift has saved activities or notes, or an imported report.
 pub(super) fn has_history_content(connection: &Connection, shift: Shift) -> rusqlite::Result<bool> {
-    connection.query_row(
-        "SELECT EXISTS(SELECT 1 FROM activity WHERE shift_date = ?1 AND shift_code = ?2)
-             OR EXISTS(SELECT 1 FROM handover_note WHERE shift_date = ?1 AND shift_code = ?2)
-             OR EXISTS(SELECT 1 FROM imported_report WHERE shift_date = ?1 AND shift_code = ?2)",
-        params![shift.date().to_string(), shift.code()],
-        |row| row.get(0),
-    )
+    Ok(has_saved_records(connection, shift)? || newest_import(connection, shift)?.is_some())
+}
+
+pub(super) fn newest_import(
+    connection: &Connection,
+    shift: Shift,
+) -> rusqlite::Result<Option<StoredImport>> {
+    connection
+        .query_row(
+            "SELECT id, file_name, text, source_path, automatic FROM imported_report
+             WHERE shift_date = ?1 AND shift_code = ?2 ORDER BY id DESC LIMIT 1",
+            params![shift.date().to_string(), shift.code()],
+            |row| {
+                Ok(StoredImport {
+                    id: row.get(0)?,
+                    file_name: row.get(1)?,
+                    text: row.get(2)?,
+                    source: row.get::<_, Option<Vec<u8>>>(3)?.and_then(decode_path),
+                    automatic: row.get(4)?,
+                })
+            },
+        )
+        .optional()
 }
 
 pub(super) fn newest_records(
     connection: &Connection,
     shift: Shift,
 ) -> Result<Option<ReportRecords>, HistoryError> {
-    let report = connection
-        .query_row(
-            "SELECT file_name, text FROM imported_report
-             WHERE shift_date = ?1 AND shift_code = ?2 ORDER BY id DESC LIMIT 1",
-            params![shift.date().to_string(), shift.code()],
-            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
-        )
-        .optional()?;
-    Ok(report.and_then(|(file_name, text)| ImportedReport::read_records(&file_name, &text)))
+    Ok(newest_import(connection, shift)?
+        .and_then(|report| ImportedReport::read_records(&report.file_name, &report.text)))
 }
 
 pub(super) fn reports_for_shift(
@@ -197,10 +254,7 @@ pub(super) fn reports_for_shift(
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use super::*;
-    use crate::native_path::decode_path;
 
     fn report(text: &str) -> ReadReport {
         ReadReport {
@@ -298,6 +352,41 @@ mod tests {
             log.store_local_report(report("Sample text"), &path, ImportKind::Chosen)
                 .unwrap()
         );
+    }
+
+    #[test]
+    fn a_changed_report_joins_a_shifts_imports_but_not_its_saved_records() {
+        let (directory, mut log) = log();
+        let path = directory.path().join("202608152.docx");
+        let shift = Shift::parse("2026-08-15", 2).unwrap();
+        let store = |log: &mut ShiftLog, text| {
+            log.store_local_report(report(text), &path, ImportKind::Changed)
+                .unwrap()
+        };
+
+        assert!(store(&mut log, "First version"));
+        assert!(store(&mut log, "Second version"));
+        let newest = newest_import(&log.connection, shift).unwrap().unwrap();
+        assert!(newest.automatic);
+        assert!(
+            log.replace_imported_text(newest.id, &report("Third version"))
+                .unwrap()
+        );
+
+        log.add_note(shift, "Typed note").unwrap();
+        assert!(!store(&mut log, "Fourth version"));
+        assert!(
+            !log.replace_imported_text(newest.id, &report("Fourth version"))
+                .unwrap()
+        );
+        let texts: Vec<_> = log
+            .history_detail(shift)
+            .unwrap()
+            .imported_reports
+            .into_iter()
+            .map(|report| report.text)
+            .collect();
+        assert_eq!(texts, ["Third version", "First version"]);
     }
 
     #[test]
