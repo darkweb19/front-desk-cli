@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   countsLabel, emptyShiftLabel, isEmptyRow, lookupState, needsLookup, publicationBadge, rowFromDetail, shiftRecords,
+  weekFromDetail,
 } from "../src/history/shiftRecords.ts";
 
 const shift = { date: "2026-01-05", code: 3 };
@@ -122,6 +123,17 @@ test("a loaded shift brings its row up to date", () => {
   assert.equal(next.importedCount, 1);
   assert.equal(next.reportNoteCount, 1);
   assert.equal(next.publishedCount, 1);
+});
+
+test("a week counts an empty shift once its report is loaded", () => {
+  const other = row({ shift: { date: "2026-01-05", code: 1 }, activityCount: 2 });
+  const week = { shiftCount: 1, rows: [other, row()] };
+  const loaded = detail({ importedReports: [report(1, "a.docx", records({ notes: ["Sample note"] }))] });
+  const next = weekFromDetail(week, loaded);
+  assert.equal(next.shiftCount, 2);
+  assert.equal(next.rows[1].reportNoteCount, 1);
+  assert.equal(next.rows[0], other);
+  assert.equal(weekFromDetail(next, loaded).shiftCount, 2);
 });
 
 function ownDetails(extra = {}) {

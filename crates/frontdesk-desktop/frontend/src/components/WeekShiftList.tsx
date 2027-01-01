@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type Ref } from "react";
 import type { HistoryWeek, Shift } from "../api";
 import { emptyShiftLabel, isEmptyRow, shiftKey } from "../history/shiftRecords";
-import { dayName, groupByDay, shiftsLabel, weekName, weekTitle } from "../history/weeks";
+import { dayName, groupByDay, weekName, weekTitle, weekTotalLabel } from "../history/weeks";
 import { ShiftRow, type ShiftRowActions } from "./ShiftRow";
 import "./week-list.css";
 
@@ -43,10 +43,10 @@ export function WeekShiftList({ week, loading, looking, unreadable, concealed, s
         <>
           <div className="week-heading">
             <h2>{weekTitle(week.week)}</h2>
-            <p className="week-summary">{weekName(week.week.weeksAgo)} · {shiftsLabel(week.rows.length)}</p>
+            <p className="week-summary">{weekName(week.week.weeksAgo)} · {weekTotalLabel(week.shiftCount)}</p>
             {/* The compact week bar already names the week. */}
             <p className="week-summary-compact">
-              {shiftsLabel(week.rows.length)}{week.rows.length > 0 && ". Select one to view details."}
+              {weekTotalLabel(week.shiftCount)}{week.shiftCount > 0 && ". Select one to view details."}
             </p>
           </div>
           <div className="week-scroll" ref={scroller} aria-busy={loading}

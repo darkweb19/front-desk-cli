@@ -1,4 +1,6 @@
-import type { HistoryDetail, HistoryRow, ReportRecords, Shift, ShiftDetails, ShiftReportResult } from "../api";
+import type {
+  HistoryDetail, HistoryRow, HistoryWeek, ReportRecords, Shift, ShiftDetails, ShiftReportResult,
+} from "../api";
 
 export type Lookup =
   | { kind: "idle" }
@@ -137,6 +139,18 @@ export function rowFromDetail(row: HistoryRow, detail: HistoryDetail): HistoryRo
 /** A listed shift with nothing recorded, imported, or published. */
 export function isEmptyRow(row: HistoryRow): boolean {
   return !row.activityCount && !row.noteCount && !row.publicationCount && !row.importedCount;
+}
+
+/** The week with one shift's row brought up to date, counting the shift once it has records. */
+export function weekFromDetail(week: HistoryWeek, detail: HistoryDetail): HistoryWeek {
+  let { shiftCount } = week;
+  const rows = week.rows.map((row) => {
+    if (shiftKey(row.shift) !== shiftKey(detail.shift)) return row;
+    const next = rowFromDetail(row, detail);
+    shiftCount += Number(isEmptyRow(row)) - Number(isEmptyRow(next));
+    return next;
+  });
+  return { ...week, shiftCount, rows };
 }
 
 /** What an empty shift's row says in place of record counts. */

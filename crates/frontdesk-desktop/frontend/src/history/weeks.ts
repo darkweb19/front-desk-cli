@@ -51,6 +51,11 @@ export function shiftsLabel(count: number): string {
   return `${count} ${count === 1 ? "shift" : "shifts"}`;
 }
 
+/** A week's total over its list. `count` is its shifts with records. */
+export function weekTotalLabel(count: number): string {
+  return count ? shiftsLabel(count) : "No shifts recorded";
+}
+
 /** "November 2026" for "2026-11". */
 export function monthName(month: string): string {
   const [year, number] = month.split("-").map(Number);

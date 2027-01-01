@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  dayName, groupByDay, monthName, newestShift, shiftsLabel, weekDays, weekName, weekRange, weekTitle,
+  dayName, groupByDay, monthName, newestShift, shiftsLabel, weekDays, weekName, weekRange, weekTitle, weekTotalLabel,
 } from "../src/history/weeks.ts";
 
 const row = (date, code) => ({ shift: { date, code } });
@@ -34,6 +34,10 @@ test("weeks are named by how far they are from this one", () => {
   ]);
   assert.equal(shiftsLabel(1), "1 shift");
   assert.equal(shiftsLabel(0), "0 shifts");
+});
+
+test("a week's total says when no shift has records", () => {
+  assert.deepEqual([13, 1, 0].map(weekTotalLabel), ["13 shifts", "1 shift", "No shifts recorded"]);
 });
 
 test("a month row lists seven days and marks the other month's", () => {

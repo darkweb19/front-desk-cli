@@ -2,14 +2,13 @@ import { useRef, useState } from "react";
 import {
   api,
   errorText,
-  sameShift,
   type HistoryDetail,
   type HistoryWeek,
   type Shift,
   type WeekReports,
   type WeekSpan,
 } from "../api";
-import { rowFromDetail } from "./shiftRecords";
+import { weekFromDetail } from "./shiftRecords";
 
 /** What to ask the host for. This week is asked for without a date, so it follows midnight. */
 export function weekDate(week: WeekSpan): string | null {
@@ -131,12 +130,7 @@ export function useHistoryWeek({ onReports, onError }: {
   }
 
   function updateRow(detail: HistoryDetail) {
-    setWeek((value) =>
-      value && {
-        ...value,
-        rows: value.rows.map((row) => (sameShift(row.shift, detail.shift) ? rowFromDetail(row, detail) : row)),
-      },
-    );
+    if (shown.current) show(weekFromDetail(shown.current, detail));
   }
 
   return {
