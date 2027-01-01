@@ -129,6 +129,7 @@ pub(crate) struct HistoryWeekView {
     pub(crate) earlier: Option<String>,
     pub(crate) later: Option<String>,
     pub(crate) rows: Vec<HistoryRowView>,
+    pub(crate) shift_count: usize,
 }
 
 #[derive(Clone, Debug, Serialize)]

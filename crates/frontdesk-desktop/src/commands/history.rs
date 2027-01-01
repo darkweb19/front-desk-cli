@@ -367,6 +367,24 @@ mod tests {
         let span = |start: &str, end: &str, weeks_ago: i64| serde_json::json!({ "start": start, "end": end, "weeksAgo": weeks_ago });
 
         let week = history_week_view(log.history_week(None, today).unwrap());
+        let row = |date: &str, code: u8, note_count: u8| {
+            serde_json::json!({
+                "shift": { "date": date, "code": code },
+                "activityCount": 0,
+                "noteCount": note_count,
+                "publicationCount": 0,
+                "publishedCount": 0,
+                "importedCount": 0,
+                "reportActivityCount": 0,
+                "reportNoteCount": 0,
+            })
+        };
+        // Monday through today, each with its three regular shifts.
+        let rows: Vec<_> = ["2026-12-31", "2026-12-30", "2026-12-29", "2026-12-28"]
+            .into_iter()
+            .flat_map(|date| [1, 2, 3].map(|code| (date, code)))
+            .map(|(date, code)| row(date, code, u8::from((date, code) == ("2026-12-29", 2))))
+            .collect();
         assert_eq!(
             serde_json::to_value(week).unwrap(),
             serde_json::json!({
@@ -380,16 +398,8 @@ mod tests {
                 ],
                 "earlier": "2026-12-21",
                 "later": null,
-                "rows": [{
-                    "shift": { "date": "2026-12-29", "code": 2 },
-                    "activityCount": 0,
-                    "noteCount": 1,
-                    "publicationCount": 0,
-                    "publishedCount": 0,
-                    "importedCount": 0,
-                    "reportActivityCount": 0,
-                    "reportNoteCount": 0,
-                }],
+                "rows": rows,
+                "shiftCount": 1,
             })
         );
 

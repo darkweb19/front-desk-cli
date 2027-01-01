@@ -104,6 +104,7 @@ pub(crate) fn history_week_view(week: HistoryWeek) -> HistoryWeekView {
         earlier: week.earlier.map(|date| date.to_string()),
         later: week.later.map(|date| date.to_string()),
         rows: week.rows.into_iter().map(HistoryRowView::from).collect(),
+        shift_count: week.shift_count,
     }
 }
 

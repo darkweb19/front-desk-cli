@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{Datelike, Months, NaiveDate, TimeDelta};
+use chrono::{Datelike, Months, NaiveDate, TimeDelta, Weekday};
 use rusqlite::{Transaction, TransactionBehavior};
 
 use super::{
@@ -27,7 +27,7 @@ pub struct WeekSpan {
     pub weeks_ago: i64,
 }
 
-/// Every shift of one week, with the weeks that can be reached from it.
+/// The shifts of one week, with the weeks that can be reached from it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HistoryWeek {
     /// The Toronto date the weeks are counted from.
@@ -39,8 +39,11 @@ pub struct HistoryWeek {
     pub earlier: Option<NaiveDate>,
     /// The Monday of the week after, when there is a reason to go forward.
     pub later: Option<NaiveDate>,
-    /// Newest day first, then ascending shift code.
+    /// Newest day first, then ascending shift code. Each day through today lists
+    /// its regular shifts, with every count zero for one nothing is stored for.
     pub rows: Vec<HistoryRow>,
+    /// The rows with stored records.
+    pub shift_count: usize,
 }
 
 /// One week of a month's week list.
@@ -61,6 +64,14 @@ pub struct HistoryMonth {
     pub next: Option<String>,
     /// Oldest first.
     pub weeks: Vec<MonthWeek>,
+}
+
+/// The shift numbers a date always has, whether or not anything is stored.
+fn regular_codes(date: NaiveDate) -> &'static [u8] {
+    match date.weekday() {
+        Weekday::Sat | Weekday::Sun => &[4, 5],
+        _ => &[1, 2, 3],
+    }
 }
 
 /// Add days, stopping at chrono's limits instead of overflowing.
@@ -160,6 +171,16 @@ impl ShiftLog {
                 Ok(summary_row(shift, summary))
             })
             .collect::<Result<Vec<_>, HistoryError>>()?;
+        let shift_count = rows.len();
+        let last_day = week.end.min(today);
+        for day in week.start.iter_days().take_while(|day| *day <= last_day) {
+            for &code in regular_codes(day) {
+                if !summaries.contains_key(&(day, code)) {
+                    let shift = Shift::parse(&day.to_string(), code)?;
+                    rows.push(summary_row(shift, &ShiftSummary::default()));
+                }
+            }
+        }
         sort_rows(&mut rows);
         fill_report_counts(&transaction, &mut rows)?;
         transaction.commit()?;
@@ -171,6 +192,7 @@ impl ShiftLog {
             earlier: earlier_week(week, earliest),
             later: later_week(week, latest),
             rows,
+            shift_count,
         })
     }
 
@@ -288,10 +310,39 @@ mod tests {
         log.history_month(Some(month), date(TODAY)).unwrap()
     }
 
-    fn shifts(week: &HistoryWeek) -> Vec<(String, u8)> {
+    fn is_empty(row: &HistoryRow) -> bool {
+        row.activity_count + row.note_count + row.publication_count + row.imported_count == 0
+    }
+
+    fn keys<'a>(rows: impl IntoIterator<Item = &'a HistoryRow>) -> Vec<(String, u8)> {
+        rows.into_iter()
+            .map(|row| (row.shift.date().to_string(), row.shift.code()))
+            .collect()
+    }
+
+    fn recorded_rows(week: &HistoryWeek) -> Vec<HistoryRow> {
         week.rows
             .iter()
-            .map(|row| (row.shift.date().to_string(), row.shift.code()))
+            .filter(|row| !is_empty(row))
+            .cloned()
+            .collect()
+    }
+
+    /// Each day's shift numbers, in the order the rows list them.
+    fn by_day(week: &HistoryWeek) -> Vec<(String, Vec<u8>)> {
+        let mut days = Vec::<(String, Vec<u8>)>::new();
+        for (day, code) in keys(&week.rows) {
+            match days.last_mut() {
+                Some((last, codes)) if *last == day => codes.push(code),
+                _ => days.push((day, vec![code])),
+            }
+        }
+        days
+    }
+
+    fn expected(days: &[(&str, &[u8])]) -> Vec<(String, Vec<u8>)> {
+        days.iter()
+            .map(|&(day, codes)| (day.to_owned(), codes.to_vec()))
             .collect()
     }
 
@@ -321,10 +372,11 @@ mod tests {
         assert_eq!(current.week.end, date("2027-01-03"));
         assert_eq!(current.week.weeks_ago, 0);
         assert_eq!(
-            shifts(&current),
+            keys(&recorded_rows(&current)),
             [("2027-01-03", 2), ("2026-12-28", 1), ("2026-12-28", 3)]
                 .map(|(day, code)| (day.to_owned(), code))
         );
+        assert_eq!(current.shift_count, 3);
         for day in ["2026-12-28", "2027-01-01", "2027-01-03"] {
             assert_eq!(week(&log, day), current);
         }
@@ -340,7 +392,8 @@ mod tests {
                 note(&log, &format!("2026-12-{day}"), code);
             }
         }
-        assert_eq!(week(&log, "2026-12-21").rows.len(), 70);
+        let full = week(&log, "2026-12-21");
+        assert_eq!((full.rows.len(), full.shift_count), (70, 70));
         assert_eq!(counts(&month(&log, "2026-12")), [0, 0, 0, 70, 0]);
     }
 
@@ -354,7 +407,8 @@ mod tests {
             ("2025-01-06", None),
         ] {
             let week = week(&log, day);
-            assert!(week.rows.is_empty());
+            assert!(week.rows.iter().all(is_empty));
+            assert_eq!(week.shift_count, 0);
             assert_eq!(week.earlier, earlier.map(date), "{day}");
             assert_eq!(week.recent.len(), 4);
         }
@@ -362,6 +416,7 @@ mod tests {
         assert_eq!(week(&log, "2026-12-21").later, Some(date("2026-12-28")));
         // A future week with nothing in it only offers the way back.
         let future = week(&log, "2027-02-01");
+        assert!(future.rows.is_empty());
         assert_eq!(future.week.weeks_ago, -5);
         assert_eq!(future.earlier, Some(date("2027-01-25")));
         assert_eq!(future.later, None);
@@ -427,17 +482,16 @@ mod tests {
         );
 
         let current = week(&log, TODAY);
-        assert_eq!(current.rows.len(), 2);
-        assert_eq!(current.rows[0].imported_count, 1);
-        assert_eq!(current.rows[0].report_activity_count, 1);
-        assert_eq!(current.rows[1].published_count, 1);
+        let rows = recorded_rows(&current);
+        assert_eq!((rows.len(), current.shift_count), (2, 2));
+        assert_eq!(rows[0].imported_count, 1);
+        assert_eq!(rows[0].report_activity_count, 1);
+        assert_eq!(rows[1].published_count, 1);
         let search =
             HistoryQuery::parse("", "2026-12-28", "2027-01-03", "", PublicationFilter::Any)
                 .unwrap();
-        assert_eq!(
-            log.search_history(&search, 0, 100).unwrap().rows,
-            current.rows
-        );
+        // Search never lists an empty shift.
+        assert_eq!(log.search_history(&search, 0, 100).unwrap().rows, rows);
         // The first week listed for December began in November.
         assert_eq!(counts(&month(&log, "2026-12")), [1, 0, 0, 0, 2]);
     }
@@ -448,14 +502,19 @@ mod tests {
         note(&log, "0001-01-01", 2);
         note(&log, "9999-12-31", 2);
 
+        // A past week of five weekdays and a weekend holds 19 regular shifts.
         let first = week(&log, "0001-01-07");
-        assert_eq!(first.rows.len(), 1);
+        assert_eq!((first.rows.len(), first.shift_count), (19, 1));
         assert_eq!(first.earlier, None);
         assert_eq!(first.later, Some(date("0001-01-08")));
         let last = week(&log, "9999-12-31");
-        assert_eq!(last.rows.len(), 1);
+        assert_eq!((last.rows.len(), last.shift_count), (1, 1));
         assert_eq!(last.week.end, LAST_DATE);
         assert_eq!(last.later, None);
+        // The last week a shift can be dated in ends on a Friday.
+        let reached = log.history_week(None, LAST_DATE).unwrap();
+        assert_eq!((reached.rows.len(), reached.shift_count), (15, 1));
+        assert_eq!(log.history_week(None, FIRST_DATE).unwrap().rows.len(), 3);
 
         assert_eq!(month(&log, "0001-01").previous, None);
         assert_eq!(month(&log, "9999-12").next, None);
@@ -464,6 +523,56 @@ mod tests {
             assert_eq!(log.history_week(None, today).unwrap().recent.len(), 4);
             log.history_month(None, today).unwrap();
         }
+    }
+
+    #[test]
+    fn each_day_through_today_lists_its_regular_shifts() {
+        let (_directory, log) = log();
+        let weekdays: &[(&str, &[u8])] = &[
+            ("2027-01-01", &[1, 2, 3]),
+            ("2026-12-31", &[1, 2, 3]),
+            ("2026-12-30", &[1, 2, 3]),
+            ("2026-12-29", &[1, 2, 3]),
+            ("2026-12-28", &[1, 2, 3]),
+        ];
+        let on = |today: &str| log.history_week(Some("2026-12-28"), date(today)).unwrap();
+
+        let friday = on("2027-01-01");
+        assert_eq!(by_day(&friday), expected(weekdays));
+        assert!(friday.rows.iter().all(is_empty));
+        assert_eq!(friday.shift_count, 0);
+
+        let mut all = expected(&[("2027-01-03", &[4, 5]), ("2027-01-02", &[4, 5])]);
+        all.extend(expected(weekdays));
+        assert_eq!(by_day(&on("2027-01-03")), all);
+        // A week long past is listed in full.
+        assert_eq!(by_day(&on("2027-03-01")), all);
+
+        let monday = on("2026-12-28");
+        assert_eq!(by_day(&monday), expected(&weekdays[4..]));
+        // Nothing is listed for days still to come.
+        assert!(on("2026-12-27").rows.is_empty());
+    }
+
+    #[test]
+    fn stored_shifts_join_the_regular_ones_without_repeating_them() {
+        let (_directory, log) = log();
+        for (day, code) in [("2026-12-29", 2), ("2026-12-29", 7), ("2027-01-02", 5)] {
+            note(&log, day, code);
+        }
+
+        let week = log.history_week(None, date("2026-12-29")).unwrap();
+        assert_eq!(
+            by_day(&week),
+            expected(&[
+                // A shift dated ahead shows without the rest of its day.
+                ("2027-01-02", &[5]),
+                ("2026-12-29", &[1, 2, 3, 7]),
+                ("2026-12-28", &[1, 2, 3]),
+            ])
+        );
+        assert_eq!(week.shift_count, 3);
+        assert_eq!(recorded_rows(&week).len(), 3);
     }
 
     #[test]
