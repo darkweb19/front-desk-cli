@@ -13,6 +13,7 @@ use crate::publication::{PublicationQueue, RecordedReport};
 use crate::{Shift, ShiftLog};
 
 use super::HistoryError;
+use super::imported::ImportKind;
 
 /// What came of looking for a shift's report.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -105,9 +106,9 @@ impl ShiftLog {
                 found, unreadable, ..
             },
         ] = lookups;
-        if let Some((_, report)) = found {
+        if let Some((source, report)) = found {
             let file_name = report.file_name.clone();
-            self.store_local_report(report)?;
+            self.store_local_report(report, &source, ImportKind::Found)?;
             return Ok(ShiftReportLookup::Imported { file_name });
         }
         Ok(match unreadable {

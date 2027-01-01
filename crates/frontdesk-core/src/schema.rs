@@ -4,7 +4,7 @@ use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 
 use crate::Error;
 
-pub(crate) const CURRENT_VERSION: i64 = 10;
+pub(crate) const CURRENT_VERSION: i64 = 11;
 
 pub(super) fn migrate(connection: &mut Connection) -> Result<(), Error> {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -41,7 +41,7 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<(), Error> {
         4 => {
             transaction.execute_batch(DRAFT_SCHEMA)?;
         }
-        5 | 6 | 7 | 8 | 9 | CURRENT_VERSION => {}
+        5 | 6 | 7 | 8 | 9 | 10 | CURRENT_VERSION => {}
         _ => return Err(Error::SchemaVersion(version)),
     }
     if version < 6 {
@@ -58,6 +58,9 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<(), Error> {
     }
     if version < 10 {
         transaction.execute_batch(SHIFT_WEATHER_SCHEMA)?;
+    }
+    if version < 11 {
+        transaction.execute_batch(IMPORT_SOURCE_SCHEMA)?;
     }
     if version < CURRENT_VERSION {
         transaction.pragma_update(None, "user_version", CURRENT_VERSION)?;
@@ -184,6 +187,14 @@ CREATE TABLE shift_weather (
     weather TEXT NOT NULL CHECK (length(weather) BETWEEN 1 AND 200),
     PRIMARY KEY (shift_date, shift_code)
 ) STRICT;
+";
+
+// Where an imported report was read from, in native path units, and whether
+// FrontDesk imported it by itself. Earlier imports count as the user's own.
+const IMPORT_SOURCE_SCHEMA: &str = "
+ALTER TABLE imported_report ADD COLUMN source_path BLOB;
+ALTER TABLE imported_report ADD COLUMN automatic INTEGER NOT NULL DEFAULT 0
+    CHECK (automatic IN (0, 1));
 ";
 
 fn migrate_guard_profiles(transaction: &Transaction<'_>) -> Result<(), Error> {

@@ -11,6 +11,7 @@ use thiserror::Error;
 use url::Url;
 
 use crate::file_install::install_new_file;
+use crate::native_path::decode_path;
 use crate::publication::{PublicationStage, is_spool_name};
 use crate::publisher::ReportName;
 use crate::{Shift, ShiftLog, schema, store};
@@ -177,6 +178,10 @@ pub fn restore(database: &Path, source: &Path) -> Result<(), BackupError> {
     // alone says nothing about a shift and must not stop a restore.
     tx.execute_batch("DELETE FROM main.selected_shift; DELETE FROM main.shift_weather;")?;
     copy_records(&tx, "backup", "main")?;
+    // A path from another kind of system names no file here.
+    if family != std::env::consts::FAMILY {
+        tx.execute("UPDATE main.imported_report SET source_path = NULL", [])?;
+    }
 
     let spool = database.with_file_name("publication");
     if !jobs.is_empty() {
@@ -394,17 +399,21 @@ fn validate_backup(connection: &Connection) -> Result<String, BackupError> {
     if invalid_import {
         return Err(BackupError::Invalid);
     }
-    let mut reports = connection
-        .prepare("SELECT shift_date, shift_code, file_name, text FROM backup.imported_report")?;
+    let mut reports = connection.prepare(
+        "SELECT shift_date, shift_code, file_name, text, source_path FROM backup.imported_report",
+    )?;
     let mut reports = reports.query([])?;
     while let Some(row) = reports.next()? {
         let date: String = row.get(0)?;
         let shift = Shift::parse(&date, row.get(1)?).map_err(|_| BackupError::Invalid)?;
         let name: String = row.get(2)?;
         let text: String = row.get(3)?;
+        let source: Option<Vec<u8>> = row.get(4)?;
         if crate::local_reports::report_shift(&name) != Some(shift)
             || text.trim().is_empty()
             || text.contains('\0')
+            || (family == std::env::consts::FAMILY
+                && source.is_some_and(|source| decode_path(source).is_none()))
         {
             return Err(BackupError::Invalid);
         }
@@ -497,9 +506,13 @@ fn restore_spool_file(
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use chrono::DateTime;
 
+    use crate::native_path::encode_path;
     use crate::publication::PublicationQueue;
+    use crate::reporting::ReportSnapshot;
 
     use super::*;
 
@@ -693,6 +706,8 @@ mod tests {
             .unwrap()
             .execute_batch(
                 "DROP TABLE shift_weather;
+                 ALTER TABLE imported_report DROP COLUMN source_path;
+                 ALTER TABLE imported_report DROP COLUMN automatic;
                  DROP INDEX guard_preset_profile;
                  UPDATE guard_preset SET profile_id = NULL;
                  ALTER TABLE guard_preset DROP COLUMN profile_id;
@@ -762,7 +777,12 @@ mod tests {
         for database in [&source, &backup] {
             Connection::open(database)
                 .unwrap()
-                .execute_batch("DROP TABLE shift_weather; PRAGMA user_version = 9;")
+                .execute_batch(
+                    "DROP TABLE shift_weather;
+                     ALTER TABLE imported_report DROP COLUMN source_path;
+                     ALTER TABLE imported_report DROP COLUMN automatic;
+                     PRAGMA user_version = 9;",
+                )
                 .unwrap();
         }
 
@@ -784,6 +804,76 @@ mod tests {
                 .unwrap();
             assert_eq!(observations, 0);
         }
+    }
+
+    /// A backup of one report imported from a file beside it.
+    fn backup_with_an_import(directory: &Path) -> PathBuf {
+        let source = directory.join("source.sqlite3");
+        let backup = directory.join("saved.frontdesk-backup");
+        let word = directory.join("202608152.docx");
+        let mut log = ShiftLog::open(&source).unwrap();
+        log.add_note(Shift::parse("2026-08-15", 3).unwrap(), "Sample note")
+            .unwrap();
+        ReportSnapshot::load_with_weather(&mut log, Shift::parse("2026-08-15", 2).unwrap(), || {
+            "Clear".to_owned()
+        })
+        .unwrap()
+        .export_word(directory)
+        .unwrap();
+        log.import_local_report(&word).unwrap();
+        drop(log);
+        export(&source, &backup).unwrap();
+        backup
+    }
+
+    fn imported_source(database: &Path) -> Option<Vec<u8>> {
+        ShiftLog::open(database)
+            .unwrap()
+            .connection
+            .query_row("SELECT source_path FROM imported_report", [], |row| {
+                row.get(0)
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn restores_where_a_report_came_from_only_on_the_same_kind_of_system() {
+        let directory = tempfile::tempdir().unwrap();
+        let backup = backup_with_an_import(directory.path());
+
+        let same = directory.path().join("same.sqlite3");
+        restore(&same, &backup).unwrap();
+        let source = imported_source(&same).unwrap();
+        assert_eq!(
+            decode_path(source),
+            Some(directory.path().join("202608152.docx"))
+        );
+
+        Connection::open(&backup)
+            .unwrap()
+            .execute("UPDATE frontdesk_backup SET path_family = 'other'", [])
+            .unwrap();
+        let other = directory.path().join("other.sqlite3");
+        restore(&other, &backup).unwrap();
+        assert_eq!(imported_source(&other), None);
+    }
+
+    #[test]
+    fn refuses_a_backup_with_a_report_path_that_is_not_absolute() {
+        let directory = tempfile::tempdir().unwrap();
+        let backup = backup_with_an_import(directory.path());
+        Connection::open(&backup)
+            .unwrap()
+            .execute(
+                "UPDATE imported_report SET source_path = ?1",
+                [encode_path(Path::new("202608152.docx"))],
+            )
+            .unwrap();
+
+        assert!(matches!(
+            restore(&directory.path().join("target.sqlite3"), &backup),
+            Err(BackupError::Invalid)
+        ));
     }
 
     #[test]

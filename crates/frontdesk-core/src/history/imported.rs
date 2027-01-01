@@ -3,6 +3,7 @@ use std::path::Path;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
 use crate::local_reports::{ReadReport, read_report};
+use crate::native_path::encode_path;
 use crate::{Shift, ShiftLog};
 
 use super::{HistoryError, ReportRecords, records};
@@ -35,10 +36,22 @@ pub struct ReportImport {
     pub imported: bool,
 }
 
+/// Why a report is being stored.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum ImportKind {
+    /// The user chose the file.
+    Chosen,
+    /// FrontDesk found it for a shift with nothing saved or imported.
+    Found,
+}
+
 impl ShiftLog {
     /// Extract a local report and keep its text as a separate History record.
     pub fn import_local_report(&mut self, path: &Path) -> Result<ReportImport, HistoryError> {
-        self.store_local_report(read_report(path)?)
+        let report = read_report(path)?;
+        let shift = report.shift;
+        let imported = self.store_local_report(report, path, ImportKind::Chosen)?;
+        Ok(ReportImport { shift, imported })
     }
 
     pub fn history_is_imported_only(&self, shift: Shift) -> Result<bool, HistoryError> {
@@ -51,49 +64,82 @@ impl ShiftLog {
         )?)
     }
 
+    /// Store a report read from `source`, unless the shift already holds the
+    /// same one. Returns whether it was added.
     pub(super) fn store_local_report(
         &mut self,
         report: ReadReport,
-    ) -> Result<ReportImport, HistoryError> {
+        source: &Path,
+        kind: ImportKind,
+    ) -> Result<bool, HistoryError> {
         let date = report.shift.date().to_string();
         let code = report.shift.code();
+        let source = std::path::absolute(source)
+            .ok()
+            .map(|source| encode_path(&source));
         let tx = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let (count, duplicate) = {
             let mut statement = tx.prepare(
-                "SELECT text, file_name = ?3 COLLATE NOCASE
-                 FROM imported_report WHERE shift_date = ?1 AND shift_code = ?2",
+                "SELECT id, text, file_name = ?3 COLLATE NOCASE
+                 FROM imported_report WHERE shift_date = ?1 AND shift_code = ?2
+                 ORDER BY id",
             )?;
             let mut rows = statement.query(params![date, code, report.file_name])?;
-            let (mut count, mut duplicate) = (0, false);
+            let (mut count, mut duplicate) = (0, None);
             while let Some(row) = rows.next()? {
                 count += 1;
                 // Spacing depends on how the app version that stored the text
                 // laid out tables, so it does not make a report different.
-                duplicate |= row.get::<_, bool>(1)?
+                if row.get::<_, bool>(2)?
                     && row
-                        .get::<_, String>(0)?
+                        .get::<_, String>(1)?
                         .split_whitespace()
-                        .eq(report.text.split_whitespace());
+                        .eq(report.text.split_whitespace())
+                {
+                    duplicate = Some(row.get::<_, i64>(0)?);
+                }
             }
             (count, duplicate)
         };
-        if !duplicate {
-            if count >= MAX_IMPORTS_PER_SHIFT {
-                return Err(HistoryError::ImportLimit);
+        match duplicate {
+            // Choosing a stored report makes it the user's own.
+            Some(id) if kind == ImportKind::Chosen => {
+                tx.execute(
+                    "UPDATE imported_report SET source_path = ?2, automatic = 0 WHERE id = ?1",
+                    params![id, source],
+                )?;
             }
-            tx.execute(
-                "INSERT INTO imported_report (shift_date, shift_code, file_name, text)
-                 VALUES (?1, ?2, ?3, ?4)",
-                params![date, code, report.file_name, report.text],
-            )?;
+            // An earlier version did not record where its imports came from.
+            Some(id) => {
+                tx.execute(
+                    "UPDATE imported_report SET source_path = ?2
+                     WHERE id = ?1 AND source_path IS NULL",
+                    params![id, source],
+                )?;
+            }
+            None => {
+                if count >= MAX_IMPORTS_PER_SHIFT {
+                    return Err(HistoryError::ImportLimit);
+                }
+                tx.execute(
+                    "INSERT INTO imported_report
+                     (shift_date, shift_code, file_name, text, source_path, automatic)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![
+                        date,
+                        code,
+                        report.file_name,
+                        report.text,
+                        source,
+                        kind != ImportKind::Chosen
+                    ],
+                )?;
+            }
         }
         tx.commit()?;
-        Ok(ReportImport {
-            shift: report.shift,
-            imported: !duplicate,
-        })
+        Ok(duplicate.is_none())
     }
 }
 
@@ -135,7 +181,10 @@ pub(super) fn reports_for_shift(
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
+    use crate::native_path::decode_path;
 
     fn report(text: &str) -> ReadReport {
         ReadReport {
@@ -145,22 +194,117 @@ mod tests {
         }
     }
 
+    fn log() -> (tempfile::TempDir, ShiftLog) {
+        let directory = tempfile::tempdir().unwrap();
+        let log = ShiftLog::open(directory.path().join("history.sqlite3")).unwrap();
+        (directory, log)
+    }
+
+    /// Each stored import's source and whether FrontDesk imported it.
+    fn sources(log: &ShiftLog) -> Vec<(Option<PathBuf>, bool)> {
+        let mut statement = log
+            .connection
+            .prepare("SELECT source_path, automatic FROM imported_report ORDER BY id")
+            .unwrap();
+        statement
+            .query_map([], |row| {
+                let source: Option<Vec<u8>> = row.get(0)?;
+                Ok((source.and_then(decode_path), row.get(1)?))
+            })
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    }
+
     #[test]
     fn a_report_stored_with_other_spacing_is_not_imported_again() {
-        let directory = tempfile::tempdir().unwrap();
-        let mut log = ShiftLog::open(directory.path().join("history.sqlite3")).unwrap();
+        let (directory, mut log) = log();
+        let path = directory.path().join("202608152.docx");
         let flat = "Time\nDescription of Duties Performed\n09:00\nSample lobby inspection";
         let tabbed = "Time\tDescription of Duties Performed\n09:00\tSample lobby inspection";
-
-        assert!(log.store_local_report(report(flat)).unwrap().imported);
-        assert!(!log.store_local_report(report(tabbed)).unwrap().imported);
-        assert!(
-            log.store_local_report(report("09:00 Sample lobby re-inspection"))
+        let mut store = |report| {
+            log.store_local_report(report, &path, ImportKind::Chosen)
                 .unwrap()
-                .imported
-        );
+        };
+
+        assert!(store(report(flat)));
+        assert!(!store(report(tabbed)));
+        assert!(store(report("09:00 Sample lobby re-inspection")));
         let mut renamed = report(tabbed);
         renamed.file_name = "202608152.pdf".to_owned();
-        assert!(log.store_local_report(renamed).unwrap().imported);
+        assert!(store(renamed));
+    }
+
+    #[test]
+    fn each_import_records_its_file_and_whether_the_user_chose_it() {
+        let (directory, mut log) = log();
+        let [found, moved, chosen] =
+            ["found", "moved", "chosen"].map(|name| directory.path().join(name));
+        let mut store = |source: &Path, kind| {
+            log.store_local_report(report("Sample text"), source, kind)
+                .unwrap();
+            sources(&log)
+        };
+
+        assert_eq!(
+            store(&found, ImportKind::Found),
+            [(Some(found.clone()), true)]
+        );
+        // Finding the same text elsewhere changes nothing.
+        assert_eq!(
+            store(&moved, ImportKind::Found),
+            [(Some(found.clone()), true)]
+        );
+        // The user choosing it does.
+        assert_eq!(
+            store(&chosen, ImportKind::Chosen),
+            [(Some(chosen.clone()), false)]
+        );
+        assert_eq!(
+            store(&found, ImportKind::Found),
+            [(Some(chosen.clone()), false)]
+        );
+    }
+
+    #[test]
+    fn version_ten_imports_are_kept_and_learn_their_file_when_it_is_found() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = directory.path().join("history.sqlite3");
+        let schema = |log: &ShiftLog| -> String {
+            log.connection
+                .query_row(
+                    "SELECT group_concat(sql, ';' ORDER BY name) FROM sqlite_schema",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap()
+        };
+        let log = ShiftLog::open(&database).unwrap();
+        let fresh = schema(&log);
+        log.connection
+            .execute_batch(
+                "ALTER TABLE imported_report DROP COLUMN source_path;
+                 ALTER TABLE imported_report DROP COLUMN automatic;
+                 INSERT INTO imported_report (shift_date, shift_code, file_name, text)
+                 VALUES ('2026-08-15', 2, '202608152.docx', 'Sample text');
+                 PRAGMA user_version = 10;",
+            )
+            .unwrap();
+        drop(log);
+
+        let mut log = ShiftLog::open(&database).unwrap();
+        // A backup is only accepted from a database with this same schema.
+        assert_eq!(schema(&log), fresh);
+        assert_eq!(sources(&log), [(None, false)]);
+        let shift = Shift::parse("2026-08-15", 2).unwrap();
+        let detail = log.history_detail(shift).unwrap();
+        assert_eq!(detail.imported_reports[0].text, "Sample text");
+
+        let source = directory.path().join("202608152.docx");
+        assert!(
+            !log.store_local_report(report("Sample text"), &source, ImportKind::Found)
+                .unwrap()
+        );
+        assert_eq!(sources(&log), [(Some(source), false)]);
     }
 }

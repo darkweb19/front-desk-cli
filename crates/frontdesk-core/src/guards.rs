@@ -609,6 +609,8 @@ mod tests {
             log.connection
                 .execute_batch(
                     "DROP TABLE shift_weather;
+                     ALTER TABLE imported_report DROP COLUMN source_path;
+                     ALTER TABLE imported_report DROP COLUMN automatic;
                      ALTER TABLE guard_preset DROP COLUMN start_time;
                      ALTER TABLE guard_preset DROP COLUMN end_time;
                      ALTER TABLE shift_guards DROP COLUMN start_time;
@@ -739,6 +741,8 @@ mod tests {
             log.connection
                 .execute_batch(
                     "DROP TABLE shift_weather;
+                     ALTER TABLE imported_report DROP COLUMN source_path;
+                     ALTER TABLE imported_report DROP COLUMN automatic;
                      DROP INDEX guard_preset_profile;
                      UPDATE guard_preset SET profile_id = NULL;
                      ALTER TABLE guard_preset DROP COLUMN profile_id;
