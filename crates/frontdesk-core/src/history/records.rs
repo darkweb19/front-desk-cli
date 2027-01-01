@@ -21,6 +21,7 @@ pub struct ReportRecords {
     pub start_time: Option<String>,
     pub end_time: Option<String>,
     pub weather: Option<String>,
+    pub address: Option<String>,
     pub activities: Vec<ReportActivity>,
     pub notes: Vec<String>,
 }
@@ -130,6 +131,7 @@ fn read_header(lines: &[&str], records: &mut ReportRecords) {
             ("shift start time:", &mut records.start_time),
             ("shift end time:", &mut records.end_time),
             ("weather condition:", &mut records.weather),
+            ("site address:", &mut records.address),
         ] {
             if let Some(value) = strip_label(segment, label) {
                 let value = value.trim();
@@ -357,15 +359,24 @@ mod tests {
         assert_eq!(records.start_time.as_deref(), Some("23:00"));
         assert_eq!(records.end_time.as_deref(), Some("07:00"));
         assert_eq!(records.weather, None);
+        assert_eq!(records.address.as_deref(), Some("Sample"));
 
         let records = parse(
-            "Security Guard:\nRelieved: \nShift Start time: soon\n\
+            "Security Guard:\nSite Address: -\nRelieved: \nShift Start time: soon\n\
              DESCRIPTION OF DUTIES PERFORMED\n09:00\nEntry",
         )
         .unwrap();
         assert_eq!(records.guard, None);
         assert_eq!(records.relieved, None);
         assert_eq!(records.start_time, None);
+        assert_eq!(records.address, None);
+
+        let records = parse(
+            "Security Guard:\nGuard A\nsite address: 1 Sample Road\n\
+             Description of Duties Performed\n09:00\nEntry",
+        )
+        .unwrap();
+        assert_eq!(records.address.as_deref(), Some("1 Sample Road"));
     }
 
     #[test]
@@ -416,6 +427,7 @@ mod tests {
         assert_eq!(records.start_time.as_deref(), Some("07:00"));
         assert_eq!(records.end_time.as_deref(), Some("15:00"));
         assert_eq!(records.weather.as_deref(), Some("Test weather"));
+        assert!(records.address.is_some());
         let times: Vec<_> = records.activities.iter().map(|a| a.time.as_str()).collect();
         assert_eq!(
             times,
