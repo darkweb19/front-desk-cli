@@ -139,6 +139,12 @@ A published job with a pending archive retries only the archive. An existing des
 
 Open **History** from the Shift Log header. Enter text from an activity or handover note, or narrow results by date range, shift code, and publication status. Date endpoints are inclusive. Select a result to read its chronological activities, handover notes, and publication jobs. History keeps the active shift selected in the main window.
 
+The details card at the top of the pane shows Guard, Relieved, Relieved by, Shift time, Weather, and Address. A shift logged in FrontDesk and an imported report show the same card. Each value comes from these sources:
+
+- Guards and shift times come only from the details saved for that shift, never from the template's default names or hours. A value that was never set shows **Not set**.
+- Weather comes from the published Word copy of the shift, then from the observation saved when a report was made while the shift was current, then shows **Not recorded**. An unpublished shift whose reports were all made later, or before FrontDesk saved the weather, shows **Not recorded**.
+- The address comes from the Word template or the imported report.
+
 History opens on the current week, from Monday through Sunday in the America/Toronto calendar, and lists every shift of that week grouped by day, newest day first. The buttons above the list open this week, last week, 2 weeks ago, or 3 weeks ago. The arrows beside them move one week at a time and continue past those four weeks while older shifts exist. **Choose week** opens a calendar that lists the weeks of a month with the number of shifts in each; choose a row to open that week. Opening a week selects its newest shift, so its records or its Word report show without another click. In a narrow window, where one pane shows at a time, the list appears first and no shift is selected. Returning to History reloads the open week. **Search & filters** searches all weeks and shows paged results in place of the week list. **Clear search** returns to the open week.
 
 Shifts dated in a future week can be opened with the later arrow or in the calendar. A future week without shifts cannot be opened.
@@ -168,7 +174,7 @@ Selecting a shift in History that has no saved activities, notes, or imported re
 1. Files recorded by the shift's publication jobs, newest job first: the publication queue's Word copy, then the archived Word file, then the published PDF.
 2. Only if none of those exists, the shift's saved Word folder, then Desktop, Documents, and Downloads with their subfolders, for `YYYYMMDDN.docx` or `YYYYMMDDN.pdf`. A Word file is preferred over a PDF, and the most recently modified copy is used.
 
-The report text is split into timed activities and handover notes, plus guard, relieved, relieved by, shift times, and weather. The split is shown in the same format as a shift logged in FrontDesk. The original text stays under **Original text of** the file name. PDF reports are shown as plain text, because their line breaks do not show where an activity starts. So are Word reports that do not follow the shift report layout.
+The report text is split into timed activities and handover notes, plus guard, relieved, relieved by, shift times, weather, and address. The split is shown in the same format as a shift logged in FrontDesk. The original text stays under **Original text of** the file name. PDF reports are shown as plain text, because their line breaks do not show where an activity starts. So are Word reports that do not follow the shift report layout.
 
 The split records are derived from the stored text each time and are read-only. They never become activities or notes of the shift, and they never preview, export, or publish a report. Source files are never changed. Lookup, reading, and splitting stay in `frontdesk-core`.
 
